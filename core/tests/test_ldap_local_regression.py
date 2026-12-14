@@ -8,7 +8,7 @@ connexion, connexion réussie et refusée, verrouillage, limitation de débit, m
 réinitialisation, invitation, changement de mot de passe, double authentification, déblocage, sécurité et
 accessibilité des pages. Seules différences :
 - des réglages LDAP complets et valides (ldap_settings de accounts/tests/ldap_helpers.py) : la fonction est
-  active, la page de connexion locale affiche le lien vers la page de l'annuaire ;
+  active, la page de connexion affiche l'aide sur le mot de passe de session ;
 - tout ce qui parle à l'annuaire (accounts.directory : lookup, find_entry, authenticate, diagnose et le
   chargement de la bibliothèque ; accounts.authentication.check_ldap_password) est remplacé par une erreur.
   Un compte local ne doit JAMAIS s'en servir : l'appel échoue, et il est aussi noté, pour qu'un
@@ -19,7 +19,7 @@ nom : sinon le lanceur de tests les exécuterait une seconde fois depuis ce fich
 
 LocalPagesWithLdapTests vérifie en plus que la page locale est strictement inchangée, au lien d'aide près (D11),
 et les classes « …WithLdapPagesTests » appliquent les contrôles de sécurité et d'accessibilité des pages de
-connexion aux deux pages de l'annuaire.
+connexion à la page d'activation de l'annuaire.
 """
 
 import html as html_lib
@@ -45,9 +45,10 @@ from accounts.tests.ldap_helpers import LdapTestMixin, ldap_settings, make_ldap_
 # Fonctions qui parlent à l'annuaire (ou chargent sa bibliothèque) : interdites pour un compte local.
 DIRECTORY_FUNCTIONS = ("lookup", "find_entry", "authenticate", "diagnose", "_ldap3")
 
-LDAP_LOGIN_URL = "/gestion/connexion-annuaire"
-# Les deux seuls ajouts aux pages locales quand la fonction est activée (section 4.4).
-LOGIN_HELP = re.compile(r'<p class="login-footer">Vous avez un compte de l\'annuaire de la collectivité.*?</p>', re.S)
+LDAP_LOGIN_URL = "/gestion/connexion-annuaire"  # ancienne adresse : renvoie vers la page de connexion commune
+# Les deux seuls ajouts aux pages locales quand la fonction est activée (section 4.4). Une seule page de connexion
+# pour tous les agents (version 0.7.0-rc10) : l'aide dit quel mot de passe saisir pour un compte de l'annuaire.
+LOGIN_HELP = re.compile(r'<p class="form-note">Votre compte est relié à l\'annuaire de la collectivité.*?</p>', re.S)
 RESET_HELP = re.compile(r"<p>Si vous vous connectez avec le mot de passe de votre session.*?</p>", re.S)
 
 
@@ -198,10 +199,9 @@ class LocalPagesWithLdapTests(DirectoryForbiddenMixin, AccountsTestCase):
     def test_page_de_connexion_identique_au_lien_d_aide_pres(self):
         login = reverse("accounts:login")
         help_text = self.assertSameExceptHelp(login, LOGIN_HELP)
-        self.assertIn(f'href="{LDAP_LOGIN_URL}">Connexion avec l\'annuaire</a>', help_text)
-        # L'adresse de retour est transmise à la page de l'annuaire.
-        help_text = self.assertSameExceptHelp(login + "?suite=/gestion/agenda", LOGIN_HELP)
-        self.assertIn(f'href="{LDAP_LOGIN_URL}?suite=/gestion/agenda"', help_text)
+        self.assertIn("Saisissez le mot de passe de votre session", help_text)
+        self.assertNotIn("href=", help_text)  # plus de lien vers une autre page de connexion
+        self.assertSameExceptHelp(login + "?suite=/gestion/agenda", LOGIN_HELP)
 
     def test_refus_identiques_au_lien_d_aide_pres(self):
         login = reverse("accounts:login")
@@ -231,8 +231,9 @@ class LocalPagesWithLdapTests(DirectoryForbiddenMixin, AccountsTestCase):
                 self.assertRegex(text, "\u00a0[?:]")
 
     def test_la_fonction_est_bien_activee_et_l_annuaire_bien_surveille(self):
-        """Contrôle des classes ci-dessus : la page de l'annuaire existe, et un appel à l'annuaire est bien vu."""
-        self.assertEqual(self.client.get(LDAP_LOGIN_URL).status_code, 200)
+        """Contrôle des classes ci-dessus : la fonction est active (l'ancienne adresse de l'annuaire renvoie vers la
+        page commune au lieu de répondre 404), et un appel à l'annuaire est bien vu."""
+        self.assertRedirects(self.client.get(LDAP_LOGIN_URL), reverse("accounts:login"), fetch_redirect_response=False)
         with self.assertRaises(AssertionError):
             directory.authenticate("entryUUID:4a99bca2-5d87-1041-9680-1318d26c2045", "x")
         with self.assertRaises(AssertionError):
@@ -256,18 +257,11 @@ class LocalPagesWithLdapTests(DirectoryForbiddenMixin, AccountsTestCase):
 
 
 class LdapPagesMixin(DirectoryForbiddenMixin):
-    """Ajoute aux pages contrôlées par accounts/tests/test_pages.py la page « Connexion avec l'annuaire » et la page
-    d'activation (formulaire vide, avec erreurs, refusé avant le code) : aucune ne sollicite l'annuaire."""
+    """Ajoute aux pages contrôlées par accounts/tests/test_pages.py la page d'activation d'un compte de l'annuaire
+    (formulaire vide, avec erreurs) : aucune ne sollicite l'annuaire."""
 
     def _load_pages(self):
         pages = super()._load_pages()
-        pages["connexion avec l'annuaire"] = Client().get(LDAP_LOGIN_URL)
-        pages["connexion avec l'annuaire (erreurs)"] = Client().post(
-            LDAP_LOGIN_URL, {"email": "", "password": "", "code": ""}
-        )
-        pages["connexion avec l'annuaire refusée"] = Client().post(
-            LDAP_LOGIN_URL, {"email": "x@example.invalid", "password": "mauvais", "code": "123456"}
-        )
         agent = make_ldap_agent(with_mfa=False)
         uid = urlsafe_base64_encode(force_bytes(agent.pk))
         link = reverse("accounts:ldap_activation", args=[uid, default_token_generator.make_token(agent)])

@@ -7,10 +7,10 @@ Pour activer votre accès, ouvrez ce lien (valable 3 jours) :
 
 Vous y saisirez le mot de passe de votre session, puis vous activerez la double authentification avec l'application de votre téléphone (code QR).
 
-Ensuite, connectez-vous sur la page « Connexion avec l'annuaire » :
+Ensuite, connectez-vous sur la page de connexion habituelle de l'espace agents, avec votre adresse e-mail et le mot de passe de votre session :
 {% else %}
-L'application d'authentification de votre téléphone reste la même. Connectez-vous désormais sur la page « Connexion avec l'annuaire » :
-{% endif %}{{ site_url }}{% url 'accounts:ldap_login' %}
+L'application d'authentification de votre téléphone reste la même. Connectez-vous sur la page de connexion habituelle de l'espace agents, avec votre adresse e-mail et désormais le mot de passe de votre session :
+{% endif %}{{ site_url }}{% url 'accounts:login' %}
 
 Votre identifiant de connexion est votre adresse e-mail : {{ user.email }}
 

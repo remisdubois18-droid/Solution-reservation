@@ -47,7 +47,7 @@ class OpeningAddTests(AvailabilityTestCase):
         self.assertEqual(item.ends_at, paris(future_day(3), 12, 0))
         self.assertEqual(item.reason, "Stage de printemps")
         self.assertEqual(item.created_by, self.admin)
-        self.assertIn("Ouverture ajoutée", flash_text(response))
+        self.assertIn("Créneaux ponctuels ajoutés", flash_text(response))
         self.assertEqual(messages_with_level(response, "warning"), [])
 
     def test_les_creneaux_apparaissent(self):
@@ -89,7 +89,7 @@ class OpeningAddTests(AvailabilityTestCase):
         item = self.openings().get()
         self.assertEqual((item.starts_at, item.ends_at), (paris(wednesday, 9, 47), paris(wednesday, 11, 17)))
         self.assertEqual(ended.status_code, 200)
-        self.assertIn("déjà passée", " ".join(ended.context["form"].errors["date"]))
+        self.assertIn("déjà passés", " ".join(ended.context["form"].errors["date"]))
         self.assertEqual(self.openings().count(), 1)
 
 
@@ -112,7 +112,7 @@ class OpeningValidationTests(AvailabilityTestCase):
 
     def test_date_passee(self):
         yesterday = (timeutils.local_today() - dt.timedelta(days=1)).isoformat()
-        self.assertRejected(self.post_add(date=yesterday), "date", "déjà passée")
+        self.assertRejected(self.post_add(date=yesterday), "date", "déjà passés")
 
     def test_date_invalide(self):
         self.assertRejected(self.post_add(date="2026-13-45"), "date", "pas valide")
@@ -162,7 +162,7 @@ class OpeningWarningTests(AvailabilityTestCase):
         self.make_closure(self.teacher, paris(thursday, 11, 0), paris(thursday, 13, 0))
         warnings = messages_with_level(self.post_add(), "warning")
         self.assertEqual(len(warnings), 1)
-        self.assertIn("fermeture recouvre cette ouverture", warnings[0])
+        self.assertIn("fermeture recouvre ces créneaux", warnings[0])
         # Les fermetures sont prioritaires : seuls les créneaux avant 11 h restent.
         self.assertEqual([s.start_label for s in availability.free_slots(self.teacher, thursday)], ["10:00", "10:30"])
 
@@ -180,14 +180,14 @@ class OpeningDeleteTests(AvailabilityTestCase):
     def test_la_confirmation_ne_supprime_rien(self):
         response = self.client.get(url("open_delete", self.opening.pk))
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Supprimer cette ouverture", page_text(response))
+        self.assertIn("Supprimer ces créneaux ponctuels", page_text(response))
         self.assertTrue(AvailabilityException.objects.filter(pk=self.opening.pk).exists())
 
     def test_suppression(self):
         response = self.client.post(url("open_delete", self.opening.pk))
         self.assertRedirects(response, main_url(self.teacher), fetch_redirect_response=False)
         self.assertFalse(AvailabilityException.objects.filter(pk=self.opening.pk).exists())
-        self.assertIn("Ouverture supprimée", flash_text(response))
+        self.assertIn("Créneaux ponctuels supprimés", flash_text(response))
         self.assertEqual(self.events("availability_open_deleted").get().detail["opening"], self.opening.pk)
 
     def test_les_creneaux_disparaissent_mais_pas_les_rendez_vous(self):

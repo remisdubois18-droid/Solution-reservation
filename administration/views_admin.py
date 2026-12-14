@@ -16,15 +16,20 @@ Règles communes à toutes les vues de l'administration :
   uniquement par accounts.services, qui écrit lui-même son journal (bascule, nouveau rattachement).
 """
 
-import datetime as dt
+import functools
+from dataclasses import dataclass
 
+from django.urls import reverse
+from django.utils.http import urlencode
 from django.views.decorators.http import require_safe
 
 # Modules que des tests et d'anciens appelants atteignent par ce fichier (« administration.views_admin.security.allow »,
 # « administration.views_admin.account_services.send_invitation ») : ils restent accessibles ici.
 from accounts import recent_proof  # noqa: F401 (ancien chemin d'accès)
 from accounts import services as account_services  # noqa: F401 (ancien chemin d'accès)
+from administration import todo, views_guides
 from administration.common import (  # noqa: F401 (ancien chemin d'import)
+    DATA_SECTIONS,
     DEFAULT_COLOR,
     EMAIL_CHANGE_LEAD,
     FULL_ACCESS_LEAD,
@@ -32,10 +37,12 @@ from administration.common import (  # noqa: F401 (ancien chemin d'import)
     NBSP,
     PAGE_SIZE,
     SECURITY_LOG_SIZE,
+    SETTINGS_SECTIONS,
     TOO_MANY_MAILS,
     Role,
     Scope,
     Source,
+    admin_tab,
     allow_mail_action,
     confirmation_page,
     grants_full_access,
@@ -50,10 +57,15 @@ from administration.common import (  # noqa: F401 (ancien chemin d'import)
 )
 from administration.decorators import administrator_required
 from administration.views_accounts import (  # noqa: F401 (ancien chemin d'import)
+    RESEND_INVITATION,
+    RESET_MFA,
+    RESET_PASSWORD,
+    SEND_PHONE_LINK,
     account_actions,
     account_initial,
     check_deactivation,
     entry_text,
+    invitation_effect,
     is_ldap_suspended,
     is_locked,
     ldap_link_refusal,
@@ -82,7 +94,7 @@ from administration.views_accounts_delete import (  # noqa: F401 (suppression d'
     reuse_text,
     user_delete,
 )
-from administration.views_availability import schedule_annotations
+from administration.views_availability import schedule_annotations  # noqa: F401 (ancien chemin d'import)
 from administration.views_journal import (  # noqa: F401 (ancien chemin d'import)
     BOOKING_FIELD_LABELS,
     DETAIL_LABELS,
@@ -101,6 +113,7 @@ from administration.views_journal import (  # noqa: F401 (ancien chemin d'import
     detail_value,
     event_label,
     format_value,
+    opening_label,
     security_log,
 )
 from administration.views_lists import (  # noqa: F401 (ancien chemin d'import)
@@ -116,7 +129,9 @@ from administration.views_lists import (  # noqa: F401 (ancien chemin d'import)
     list_item_edit,
     list_item_move,
     list_item_toggle,
+    list_order,
     lists,
+    lists_message_url,
     lists_url,
     other_spellings,
     quoted,
@@ -127,9 +142,16 @@ from administration.views_lists import (  # noqa: F401 (ancien chemin d'import)
     usage_of,
 )
 from administration.views_mail import (  # noqa: F401 (ancien chemin d'import)
+    ALL_STATE,
+    LATE_MINUTES,
     MAIL_KIND_LABELS,
+    MAIL_STATE_LABELS,
+    RETRY_ALL,
+    TODO_STATE,
     booking_state,
     cancel_hint,
+    failed_mails,
+    late_mails,
     mail_cancel,
     mail_detail,
     mail_kind_label,
@@ -137,83 +159,279 @@ from administration.views_mail import (  # noqa: F401 (ancien chemin d'import)
     mail_retry,
     mail_retry_all,
     mail_row,
+    mail_state_label,
     record_family_addresses,
     requeuable,
     requeue,
     stale_hint,
     teacher_fix_url,
+    todo_filter,
 )
 from administration.views_settings import (  # noqa: F401 (ancien chemin d'import)
+    DATA_SPACE,
+    NO_FULL_ACCESS,
+    OLD_FORM_SENT,
+    RETIRED_SUBJECTS,
+    SETTINGS_SPACE,
+    _entry,
+    _form_entry,
+    _hours,
+    _plural,
+    _requests_now,
+    _subject,
+    _subject_now,
+    _subject_page,
+    _texts_entry,
+    data_security,
+    data_settings,
     embed,
     notification_domains_in_use,
+    settings_subject,
     site_settings,
+    subject_form,
+    subject_section,
+    subject_url,
     teachers_with_refused_address,
 )
 from administration.views_teachers import (  # noqa: F401 (ancien chemin d'import)
     ACCOUNT_BLOCKER_TEXTS,
+    OUTLOOK_RETIRED,
+    OWN_DURATIONS_LISTED,
     account_blocker,
     account_never_used,
     account_used,
+    link_existing_account,
     notification_block,
-    outlook_block,
+    own_durations_note,
     teacher_create,
     teacher_delete,
     teacher_edit,
+    teacher_links,
     teacher_move,
+    teacher_order,
     teacher_outlook,
-    teacher_outlook_confirmed,
-    teacher_outlook_renew,
-    teacher_outlook_revoke,
     teacher_toggle,
     teacher_usage,
     teachers,
 )
-from core import access_log, security, timeutils  # noqa: F401 (access_log, security : ancien chemin d'accès)
-from core.models import (
-    OutboundEmail,
-    StaffUser,
-    Teacher,
-)
-from core.services import family_requests
+from core import access_log, security, timeutils  # noqa: F401 (ancien chemin d'accès)
 from core.services import mail as mail_service  # noqa: F401 (ancien chemin d'accès)
 from notifications import services as notification_services  # noqa: F401 (ancien chemin d'accès)
 
 # ---------------------------------------------------------------------------
-# Tableau de bord
+# « À traiter » (accueil de l'administration) et « Que voulez-vous faire ? »
 # ---------------------------------------------------------------------------
 
 
 @administrator_required
 @require_safe
 def home(request):
-    now = timeutils.now()
-    active_accounts = StaffUser.objects.filter(is_active=True)
-    mails = OutboundEmail.objects
-    context = {
-        "accounts_active": active_accounts.count(),
-        # Invitation (compte local) ou activation (compte de l'annuaire) en attente : la règle du modèle.
-        "accounts_invited": StaffUser.objects.invited().filter(is_active=True).count(),
-        "accounts_locked": active_accounts.filter(locked_filter(now)).count(),
-        "teachers_active": Teacher.objects.filter(active=True).count(),
-        "teachers_total": Teacher.objects.count(),
-        # Audit ux-agents#13 : professeurs proposés aux familles sans aucun horaire (aucun créneau à réserver).
-        "teachers_without_schedule": Teacher.objects.filter(active=True)
-        .annotate(**schedule_annotations(now))
-        .filter(has_weekly=False, has_opening=False)
-        .count(),
-        "mail_pending": mails.filter(status=OutboundEmail.Status.PENDING).count(),
-        "mail_late": mails.filter(
-            status=OutboundEmail.Status.PENDING, next_attempt_at__lt=now - dt.timedelta(minutes=15)
-        ).count(),
-        "mail_failed": mails.filter(status=OutboundEmail.Status.FAILED).count(),
-        # Demandes envoyées par les familles depuis leur lien personnel, à traiter (rubrique RGPD).
-        "family_requests_pending": family_requests.pending().count(),
-    }
+    """« À traiter » : seulement ce qui demande une action, chaque ligne avec son bouton (administration/todo.py).
+
+    L'adresse ne change pas (/gestion/administration/) : favoris, guides et liens des e-mails aux agents y mènent.
+    Les dix tuiles qui recopiaient les onglets ont disparu ; « Que voulez-vous faire ? » a sa propre page."""
+    items = todo.todo_items(request)
     return page(
         request,
         "administration/admin_home.html",
         "home",
-        "Administration",
-        "Comptes des agents, professeurs, listes de saisie, paramètres du site et suivi technique.",
-        **context,
+        "À traiter",
+        items=items,
+        todo_count=sum(item.points for item in items),  # même nombre que todo.todo_count, sans le recalculer
+    )
+
+
+@dataclass(frozen=True)
+class Task:
+    label: str
+    url: str
+    hint: str = ""
+
+
+def task_groups(request):
+    """Les tâches de « Que voulez-vous faire ? », écrites avec des verbes et rangées par groupe.
+
+    Chaque tâche mène à la page qui la fait (adresses existantes) ; les pages revérifient les droits elles-mêmes.
+    Les tâches d'un professeur passent par « Pour quel professeur ? » (views_availability.CHOOSE_TARGETS) : le
+    formulaire d'ajout, ou la section de sa page Disponibilités (#horaires-habituels, #duree avec le formulaire ouvert).
+    Un administrateur qui ne gère qu'un professeur y va directement."""
+    choose = reverse("administration:availability_open_add_choose")
+
+    def for_teacher(target):
+        return f"{choose}?{urlencode({'cible': target})}"
+
+    subject = functools.partial(reverse, "administration:settings_subject")
+    data = functools.partial(reverse, "administration:data_settings")
+    return [
+        (
+            "Professeurs et créneaux",
+            [
+                Task(
+                    "Ajouter des créneaux prioritaires (examens…)",
+                    for_teacher("ajouter-creneaux-prioritaires"),
+                    "Par exemple pour les élèves qui préparent un examen\u00a0: choisissez le professeur, puis le jour "
+                    "et les heures.",
+                ),
+                Task(
+                    "Modifier les horaires habituels d'un professeur",
+                    for_teacher("horaires-habituels"),
+                    "Les créneaux qui reviennent chaque semaine.",
+                ),
+                Task("Fermer une période", for_teacher("fermer-une-periode"), "Absence, vacances, jour férié."),
+                Task(
+                    "Changer la durée d'un rendez-vous",
+                    for_teacher("duree"),
+                    "La durée habituelle des rendez-vous d'un professeur.",
+                ),
+                Task(
+                    "Ajouter un professeur",
+                    reverse("administration:teacher_create"),
+                    "Son compte est créé en même temps.",
+                ),
+                Task(
+                    "Retirer un professeur de la réservation",
+                    reverse("administration:teachers"),
+                    "Les familles ne peuvent plus réserver avec ce professeur\u00a0; ses rendez-vous restent.",
+                ),
+                Task(
+                    "Créer une catégorie commune à tous les agendas",
+                    reverse("staff:category_list"),
+                    "Par exemple «\u00a0Concert\u00a0» ou «\u00a0Audition\u00a0».",
+                ),
+            ],
+        ),
+        (
+            "Comptes des agents",
+            [
+                Task(
+                    "Créer un compte",
+                    reverse("administration:user_create"),
+                    "La personne reçoit une invitation par e-mail.",
+                ),
+                Task(
+                    "Aider un agent\u00a0: téléphone perdu, mot de passe oublié, compte bloqué",
+                    reverse("administration:users"),
+                    "Cherchez son compte, puis choisissez quoi faire.",
+                ),
+                Task(
+                    "Désactiver le compte d'une personne qui part",
+                    reverse("administration:users"),
+                    "Elle ne pourra plus se connecter.",
+                ),
+            ],
+        ),
+        (
+            "Familles et e-mails",
+            [
+                Task(
+                    "Vérifier qu'un e-mail est bien parti",
+                    reverse("administration:mail"),
+                    "Et renvoyer un e-mail en échec.",
+                ),
+                Task(
+                    "Empêcher une adresse de réserver",
+                    reverse("administration:blocklist"),
+                    "Adresses bloquées, en cas de réservations abusives.",
+                ),
+                Task(
+                    "Répondre à une demande d'effacement ou de copie des données",
+                    reverse("administration:rgpd"),
+                    "Demandes des familles.",
+                ),
+            ],
+        ),
+        (
+            "Site et réglages",
+            [
+                Task(
+                    "Changer les délais de réservation ou de rappel",
+                    subject(kwargs={"subject": "reservation"}),
+                    "Réservation et rappels.",
+                ),
+                Task(
+                    "Modifier la liste des instruments",
+                    reverse("administration:lists"),
+                    "Ceux que les familles choisissent dans le formulaire de réservation.",
+                ),
+                Task(
+                    "Afficher la réservation sur le site de la ville",
+                    reverse("administration:embed"),
+                    "Le code à coller et les sites autorisés.",
+                ),
+                Task(
+                    "Changer le nom ou le contact de l'établissement",
+                    subject(kwargs={"subject": "etablissement"}),
+                    "Établissement et contact.",
+                ),
+                Task(
+                    "Changer un titre ou une phrase d'une page, ou un e-mail envoyé aux familles",
+                    reverse("administration:site_texts"),
+                    "Textes du site, avec le texte d'origine à côté (droit «\u00a0Modifier les textes du site\u00a0» "
+                    "du compte).",
+                ),
+                Task(
+                    "Changer les motifs d'annulation proposés aux familles",
+                    reverse("administration:site_texts") + "#textes-annulation",
+                    "Textes du site, «\u00a0Annulation par la famille\u00a0».",
+                ),
+                Task(
+                    "Afficher un message d'information sur l'accueil (fermeture, vacances…)",
+                    reverse("administration:site_texts") + "#textes-accueil",
+                    "Textes du site, «\u00a0Message d'information\u00a0».",
+                ),
+                Task(
+                    "Modifier la page Confidentialité",
+                    data(kwargs={"subject": "informations"}),
+                    "Responsable du traitement, délégué à la protection des données, texte de la page.",
+                ),
+                Task(
+                    "Modifier la page Accessibilité",
+                    subject(kwargs={"subject": "accessibilite"}),
+                    "Déclaration d'accessibilité.",
+                ),
+                Task(
+                    "Régler la conservation des données",
+                    data(kwargs={"subject": "conservation"}),
+                    "Durées avant effacement.",
+                ),
+                Task(
+                    "Voir qui a consulté les coordonnées des familles",
+                    reverse("administration:access_log"),
+                    "Journal des consultations.",
+                ),
+            ],
+        ),
+        (
+            "Aide",
+            [
+                Task(
+                    label,
+                    reverse("administration:guide", kwargs={"name": name}),
+                    GUIDE_HINTS[name],
+                )
+                for name, (_filename, label) in views_guides.GUIDES.items()
+            ],
+        ),
+    ]
+
+
+# Phrase sous chaque guide (« Que voulez-vous faire ? », groupe « Aide »).
+GUIDE_HINTS = {
+    "administrateur": "Tout ce que fait l'administration, pas à pas\u00a0: à garder pour la personne qui vous succède.",
+    "gestionnaire": "Pour les agents qui gèrent les agendas (à leur transmettre).",
+    "professeur": "Pour les professeurs\u00a0: agenda, disponibilités, notifications.",
+    "famille": "Ce que voient les familles, pour répondre à leurs questions.",
+}
+
+
+@administrator_required
+@require_safe
+def tasks(request):
+    """« Que voulez-vous faire ? » : liste de tâches, sans tuile qui recopie les onglets."""
+    return page(
+        request,
+        "administration/admin_tasks.html",
+        "tasks",
+        "Que voulez-vous faire\u00a0?",
+        groups=task_groups(request),
     )

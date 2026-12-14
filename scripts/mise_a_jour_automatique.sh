@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Rendevo — mise à jour complète du serveur, SANS AUCUNE QUESTION : logiciels de Debian, puis Rendevo @VERSION@.
+#
+# Ce script est fabriqué pour une seule version par scripts/build_release.sh : il contient l'empreinte de l'archive
+# resco-@VERSION@.tar.gz, rangée avec lui dans le kit kit-rendevo-@VERSION@.zip. Rien à taper ni à comparer : cette
+# empreinte est vérifiée toute seule.
+#
+# À lancer en root, sur le serveur où Rendevo est déjà installé, une fois le kit décompressé dans /root :
+#     cd /root/kit-rendevo-@VERSION@
+#     bash Rendevo-mise-a-jour-automatique-@VERSION@.sh
+#
+# L'archive resco-@VERSION@.tar.gz est cherchée à côté de ce script, puis dans /root.
+#
+# Dans l'ordre :
+#   1. empreinte de l'archive vérifiée : un kit abîmé ou modifié est refusé, et rien n'est changé ;
+#   2. mise à jour complète par l'outil du kit (resco-mise-a-jour --tout), toutes les réponses déjà données :
+#      logiciels de Debian (si le serveur joint le miroir ou le proxy prévu par la DSI ; sinon rien n'est changé de
+#      ce côté), sauvegarde, nouvelle version de Rendevo, contrôle du site ; en cas d'échec, l'ancienne version de
+#      Rendevo revient toute seule ;
+#   3. redémarrage du serveur à la fin, seulement si Debian le demande (nouveau noyau) : le site est coupé environ
+#      une minute.
+#
+# Options :
+#   --sans-redemarrage   ne redémarre jamais le serveur (le bilan dit s'il faut le faire)
+#   --aide               cette aide
+#
+# Journal : /var/log/resco-mise-a-jour/ (un fichier par lancement).
+#
+# Codes de sortie : 0 tout est fait (ou déjà à jour) ; 1 une partie n'a pas pu se faire, sans dommage (kit absent ou
+# refusé, Rendevo pas installé ici, sources de Debian injoignables, ancienne version de Rendevo remise en service) ;
+# 2 INTERVENTION nécessaire (voir le bilan et docs/exploitation/incident.md).
+#
+# Sécurité : l'empreinte écrite dans ce script, comme « sha256sum -c SHA256SUMS » lancé avant lui dans le dossier du
+# kit, repère une archive incomplète ou abîmée pendant une copie ; rien n'est à recevoir à part. Elle ne prouve pas
+# que le kit vient de l'auteur (ce script voyage avec lui) : si la DSI a installé la clé de l'auteur et que le kit est
+# signé, la signature est vérifiée en plus.
+# =============================================================================
+set -Eeuo pipefail
+umask 077
+
+# Valeurs écrites par scripts/build_release.sh.
+VERSION="@VERSION@"
+EMPREINTE="@EMPREINTE@"
+
+# Emplacements (modifiables par variable d'environnement, pour les essais) : les mêmes que resco-mise-a-jour.
+RESCO_PREFIX="${RESCO_PREFIX:-/opt/resco}"
+RESCO_KIT_DIRS="${RESCO_KIT_DIRS:-/root}"
+RESCO_MAJ_WORK="${RESCO_MAJ_WORK:-/var/lib/resco-mise-a-jour}"
+
+info() { printf '%s\n' "$*" >&2; }
+stop() {
+    printf '\nERREUR : %s\n' "$1" >&2
+    printf "Rien n'a été modifié.\n" >&2
+    exit 1
+}
+usage() {
+    sed -n '3,/^# =====/p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//' | head -n -1
+}
+
+REBOOT=1
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --sans-redemarrage) REBOOT=0; shift ;;
+        -h | --help | --aide)
+            usage
+            exit 0
+            ;;
+        *) stop "Option inconnue : $1 (voir --aide)." ;;
+    esac
+done
+
+# Le modèle lui-même (dans le dépôt ou dans une version installée) ne met rien à jour.
+if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}([A-Za-z0-9._+-]*)$ || ! "$EMPREINTE" =~ ^[0-9a-f]{64}$ ]]; then
+    stop "Ce fichier est le modèle des scripts de mise à jour : utilisez Rendevo-mise-a-jour-automatique-<version>.sh, rangé dans le kit de chaque version."
+fi
+[[ "$(id -u)" -eq 0 ]] || stop "À lancer en root : tapez « su - », puis relancez la commande."
+for tool in sha256sum tar find; do
+    command -v "$tool" >/dev/null 2>&1 || stop "Commande $tool introuvable sur ce serveur."
+done
+
+KIT_NAME="resco-$VERSION.tar.gz"
+info "Rendevo : mise à jour automatique vers la version $VERSION (sans question)."
+
+# --- 1. Le kit, vérifié --------------------------------------------------------------------------------------------
+SELF_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+CANDIDATES=()
+if [[ -f "$SELF_DIR/$KIT_NAME" ]]; then CANDIDATES+=("$SELF_DIR/$KIT_NAME"); fi
+for dir in $RESCO_KIT_DIRS; do
+    [[ -d "$dir" ]] || continue
+    while IFS= read -r -d '' file; do
+        [[ "$file" == "$SELF_DIR/$KIT_NAME" ]] || CANDIDATES+=("$file")
+    done < <(find "$dir" -maxdepth 3 -type f -name "$KIT_NAME" -print0 2>/dev/null)
+done
+if [[ "${#CANDIDATES[@]}" -eq 0 ]]; then
+    stop "Kit $KIT_NAME introuvable. Décompressez de nouveau le kit dans /root (python3 -m zipfile -e kit-rendevo-$VERSION.zip /root), puis relancez depuis le dossier /root/kit-rendevo-$VERSION."
+fi
+KIT=""
+for file in "${CANDIDATES[@]}"; do
+    if [[ "$(sha256sum "$file" | cut -c1-64)" == "$EMPREINTE" ]]; then
+        KIT="$file"
+        break
+    fi
+done
+if [[ -z "$KIT" ]]; then
+    info "Kit trouvé, mais pas celui attendu (abîmé pendant la copie, ou modifié) :"
+    for file in "${CANDIDATES[@]}"; do info "    $file"; done
+    stop "Recopiez le kit dans /root et décompressez-le de nouveau, puis relancez. Si cela continue, appelez la personne qui vous l'a remis."
+fi
+info "Kit vérifié : $KIT (empreinte conforme)."
+
+if [[ ! -L "$RESCO_PREFIX/current" ]]; then
+    stop "Rendevo n'est pas installé sur ce serveur : ce script met à jour une installation existante. Pour une première installation, suivez la partie C du dossier d'exploitation (installer sur un serveur neuf)."
+fi
+if [[ -r "$RESCO_PREFIX/current/VERSION" ]]; then
+    info "Version en service : $(tr -d '[:space:]' <"$RESCO_PREFIX/current/VERSION")."
+fi
+
+# --- 2. L'outil de mise à jour du kit, dans un dossier de root -------------------------------------------------------
+# Copie dans un dossier fermé aux autres comptes, vérifiée de nouveau : le kit ne peut plus changer entre la
+# vérification et l'ouverture. Seul le dossier scripts/ en est sorti, puis la copie est retirée (l'outil fait la
+# sienne). Les dossiers laissés par un lancement précédent (redémarrage du serveur) sont retirés.
+install -d -m 0700 "$RESCO_MAJ_WORK"
+find "$RESCO_MAJ_WORK" -mindepth 1 -maxdepth 1 -type d -name 'automatique.*' -exec rm -rf -- '{}' + 2>/dev/null || true
+WORK="$(mktemp -d "$RESCO_MAJ_WORK/automatique.XXXXXX")"
+trap 'rm -rf -- "$WORK"' EXIT
+cp -- "$KIT" "$WORK/$KIT_NAME" 2>/dev/null ||
+    stop "Copie du kit impossible dans $RESCO_MAJ_WORK : place insuffisante sur le disque ?"
+[[ "$(sha256sum "$WORK/$KIT_NAME" | cut -c1-64)" == "$EMPREINTE" ]] ||
+    stop "Le kit a changé pendant la copie : relancez."
+tar -xzf "$WORK/$KIT_NAME" -C "$WORK" --no-same-owner "resco-$VERSION/scripts" 2>/dev/null ||
+    stop "Le kit ne s'ouvre pas (dossier resco-$VERSION/scripts absent)."
+rm -f -- "$WORK/$KIT_NAME"
+TOOL="$WORK/resco-$VERSION/scripts/mise_a_jour.sh"
+[[ -f "$TOOL" ]] || stop "Le kit ne contient pas l'outil de mise à jour (scripts/mise_a_jour.sh)."
+
+# --- 3. Mise à jour complète, sans question --------------------------------------------------------------------------
+# Entrée vide (</dev/null) : aucune question ne peut attendre une réponse ; --oui donne celles des deux outils
+# (resco-mise-a-jour et deploy/upgrade.sh), --empreinte remplace la comparaison à l'écran.
+OPTIONS=(--tout --oui --kit "$KIT" --empreinte "$EMPREINTE")
+if [[ "$REBOOT" == "1" ]]; then OPTIONS+=(--redemarrer); fi
+CODE=0
+bash "$TOOL" "${OPTIONS[@]}" </dev/null || CODE=$?
+
+case "$CODE" in
+    0) info "Mise à jour automatique terminée." ;;
+    1) info "Une partie n'a pas pu se faire, sans dommage : voir le bilan ci-dessus (journal dans /var/log/resco-mise-a-jour/)." ;;
+    *) info "INTERVENTION nécessaire : voir le bilan ci-dessus et docs/exploitation/incident.md (journal dans /var/log/resco-mise-a-jour/)." ;;
+esac
+exit "$CODE"

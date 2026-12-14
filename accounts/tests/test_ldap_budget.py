@@ -47,7 +47,6 @@ from accounts.authentication import (
 )
 from accounts.directory import DirectoryResult
 from accounts.forms import (
-    LDAP_LOGIN_FAILED_MESSAGE,
     LDAP_NOT_RECOGNIZED_MESSAGE,
     LDAP_OUT_OF_SERVICE_MESSAGE,
     LDAP_PASSWORD_REFUSED_MESSAGE,
@@ -55,8 +54,6 @@ from accounts.forms import (
     LDAP_UNAVAILABLE_MESSAGE,
     LOGIN_FAILED_MESSAGE,
     LdapActivationForm,
-    LdapLoginForm,
-    TotpCodeForm,
     ldap_attempt_message,
     ldap_suspended_message,
 )
@@ -796,49 +793,6 @@ class KilledProcessTests(LdapTestMixin, TransactionTestCase):
 
 
 class LdapFormsTests(LdapTestCase):
-    def form(self, **data):
-        values = {"email": "camille.durand@example.invalid", "password": AGENT_PASSWORD, "code": "123 456"}
-        values.update(data)
-        return LdapLoginForm(data=values)
-
-    def test_adresse_mot_de_passe_et_code_en_un_seul_envoi(self):
-        form = self.form(password="  Mot2²passe avec espaces  ")
-        self.assertTrue(form.is_valid(), form.errors)
-        self.assertEqual(list(form.fields), ["email", "password", "code"])
-        # Le mot de passe est gardé tel que saisi : espaces, « ² » et espace insécable compris (piège P1).
-        self.assertEqual(form.cleaned_data["password"], "  Mot2²passe avec espaces  ")
-        self.assertEqual(form.cleaned_data["code"], "123456")
-        self.assertEqual(form.fields["password"].widget.attrs["autocomplete"], "current-password")
-
-    def test_code_identique_a_celui_de_la_double_authentification(self):
-        self.assertIs(LdapLoginForm.base_fields["code"], TotpCodeForm.base_fields["code"])
-        self.assertIs(LdapLoginForm.clean_code, TotpCodeForm.clean_code)
-        for code in ("12345", "1234567", "abcdef", ""):
-            with self.subTest(code=code):
-                expected = TotpCodeForm(data={"code": code}).errors["code"]
-                self.assertEqual(self.form(code=code).errors["code"], expected)
-
-    def test_mot_de_passe_200_caracteres_au_plus(self):
-        self.assertTrue(self.form(password="a" * 200).is_valid())
-        self.assertIn("password", self.form(password="a" * 201).errors)
-        self.assertEqual(self.form(password="").errors["password"], ["Indiquez le mot de passe de votre session."])
-        self.assertIn("password", self.form(password="mot\x00passe").errors)
-        # Fait d'espaces : accepté ici, refusé APRÈS le code, sans réseau (étape G de la section 4.2).
-        self.assertTrue(self.form(password="   ").is_valid())
-
-    def test_adresse_invalide(self):
-        self.assertEqual(
-            self.form(email="pas-une-adresse").errors["email"],
-            ["Saisissez une adresse e-mail valide, par exemple prenom.nom@exemple.fr."],
-        )
-
-    def test_accessibilite(self):
-        form = self.form(code="12")
-        form.is_valid()
-        self.assertEqual(form.fields["code"].widget.attrs["aria-invalid"], "true")
-        self.assertEqual(form.fields["code"].widget.attrs["aria-describedby"], "erreur-code")
-        self.assertEqual([entry[1] for entry in form.error_list()], ["Code à 6 chiffres"])
-
     def test_formulaire_d_activation(self):
         form = LdapActivationForm(data={"password": " Secret de session "})
         self.assertTrue(form.is_valid())
@@ -849,7 +803,6 @@ class LdapFormsTests(LdapTestCase):
 
 class LdapMessagesTests(LdapTestCase):
     MESSAGES = (
-        LDAP_LOGIN_FAILED_MESSAGE,
         LDAP_PASSWORD_REFUSED_MESSAGE,
         LDAP_SUSPENDED_MESSAGE,
         LDAP_UNAVAILABLE_MESSAGE,
@@ -870,13 +823,12 @@ class LdapMessagesTests(LdapTestCase):
             with self.subTest(message=message[:40]):
                 self.assertNotRegex(message, r"(?i)ldap|active directory|\bDN\b|[0-9]{2}|AcceptSecurityContext|bind")
 
-    def test_message_unique_avant_le_code_et_message_local_inchange(self):
+    def test_message_unique_commun_aux_comptes_locaux_et_de_l_annuaire(self):
         self.assertEqual(
             LOGIN_FAILED_MESSAGE, "Identifiants incorrects. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez."
         )
-        self.assertNotEqual(LDAP_LOGIN_FAILED_MESSAGE, LOGIN_FAILED_MESSAGE)
-        self.assertIn("code", LDAP_LOGIN_FAILED_MESSAGE)
-        self.assertEqual(ldap_attempt_message(LdapAttempt("refused")), LDAP_LOGIN_FAILED_MESSAGE)
+        # Une seule page de connexion : un compte de l'annuaire reçoit le même message unique qu'un compte local.
+        self.assertEqual(ldap_attempt_message(LdapAttempt("refused")), LOGIN_FAILED_MESSAGE)
 
     def test_un_message_pour_chaque_refus(self):
         expected = {
@@ -885,7 +837,7 @@ class LdapMessagesTests(LdapTestCase):
             "misconfigured": LDAP_OUT_OF_SERVICE_MESSAGE,
             "not_found": LDAP_NOT_RECOGNIZED_MESSAGE,
             "identity_mismatch": LDAP_NOT_RECOGNIZED_MESSAGE,
-            "refused": LDAP_LOGIN_FAILED_MESSAGE,
+            "refused": LOGIN_FAILED_MESSAGE,
             "issue-imprevue": LDAP_OUT_OF_SERVICE_MESSAGE,  # refus fermé
         }
         for outcome, message in expected.items():
@@ -900,10 +852,13 @@ class LdapMessagesTests(LdapTestCase):
             lock = ldap_attempt_message(LdapAttempt("suspended", retry_at=now + dt.timedelta(minutes=LOCK_MINUTES)))
         self.assertEqual(
             lease,
-            "L'accès par l'annuaire est suspendu pour quelques secondes après des mots de passe refusés. Cela évite "
-            "de verrouiller votre compte dans l'annuaire. Un administrateur peut lever la suspension.",
+            "Votre connexion par l'annuaire est bloquée pour quelques secondes après des mots de passe refusés. Cela "
+            "évite de verrouiller votre compte dans l'annuaire. Un administrateur peut la débloquer.",
         )
-        self.assertIn("suspendu jusqu'à 14:35 après", lock)
+        self.assertIn("bloquée jusqu'à 14:35 après", lock)
+        # Mêmes mots que la fiche du compte (« Connexion par l'annuaire bloquée », bouton « Débloquer ») : aucune
+        # « suspension » que l'administrateur ne retrouverait nulle part.
+        self.assertNotIn("suspen", lease + lock)
 
 
 class ContractTests(LdapTestCase):

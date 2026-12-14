@@ -4,7 +4,7 @@ Référence : docs/cadrage/05-connexion-annuaire.md, sections 6.3, 8.4, 9.5, 10.
 directory_enabled, lookup_directory_entry, switch_auth_source, send_invitation (e-mail staff_ldap_welcome),
 send_password_reset, reset_mfa, unlock, end_sessions et la commande resetmfa.
 
-Les routes de la page annuaire (accounts:ldap_login et accounts:ldap_activation) sont ajoutées par une autre
+Les routes de l'annuaire (accounts:ldap_login et accounts:ldap_activation) sont ajoutées par une autre
 tâche (vues de connexion). Tant qu'elles n'existent pas encore dans accounts/urls.py, le plan d'adresses de ce
 fichier (`urlpatterns` ci-dessous) les déclare avec les mêmes noms et les mêmes adresses (contrat 20.1) ; dès
 qu'elles existent, ce sont les vraies qui servent.
@@ -76,7 +76,7 @@ for _pattern in site_urls.urlpatterns:
 # ---------------------------------------------------------------------------
 
 ACTIVATION_RE = re.compile(r"http://localhost:8000/gestion/connexion-annuaire/activation/([\w-]+)/([\w-]+)/")
-LDAP_LOGIN_URL = "http://localhost:8000/gestion/connexion-annuaire\n"
+LDAP_LOGIN_URL = "http://localhost:8000/gestion/connexion\n"  # page de connexion commune
 
 
 def open_session(**data):
@@ -697,7 +697,20 @@ class ResetMfaCommandTests(ServicesLdapTestCase):
         with ldap_settings(RESCO_LDAP_URI=""):
             output = self.run_command(agent)
         self.assertIn("aucun e-mail d'activation n'a été envoyé", output)
+        # Le bouton que la fiche du compte propose vraiment (compte en « Invitation en attente »).
+        self.assertIn("cliquez sur « Renvoyer l'invitation » sur sa fiche", output)
+        self.assertNotIn("renvoyez l'e-mail d'activation", output)
         self.assertEqual(self.emails(agent), [])
+
+    def test_compte_local_desactive_le_bouton_de_la_fiche(self):
+        user = make_agent()
+        StaffUser.objects.filter(pk=user.pk).update(is_active=False)
+        output = self.run_command(user)
+        self.assertIn("aucun e-mail d'activation n'a été envoyé", output)
+        self.assertIn("« Envoyer le lien d'activation du téléphone »", output)
+        self.assertIn("« Renvoyer l'invitation »", output)
+        self.assertNotIn("renvoyez-lui l'e-mail d'activation", output)
+        self.assertEqual(self.emails(user), [])
 
     def test_compte_local_message(self):
         user = make_agent()

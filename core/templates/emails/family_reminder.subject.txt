@@ -1,1 +1,1 @@
-Rappel : rendez-vous le {{ day_label }} à {{ start_label }}
+{% texte "emails.rappel.objet" date=day_label heure=start_label %}

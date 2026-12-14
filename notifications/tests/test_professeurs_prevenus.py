@@ -331,19 +331,19 @@ class NotificationAddressTests(TestCase):
         login(self.client, self.admin)
         response = self.client.get(url("teacher_edit", pk=self.teacher.pk))
         self.assertContains(response, "Aucun e-mail n&#x27;est envoyé à ce professeur")
-        response = self.client.get(url("settings"))
+        response = self.client.get(url("data_settings", subject="informations"))
         self.assertContains(response, url("teacher_edit", pk=self.teacher.pk))
         self.assertContains(response, "hors des domaines autorisés")
 
     def test_parametre_valide_et_journalise(self):
         login(self.client, self.admin)
-        page = self.client.get(url("settings"))
+        page = self.client.get(url("data_settings", subject="informations"))
         data = {key: value for key, value in page.context["form"].initial.items() if value is not None}
         data.update(notification_domains="@Montlucon.fr\n\nmontlucon.fr\nmairie-montluçon.fr")
-        response = self.client.post(url("settings"), data)
+        response = self.client.post(url("data_settings", subject="informations"), data)
         self.assertEqual(response.status_code, 302)
         self.assertEqual(SiteSettings.load().notification_domain_list(), ["montlucon.fr", "mairie-montluçon.fr"])
         data.update(notification_domains="montlucon.fr\nalice@gmail.com\npas un domaine")
-        response = self.client.post(url("settings"), data)
+        response = self.client.post(url("data_settings", subject="informations"), data)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "n&#x27;est pas un nom de domaine")

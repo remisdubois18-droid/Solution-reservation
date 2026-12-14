@@ -1,7 +1,7 @@
 {% extends "reports/base.html" %}
 {% block title_text %}Vue d'ensemble{% endblock %}
 {% block page_title %}Rapports{% endblock %}
-{% block page_intro %}<p>Des chiffres clairs sur les rendez-vous, limités aux professeurs de votre périmètre. Choisissez une période, puis un rapport.</p>{% endblock %}
+{% block page_intro %}<p>Des chiffres clairs sur les rendez-vous, limités aux professeurs de vos agendas. Choisissez une période, puis un rapport.</p>{% endblock %}
 {% block report_content %}
   {% include "reports/_error_summary.html" %}
   {% include "reports/_period_form.html" %}
@@ -10,7 +10,7 @@
     <section class="report-section" aria-labelledby="overview-title">
       <h2 id="overview-title">Aperçu du {{ form.cleaned_data.du|date:"d/m/Y" }} au {{ form.cleaned_data.au|date:"d/m/Y" }}</h2>
       {% if no_teacher %}
-        <div class="inline-warning" role="note">Aucun professeur ne fait partie de votre périmètre&nbsp;: aucun chiffre n'est disponible. Contactez un administrateur.</div>
+        <div class="inline-warning" role="note">Aucun professeur ne fait partie de vos agendas&nbsp;: aucun chiffre n'est disponible. Contactez un administrateur.</div>
       {% else %}
         {% include "reports/_kpis.html" %}
       {% endif %}
@@ -60,7 +60,7 @@
             <li>
               <div class="report-card">
                 <strong>Export complet des données</strong>
-                <span>Il contient les coordonnées des familles&nbsp;: il demande l'habilitation «&nbsp;Toutes les coordonnées&nbsp;», qu'un administrateur peut donner à votre compte dans <a href="{% url 'administration:users' %}">Comptes des agents</a>.</span>
+                <span>Il contient les coordonnées des familles&nbsp;: il demande le droit «&nbsp;Toutes les coordonnées&nbsp;», qu'un administrateur peut donner à votre compte dans <a href="{% url 'administration:users' %}">Comptes</a>.</span>
               </div>
             </li>
           {% endif %}

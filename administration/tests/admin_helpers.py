@@ -17,16 +17,31 @@ Role = StaffUser.Role
 # Les arguments « pk » sont remplacés par les identifiants réels dans AdminTestCase.routes().
 PAGE_ROUTES = [
     ("home", {}),
+    ("tasks", {}),  # « Que voulez-vous faire ? » (version 0.7.0-rc2)
     ("users", {}),
     ("user_create", {}),
     ("user_edit", {"pk": "user"}),
     ("teachers", {}),
     ("teacher_create", {}),
+    ("teacher_order", {}),  # « Changer l'ordre » des professeurs (version 0.7.0-rc2)
     ("teacher_edit", {"pk": "teacher"}),
     ("lists", {}),
+    ("list_order", {"kind": "instruments"}),  # « Changer l'ordre »
     ("list_item_edit", {"kind": "instruments", "pk": "instrument"}),
     ("settings", {}),
+    # Une page par sujet des réglages (version 0.7.0-rc2), et « Données et sécurité ».
+    ("settings_subject", {"subject": "reservation"}),
+    ("settings_subject", {"subject": "etablissement"}),
+    ("settings_subject", {"subject": "accessibilite"}),
     ("embed", {}),
+    ("data_security", {}),
+    ("data_settings", {"subject": "conservation"}),
+    ("data_settings", {"subject": "informations"}),
+    ("data_settings", {"subject": "connexions"}),
+    # Textes du site (version 0.7.0-rc6) : l'administrateur des tests a le droit « Modifier les textes du site ».
+    ("site_texts", {}),
+    ("site_text_edit", {"key": "accueil.titre"}),
+    ("site_text_edit", {"key": "annulation.motifs"}),
     ("mail", {}),
     ("mail_detail", {"pk": "mail"}),
     ("security", {}),
@@ -44,7 +59,15 @@ CONFIRM_ROUTES = [
     ("blocklist_delete", {"pk": "blocked"}),
     ("mail_retry_all", {}),
     ("mail_cancel", {"pk": "mail"}),  # confirmation avant d'annuler un e-mail (audit ux-agents#4)
-    ("teacher_outlook_renew", {"pk": "teacher"}), ("teacher_outlook_revoke", {"pk": "teacher"}),  # lien avec Outlook
+]
+# Anciennes adresses du lien avec Outlook (retiré en version 0.7.0-rc2) : en GET comme en POST, l'administrateur revient
+# à la liste des réglages ou à la fiche du professeur, sans rien enregistrer ; les autres rôles sont refusés comme
+# ailleurs (administration/tests/test_retrait_outlook.py).
+RETIRED_ROUTES = [
+    ("settings_subject", {"subject": "outlook"}),
+    ("teacher_outlook", {"pk": "teacher"}),
+    ("teacher_outlook_renew", {"pk": "teacher"}),
+    ("teacher_outlook_revoke", {"pk": "teacher"}),
 ]
 # Actions qui n'acceptent que POST.
 ACTION_ROUTES = [
@@ -56,12 +79,12 @@ ACTION_ROUTES = [
     ("user_unlock", {"pk": "user"}),
     ("teacher_toggle", {"pk": "teacher"}),
     ("teacher_move", {"pk": "teacher"}),
-    ("teacher_outlook", {"pk": "teacher"}),  # lien avec Outlook : créer l'adresse, créneaux personnels
     ("list_item_toggle", {"kind": "instruments", "pk": "instrument"}),
     ("list_item_move", {"kind": "instruments", "pk": "instrument"}),
     ("mail_retry", {"pk": "mail"}),
     ("blocklist_import", {}),
     ("blocklist_import_held", {}),  # décision sur les domaines mis de côté par un import (audit ux-agents#14)
+    ("site_text_reset", {"key": "accueil.titre"}),  # « Remettre le texte d'origine »
 ]
 
 
@@ -171,7 +194,9 @@ class AdminTestCase(TestCase):
     def setUp(self):
         from core.models import Instrument
 
-        self.admin = make_user(role=Role.ADMIN, contacts="all")
+        # Droit « Modifier les textes du site » : les pages « Textes du site » sont essayées avec les autres pages.
+        # Sans lui : administration/tests/test_admin_textes.py.
+        self.admin = make_user(role=Role.ADMIN, contacts="all", can_edit_texts=True)
         login(self.client, self.admin)
         self.teacher = Teacher.objects.create(display_name="Alice Martin", discipline="Violon", position=1)
         self.other_teacher = Teacher.objects.create(display_name="Bruno Petit", discipline="Piano", position=2)

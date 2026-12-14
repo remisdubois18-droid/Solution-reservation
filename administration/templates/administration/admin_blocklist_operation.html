@@ -19,9 +19,9 @@
   {% else %}
     <section class="panel panel-padded">
       <h2>Rien à bloquer</h2>
-      <p>Les adresses et domaines de cette annulation sont déjà dans la liste de blocage (ou les données des rendez-vous ont été effacées).</p>
+      <p>Les adresses et domaines de cette annulation sont déjà bloqués (ou les données des rendez-vous ont été effacées).</p>
       <div class="button-row">
-        <a class="button secondary" href="{% url 'administration:blocklist' %}">Voir la liste de blocage</a>
+        <a class="button secondary" href="{% url 'administration:blocklist' %}">Voir les adresses bloquées</a>
         <a class="button secondary" href="{% url 'staff:bulk_result' operation.pk %}">Retour à l'annulation</a>
       </div>
     </section>

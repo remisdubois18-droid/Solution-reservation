@@ -10,6 +10,12 @@
 > **Écarts d'implémentation** : le code final s'écarte de cette conception sur quelques points (budget au N-ième
 > essai, disjoncteur, résolution DNS, diagnostic, nginx…), relevés à l'**annexe E**. Là où ils divergent, le code fait
 > foi.
+> **Version 0.7.0-rc10 : une seule page de connexion.** La page à part « Connexion avec l'annuaire » (mot de passe et
+> code en un seul envoi, code vérifié d'abord) est remplacée par la page de connexion commune : mot de passe d'abord
+> (refus sans réseau pour un compte inconnu, désactivé, bloqué ou pas encore activé, puis budget d'échecs du compte),
+> puis la page du code. Les sections 4.1, 4.2 et 4.4 décrivent l'ancienne page ; le fonctionnement actuel est dans
+> [annuaire-ldap.md](../exploitation/annuaire-ldap.md) et le risque qui en découle dans
+> [mesures.md](../securite/mesures.md) (limite n° 38).
 
 ---
 

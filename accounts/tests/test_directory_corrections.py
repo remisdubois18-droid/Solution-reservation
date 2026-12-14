@@ -39,7 +39,7 @@ from django.utils.html import escape
 
 from accounts import directory
 from accounts.forms import LDAP_OUT_OF_SERVICE_MESSAGE, LDAP_UNAVAILABLE_MESSAGE
-from accounts.tests.helpers import clock_at, code_for, make_agent
+from accounts.tests.helpers import clock_at, make_agent
 from accounts.tests.ldap_helpers import (
     AGENT_PASSWORD,
     FakeDirectory,
@@ -354,8 +354,8 @@ class BreakerCauseLoginTests(LdapTestCase):
         self.agent = make_ldap_agent(external_id=self.entry.external_id())
 
     def post(self):
-        data = {"email": self.agent.email, "password": AGENT_PASSWORD, "code": code_for(self.agent)}
-        return self.client.post("/gestion/connexion-annuaire", data)
+        data = {"email": self.agent.email, "password": AGENT_PASSWORD}
+        return self.client.post("/gestion/connexion", data)  # page de connexion commune
 
     def failures(self):
         return [event.detail for event in SecurityEvent.objects.filter(kind="login_failed").order_by("pk")]

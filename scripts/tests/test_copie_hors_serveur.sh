@@ -103,7 +103,7 @@ copie --dsi
 copie --etat
 [[ "$RC" -eq 0 && "$OUT" == *"assurée par la DSI"* ]] && ok "copie assurée par la DSI : notée" || fail "DSI : $RC $OUT"
 copie --pour compte-qui-n-existe-pas
-[[ "$RC" -ne 0 && "$OUT" == *"--pour gestion"* ]] && ok "compte inconnu : refus qui donne l'exemple" || fail "compte inconnu : $OUT"
+[[ "$RC" -ne 0 && "$OUT" == *"--pour root"* ]] && ok "compte inconnu : refus qui donne l'exemple" || fail "compte inconnu : $OUT"
 
 echo "== 4. Le compte choisi ne peut rien détourner (liens symboliques)"
 # « nobody » joue le compte gestion : il est maître de son dossier personnel. Cibles : un fichier et un dossier de root.

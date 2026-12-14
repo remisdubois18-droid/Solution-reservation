@@ -1,12 +1,12 @@
-Bonjour,
+{% texte "emails.salutation" %}
 
-Votre rendez-vous d'accompagnement musical est confirmé.
+{% texte "emails.confirmation.phrase" %}
 
 {% include "emails/_details.txt" %}{% include "emails/_priority.txt" %}
 
 {% if link %}Pour consulter, déplacer ou annuler ce rendez-vous, utilisez ce lien personnel (ne le transmettez pas) :
 {{ link }}
 {% if site.family_cutoff_hours %}
-Les modifications en ligne sont possibles jusqu'à {{ site.family_cutoff_hours }} h avant le rendez-vous.{% endif %}{% else %}Pour toute question, ou pour déplacer ou annuler ce rendez-vous, contactez le conservatoire{% if site.contact_phone %} au {{ site.contact_phone }}{% endif %}{% if site.contact_email %} ({{ site.contact_email }}){% endif %}.{% endif %}
+Les modifications en ligne sont possibles jusqu'à {{ site.family_cutoff_hours }} h avant le rendez-vous.{% endif %}{% else %}{% include "emails/_contact.txt" with contact_lead="Pour toute question, ou pour déplacer ou annuler ce rendez-vous" %}{% endif %}
 
 {% include "emails/_footer.txt" %}

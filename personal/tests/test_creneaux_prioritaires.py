@@ -9,11 +9,14 @@
 """
 
 import datetime as dt
+import re
 from html import unescape
+from unittest import mock
 from urllib.parse import urlencode
 
 from django.urls import reverse
 
+from core import timeutils
 from core.models import AvailabilityException, Booking, PersonalLink, SecurityEvent, SiteSettings
 from core.services import priority, tokens
 from core.services.booking import Actor, StudentInput, create_booking, update_booking
@@ -93,7 +96,7 @@ class MoveTests(PriorityPersonalBase):
         page = self.text(self.client.get(reverse("personal:move"), {"jour": day, "ref": self.booking.reference}))
         self.assertIn("slot-button slot-priority", page)
         self.assertIn("slot-button slot-replaceable", page)
-        self.assertIn("Déjà réservés : encore possibles pour un élève qui prépare un examen", page)
+        self.assertIn("1 créneau déjà réservé, accessible aux élèves qui préparent un examen", page)
 
     def test_jour_dont_les_creneaux_prioritaires_sont_deja_reserves(self):
         """Légende « Tous les élèves peuvent le réserver » et chiffre du jour : seulement pour des créneaux libres."""
@@ -106,13 +109,13 @@ class MoveTests(PriorityPersonalBase):
         self.assertNotIn("Tous les élèves peuvent le réserver", page)
         self.assertNotIn("slot-button slot-priority", page)
         # Les créneaux ordinaires du jour restent comptés ; les deux « Déjà réservé » sont dits à part.
-        self.assertIn("4 créneaux libres, 2 créneaux déjà réservés et encore possibles pour un élève prioritaire", page)
-        self.assertNotIn('<span class="count-number">6</span>', page)
         self.assertIn(
-            "L'étoile sous un jour signale un créneau prioritaire déjà réservé, encore possible pour un élève "
-            "prioritaire",
-            page,
+            "4 créneaux libres, 2 créneaux déjà réservés, accessibles aux élèves qui préparent un examen", page
         )
+        self.assertNotIn('<span class="count-number">6</span>', page)
+        self.assertIn('<span class="reserved-number">2</span>', page)
+        self.assertIn("après l'étoile", page)
+        self.assertIn("accessibles aux élèves qui préparent un examen.", page)
 
     def test_confirmation_pose_la_question(self):
         self.login_as_family()
@@ -229,9 +232,18 @@ class ClaimTests(PriorityPersonalBase):
         self.open_booking_link(self.claim)
 
     def test_page_de_confirmation_explique_la_demande(self):
+        """Même phrase que la page « Votre demande reste à confirmer » et que l'e-mail : la place n'est pas encore à la
+        famille, elle lui sera attribuée à la confirmation si l'élève inscrit peut encore être remplacé."""
         page = self.text(self.client.get(reverse("personal:home")))
         self.assertIn("Confirmer ma réservation", page)
-        self.assertIn("Votre réservation prendra sa place au moment où vous la confirmerez", page)
+        self.assertIn(
+            "Ce créneau n'est pas encore à vous\u00a0: il reste réservé pour un élève qui n'est pas concerné. Il vous "
+            "sera attribué au moment où vous confirmerez, si cet élève peut encore être remplacé\u00a0; sinon, cette "
+            "page vous proposera d'autres créneaux.",
+            page,
+        )
+        self.assertNotIn("prendra sa place", page)
+        self.assertNotIn("si c'est encore possible", page)
 
     def test_confirmation_remplace(self):
         response = self.client.post(reverse("personal:confirm"), {"reference": self.claim.reference})
@@ -253,3 +265,67 @@ class ClaimTests(PriorityPersonalBase):
         self.claim.refresh_from_db()
         self.assertEqual(self.claim.status, Booking.Status.CANCELLED)
         self.assertTrue(PersonalLink.objects.filter(booking=self.claim, revoked_at__isnull=True).exists())
+
+
+def page_text(response):
+    """Texte lu de la page (balises retirées, espaces réduites, espaces insécables comprises)."""
+    html = re.sub(r"<(script|style)\b.*?</\1>", " ", response.content.decode(), flags=re.S)
+    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html))).strip()
+
+
+class ClaimNearReplaceDeadlineTests(PriorityPersonalBase):
+    """Demande prioritaire faite 10 minutes avant la date limite de remplacement de l'élève inscrit (« Non »), avec une
+    échéance de confirmation à 1 heure. Heure figée (core.timeutils.now)."""
+
+    def setUp(self):
+        super().setUp()
+        self.until = self.wednesday - dt.timedelta(hours=48)  # date limite de remplacement
+        patcher = mock.patch.object(timeutils, "now", return_value=self.until - dt.timedelta(minutes=10))
+        self.clock = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.old = self.book("non@example.invalid", "no")
+        self.settings_with(require_email_confirmation=True, confirmation_minutes=60)
+        self.claim = self.book("oui@example.invalid", "yes")
+        self.assertEqual(self.claim.status, Booking.Status.CLAIM)
+        self.open_booking_link(self.claim)
+        self.label = priority.deadline_text(self.until)
+
+    def test_avant_la_date_limite_la_page_la_donne(self):
+        text = page_text(self.client.get(reverse("personal:home")))
+        self.assertIn(
+            "Il vous sera attribué au moment où vous confirmerez, si cet élève peut encore être remplacé (possible "
+            f"jusqu'au {self.label}) ; sinon, cette page vous proposera d'autres créneaux.",
+            text,
+        )
+        self.assertIn("Confirmer ma réservation", text)
+
+    def test_apres_la_date_limite_la_page_propose_un_autre_creneau(self):
+        """Échéance de confirmation pas encore atteinte, mais l'élève inscrit ne peut plus être remplacé : confirmer
+        annulerait la demande (confirm_claim, CLAIM_FAILED). La page le dit et son bouton mène à un autre créneau."""
+        self.clock.return_value = self.until + dt.timedelta(minutes=10)
+        response = self.client.get(reverse("personal:home"))
+        text, html = page_text(response), response.content.decode()
+        self.assertIn("Ce créneau n'est plus disponible", text)
+        self.assertIn(
+            "Ce créneau ne peut plus vous être attribué : l'élève déjà inscrit pouvait être remplacé jusqu'au "
+            f"{self.label}.",
+            text,
+        )
+        self.assertNotIn("Il vous sera attribué", text)
+        self.assertNotIn("Confirmer ma réservation", text)
+        self.assertIn("Choisir un autre créneau", text)
+        form = html[html.index('class="personal-actions confirm-first"') :]
+        self.assertIn(f'action="{reverse("personal:confirm")}"', form[: form.index(">")])
+        self.assertIn("Choisir un autre créneau", form[: form.index("</form>")])
+        self.claim.refresh_from_db()
+        self.assertEqual(self.claim.status, Booking.Status.CLAIM)  # afficher la page ne change rien
+        # Le bouton fait ce que ferait la confirmation : demande annulée, autre créneau sans rien ressaisir.
+        response = self.client.post(reverse("personal:confirm"), {"reference": self.claim.reference}, follow=True)
+        self.claim.refresh_from_db()
+        self.assertEqual(self.claim.status, Booking.Status.CANCELLED)
+        self.assertTrue(priority.claim_failed(self.claim))
+        text = page_text(response)
+        self.assertIn("Choisir un autre créneau", text)
+        self.assertIn("vos informations sont déjà enregistrées", text)
+        self.old.refresh_from_db()
+        self.assertEqual(self.old.status, Booking.Status.CONFIRMED)

@@ -57,7 +57,7 @@ from core.models import (
     UsedChallenge,
 )
 from core.security import log_event
-from core.services import blocklist, mail, outlook, priority, tokens
+from core.services import blocklist, mail, priority, tokens
 from core.services.booking import (
     Actor,
     cancel_before_erasure,
@@ -189,6 +189,14 @@ def reminder_key(booking):
     return f"reminder:{booking.pk}:{start}:{address}"
 
 
+# E-mail court mis en file avant la version 0.7.0-rc2 pour le seul lien avec Outlook (professeur auteur de l'action :
+# il ne portait que l'invitation d'agenda jointe). Le lien est retiré : un tel message encore en file ne part pas.
+OUTLOOK_ONLY_SUBJECT = "Pour votre agenda Outlook"
+OUTLOOK_ONLY_REASON = (
+    "Message qui servait seulement à mettre à jour un agenda Outlook\u00a0: non envoyé, ce lien n'existe plus."
+)
+
+
 def skip_reason(email, now):
     """Motif pour lequel un message en attente ne doit PAS partir, ou None s'il peut partir.
 
@@ -205,6 +213,8 @@ def skip_reason(email, now):
         reason = teacher_recipient_reason(email)
         if reason:
             return reason
+    if email.kind == mail.TEACHER_EVENT_KIND and email.calendar_text and email.subject.startswith(OUTLOOK_ONLY_SUBJECT):
+        return OUTLOOK_ONLY_REASON
     if email.kind == "family_confirm_request":
         # Demande de confirmation par e-mail : inutile si la réservation n'attend plus (confirmée, annulée,
         # expirée) ou si son échéance est passée (le minuteur l'annule à la minute). Une demande prioritaire à
@@ -400,8 +410,8 @@ def send_pending_emails(*, limit=None, dry_run=False, now=None):
         "send_emails",
         {
             "envoyé(s)": report.sent,
-            "à réessayer": report.retry,
-            "abandonné(s)": report.failed,
+            "en attente d'un nouvel essai": report.retry,
+            f"en échec après {MAX_ATTEMPTS} essais": report.failed,
             "annulé(s)": report.cancelled,
         },
     )
@@ -490,20 +500,37 @@ def _send_batch(emails, report, now):
     return True
 
 
+# Phrase que les versions 0.6.0 à 0.7.0-rc1 ajoutaient à l'avis d'un professeur quand une invitation d'agenda y était
+# jointe (« Pour votre agenda Outlook : une invitation est jointe à ce message. Elle place… »). Un avis mis en file
+# avant la mise à jour part sans pièce jointe : la phrase qui l'annonçait est retirée au moment de l'envoi.
+RETIRED_CALENDAR_SENTENCE = re.compile(
+    r"\nPour votre agenda Outlook[ \u00a0\u202f]?: une (?:invitation|annulation) est jointe à ce message\.[^\n]*\n"
+)
+
+
+def body_to_send(email):
+    """Texte envoyé : celui de la file, sans la phrase qui annonçait une invitation d'agenda jointe (voir plus haut)."""
+    if email.kind == mail.TEACHER_EVENT_KIND:
+        return RETIRED_CALENDAR_SENTENCE.sub("", email.body_text)
+    return email.body_text
+
+
 def _message_of(email, smtp):
-    """Message à envoyer : texte seul, ou texte et invitation d'agenda (lien avec Outlook, core/services/outlook.py)."""
-    options = {
-        "subject": email.subject,
-        "body": email.body_text,
-        "from_email": settings.DEFAULT_FROM_EMAIL,
-        "to": [email.to_address],
+    """Message à envoyer : texte seul.
+
+    Aucune invitation d'agenda n'est jointe, même si `calendar_text` en contient une (message mis en file avant la
+    version 0.7.0-rc2, qui a retiré le lien avec Outlook) : elle est effacée avec le texte à l'envoi, et la phrase du
+    texte qui l'annonçait est retirée (`body_to_send`).
+    """
+    return EmailMessage(
+        subject=email.subject,
+        body=body_to_send(email),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[email.to_address],
         # Indique aux robots de réponse automatique (absence du bureau…) de ne pas répondre.
-        "headers": {"Auto-Submitted": "auto-generated"},
-        "connection": smtp,
-    }
-    if email.calendar_text:
-        return outlook.InvitationEmail(calendar_text=email.calendar_text, **options)
-    return EmailMessage(**options)
+        headers={"Auto-Submitted": "auto-generated"},
+        connection=smtp,
+    )
 
 
 def _close_quietly(smtp):
@@ -521,14 +548,18 @@ def _record_failure(email, error, report, now):
     if email.attempts >= MAX_ATTEMPTS:
         still_pending.update(status=OutboundEmail.Status.FAILED, last_error=error)
         report.failed += 1
-        logger.error("E-mail %s (%s) abandonné après %s tentatives.", email.pk, email.kind, email.attempts)
+        logger.error("E-mail %s (%s) en échec après %s tentatives.", email.pk, email.kind, email.attempts)
         log_event("email_failed", email_id=email.pk, mail_kind=email.kind, attempts=email.attempts)
         return
     delay = RETRY_DELAYS_MINUTES[min(email.attempts, len(RETRY_DELAYS_MINUTES)) - 1]
     still_pending.update(next_attempt_at=_now(now) + dt.timedelta(minutes=delay), last_error=error)
     report.retry += 1
     logger.warning(
-        "E-mail %s (%s) : tentative %s en échec, nouvel essai dans %s min.", email.pk, email.kind, email.attempts, delay
+        "E-mail %s (%s) : tentative %s ratée, toujours en attente, nouvel essai dans %s min.",
+        email.pk,
+        email.kind,
+        email.attempts,
+        delay,
     )
 
 

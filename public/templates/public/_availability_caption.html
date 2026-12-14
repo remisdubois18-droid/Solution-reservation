@@ -1,0 +1,9 @@
+{% comment %}
+Sous la bande des jours (disponibilités, déplacement, autre créneau du lien personnel). « Uniquement les créneaux
+libres » n'est écrit que si c'est vrai pour le jour affiché : un jour qui présente aussi des créneaux « Déjà réservé »
+les annonce dans leur propre groupe (public/_slot_list.html). Variable : shown (core.services.priority.slot_groups).
+{% endcomment %}
+<div class="availability-caption">
+  {% if not shown.replaceable %}<span class="caption-free">{% icon "check" %} Uniquement les créneaux libres</span>{% endif %}
+  <span class="caption-time">Heure de Paris</span>
+</div>

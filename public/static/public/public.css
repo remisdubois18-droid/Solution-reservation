@@ -156,6 +156,15 @@ body.embedded {
 .day-button.selected .day-count {
   color:#fff;
 }
+/* Jour choisi : repéré aussi par une barre sous ses chiffres (pas seulement par le fond foncé), comme dans le lien
+   personnel. */
+.week-strip .day-button.selected::after {
+  content:"";
+  display:block;
+  width:20px;
+  border-top:3px solid currentColor;
+  border-radius:2px;
+}
 /* Jour sans créneau ou hors période : tirets et texte atténué, jamais la couleur seule. */
 .day-button.is-disabled {
   background:var(--paper);
@@ -184,10 +193,26 @@ body.embedded {
   padding-top:14px;
   font-size:.8125rem;
 }
-.availability-caption span:first-child {
+.availability-caption .caption-free {
   display:inline-flex;
   align-items:center;
   gap:6px;
+}
+/* Contours des boutons à plus de 3:1 sur le fond blanc (boutons secondaires, horaires, « Changer de créneau »). */
+.public-page .button.secondary {
+  border-color:#8f7889;
+}
+.public-page .button.secondary:hover {
+  border-color:var(--plum);
+}
+.public-page .button.quiet {
+  border-color:var(--faint);
+  color:var(--ink);
+}
+/* :where() garde la priorité la plus faible : les horaires « Prioritaire », « Déjà réservé » et l'horaire coché
+   gardent leur propre bordure. */
+.public-page :where(.slot-button) {
+  border-color:#5e8a6c;
 }
 .slots-head {
   display:flex;
@@ -209,6 +234,10 @@ body.embedded {
   margin:0;
   padding:0;
   grid-template-columns:repeat(auto-fill,minmax(132px,1fr));
+}
+/* Jour à plusieurs durées : colonnes assez larges pour « 09:30 – 09:45 · 15 min » sur une seule ligne. */
+.slot-grid.slot-grid-mixed {
+  grid-template-columns:repeat(auto-fill,minmax(172px,1fr));
 }
 .slot-grid > li {
   display:flex;
@@ -344,6 +373,22 @@ body.embedded {
   font-weight:700;
 }
 
+/* Confirmation par e-mail exigée : ce qui se passera après l'envoi, juste avant le bouton. */
+.email-step-note {
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  margin:16px 0 0;
+  font-size:.875rem;
+}
+.email-step-note svg {
+  flex:0 0 auto;
+  margin-top:3px;
+}
+.email-step-note p {
+  margin:0;
+}
+
 /* --- Étape 4 : confirmation --------------------------------------------------------- */
 .public-page .selected-summary .summary-date {
   text-transform:none;
@@ -410,7 +455,8 @@ body.embedded {
   .day-button .day-name {
     font-size:.75rem;
   }
-  .slot-grid {
+  .slot-grid,
+  .slot-grid.slot-grid-mixed {
     grid-template-columns:repeat(2,minmax(0,1fr));
   }
   .public-page .booking-step .button-row {
@@ -528,9 +574,8 @@ h1.focus-on-arrival:focus {
   outline:none;
 }
 
-/* Cibles tactiles de 44 px : liens du pied de page et coordonnées du conservatoire (pages des familles). */
-.public-page .footer-links a,
-.contact-lines a {
+/* Cibles tactiles de 44 px : liens du pied de page (les coordonnées du conservatoire ont les leurs, feuille commune). */
+.public-page .footer-links a {
   display:inline-flex;
   align-items:center;
   min-height:44px;

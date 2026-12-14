@@ -13,19 +13,22 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+# Une ligne présente mais vide dans resco.env (« RESCO_SMTP_PORT= ») vaut la valeur par défaut, comme une ligne
+# absente : le modèle du fichier montre ainsi chaque réglage sans l'imposer (fichier lisible, sans commentaires).
 def env(name, default=None):
-    return os.environ.get(name, default)
+    value = os.environ.get(name, "")
+    return value if value.strip() else default
 
 
 def env_bool(name, default=False):
-    value = os.environ.get(name)
+    value = env(name)
     if value is None:
         return default
     return value.strip().lower() in {"1", "true", "yes", "oui", "on"}
 
 
 def env_list(name, default=""):
-    return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+    return [item.strip() for item in env(name, default).split(",") if item.strip()]
 
 
 # production, recette, dev ou test. Une faute de frappe (« prod ») ferait tourner le service
@@ -285,6 +288,9 @@ else:
 # fermée). Description : docs/cadrage/05-connexion-annuaire.md, section 5.
 RESCO_LDAP_URI = env("RESCO_LDAP_URI", "")
 RESCO_LDAP_CA_FILE = env("RESCO_LDAP_CA_FILE", "")
+# « non » : liaison sans chiffrement (ldap://, sans StartTLS), seulement par décision écrite de la DSI ; les mots de
+# passe des agents circulent alors en clair sur le réseau. Vide ou « oui » : chiffrement vérifié obligatoire.
+RESCO_LDAP_TLS = env("RESCO_LDAP_TLS", "")
 RESCO_LDAP_BIND_DN = env("RESCO_LDAP_BIND_DN", "")
 # Le nom contient « PASS » : Django masque cette valeur dans ses rapports d'erreur.
 RESCO_LDAP_BIND_PASSWORD = env("RESCO_LDAP_BIND_PASSWORD", "")

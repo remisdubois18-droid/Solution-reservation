@@ -1,1 +1,1 @@
-Rendez-vous annulé : {{ day_label }} à {{ start_label }}
+{% texte "emails.annule.objet" date=day_label heure=start_label %}

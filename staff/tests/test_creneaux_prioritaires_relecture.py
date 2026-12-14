@@ -195,14 +195,16 @@ class AgendaTextsTests(RelectureBase):
         self.login(self.prof_alice)
         page = self.text(self.agenda())
         day = priority.timeutils.format_day(self.thursday.date(), with_year=False)
-        self.assertIn(f"Modifier<span class=\"sr-only\"> l'ouverture prioritaire du {day}, de 10:00 à 11:00", page)
-        self.assertIn(f"Supprimer<span class=\"sr-only\"> l'ouverture prioritaire du {day}, de 10:00 à 11:00", page)
+        self.assertIn(f"Modifier<span class=\"sr-only\"> les créneaux prioritaires du {day}, de 10:00 à 11:00", page)
+        self.assertIn(f"Supprimer<span class=\"sr-only\"> les créneaux prioritaires du {day}, de 10:00 à 11:00", page)
         self.assertNotIn(f"du {day[0].upper()}{day[1:]}", page)
 
     def test_tous_les_professeurs_bouton_vers_le_choix_du_professeur(self):
         self.login(self.manager)
         page = self.text(self.agenda(prof=""))
-        self.assertIn("Ajouter une ouverture prioritaire", page)
+        # « Ajouter ou modifier › Des créneaux prioritaires » (version 0.7.0-rc2).
+        self.assertIn('data-menu-entry="creneaux-prioritaires"', page)
+        self.assertIn("Des créneaux prioritaires", page)
         choose = reverse("administration:availability_open_add_choose")
         self.assertIn(choose + "?", page)
 
@@ -215,7 +217,8 @@ class AgendaTextsTests(RelectureBase):
     def test_lecteur_tous_les_professeurs_sans_bouton(self):
         self.login(self.reader)
         page = self.text(self.agenda(prof=""))
-        self.assertNotIn("Ajouter une ouverture prioritaire", page)
+        self.assertNotIn('data-menu-entry="creneaux-prioritaires"', page)
+        self.assertNotIn("Des créneaux prioritaires", page)
 
 
 class SlotNotesTests(RelectureBase):
@@ -299,9 +302,12 @@ class ChooseTeacherLinkTests(RelectureBase):
     def test_lien_garde_le_jour_et_le_retour(self):
         self.login(self.manager)
         page = self.text(self.agenda(prof=""))
-        start = page.index(reverse("administration:availability_open_add_choose"))
+        # Lien de « Ajouter ou modifier › Des créneaux prioritaires » : la page « Pour quel professeur ? », avec la
+        # cible (créneaux prioritaires), le jour et le retour à l'agenda.
+        entry = page.index('data-menu-entry="creneaux-prioritaires"')
+        start = page.rindex(reverse("administration:availability_open_add_choose"), 0, entry)
         url = page[start:page.index('"', start)]
         query = parse_qs(urlparse(url).query)
-        self.assertEqual(query["prioritaire"], ["1"])
+        self.assertEqual(query["cible"], ["ajouter-creneaux-prioritaires"])
         self.assertIn("jour", query)
         self.assertTrue(query["next"][0].startswith(reverse("staff:agenda")))

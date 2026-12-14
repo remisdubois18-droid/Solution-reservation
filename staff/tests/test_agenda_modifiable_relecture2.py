@@ -6,7 +6,7 @@
 - « Rouvrir » dans la fenêtre des actions : même calcul que la confirmation (rendez-vous gardé, créneau personnel
   bloquant), et les autres fermetures qui couvrent encore le créneau ; « Rouvrir toute la période fermée » nuancé ;
   plusieurs fermetures : chaque lien porte sa période.
-- Créneau qui finit à minuit : « Fermer ce créneau ce jour-là » proposé (fermeture jusqu'à la fin de la journée) ; la
+- Créneau qui finit à minuit : « Fermer ce créneau » proposé (fermeture jusqu'à la fin de la journée) ; la
   phrase sur le changement d'heure réservée aux vrais changements d'heure ; heure annoncée seulement si elle est
   préremplie ; heures de la nuit du passage à l'heure d'hiver précisées (« heure d'été », « heure d'hiver »).
 - Petits textes : agent d'un seul agenda (« Choisissez le moment », sur quel agenda) ; « Fermeture : … », « Fermé : … ».
@@ -360,7 +360,7 @@ class ReopenOutcomeTests(Base):
         self.closure(self.at(8), self.at(19))
         page = flat_text(self.client.get(url))
         self.assertIn("Une autre fermeture couvre aussi toute cette période", page)
-        self.assertIn("tant qu'elle n'est pas supprimée aussi", page)
+        self.assertIn("tant qu'elle n'est pas rouverte aussi", page)
 
 
 def flat_text(response):
@@ -412,15 +412,15 @@ class MidnightTests(Base):
     def test_fermer_un_creneau_qui_finit_a_minuit(self):
         page = plain(self.text(self.actions(self.alice, heure="23:30")))
         self.assertNotIn("changement d'heure", page)
-        (hint,) = hints_of(page, "Fermer ce créneau ce jour-là")
+        (hint,) = hints_of(page, "Fermer ce créneau")
         self.assertEqual(
             hint,
-            "De 23:30 à la fin de la journée : il ne sera plus proposé aux familles. Vous verrez les rendez-vous "
-            "concernés avant de valider.",
+            "De 23:30 à la fin de la journée, ce jour-là seulement : il ne sera plus proposé aux familles. Vous verrez "
+            "les rendez-vous concernés avant de valider.",
         )
         next_day = (self.day + dt.timedelta(days=1)).isoformat()
         self.assertIn(f"jour={self.day.isoformat()}&debut=23:30&fin=00:00&jour_fin={next_day}", page)
-        (whole_day,) = hints_of(page, "Fermer toute la journée")
+        (whole_day,) = hints_of(page, "Fermer ce jour-là")
         self.assertEqual(whole_day, "Absence, jour férié… Vous verrez les rendez-vous concernés avant de valider.")
 
     def test_formulaire_de_fermeture_prerempli_jusqu_a_minuit(self):
@@ -458,7 +458,7 @@ class MidnightTests(Base):
     def test_ouverture_et_creneau_personnel_a_23_30(self):
         page = plain(self.text(self.actions(self.alice, heure="23:30")))
         names = [name for name, _suffix, _hint in link_names(page)]
-        self.assertIn("Ajouter une ouverture ponctuelle à partir de 23:30", names)
+        self.assertIn("Ajouter des créneaux ponctuels à partir de 23:30", names)
         self.assertIn("Ajouter un créneau personnel à 23:30", names)
         # Formulaires d'une seule journée : l'heure de fin (le lendemain) n'est pas préremplie.
         self.assertIn(f"jour={self.day.isoformat()}&debut=23:30&next=", page)
@@ -501,8 +501,8 @@ class ClockChangeNightTests(Base):
             page = self.page_of(slot)
             names = [name for name, _suffix, _hint in link_names(page)]
             with self.subTest(slot=slot.starts_at.isoformat()):
-                self.assertIn("Ajouter une ouverture ponctuelle ce jour-là", names)
-                self.assertIn("Ajouter une ouverture prioritaire ce jour-là", names)
+                self.assertIn("Ajouter des créneaux ponctuels ce jour-là", names)
+                self.assertIn("Ajouter des créneaux prioritaires ce jour-là", names)
                 self.assertIn("Ajouter un créneau personnel ce jour-là", names)
                 self.assertNotIn("à partir de 02:30", page)
                 self.assertNotIn("personnel à 02:30", page)
@@ -520,7 +520,7 @@ class ClockChangeNightTests(Base):
                     == "04:00")
         page = self.page_of(slot)
         self.assertIn("Créneau libre, de 04:00 à 04:30 : proposé aux familles.", page)
-        self.assertIn("Ajouter une ouverture ponctuelle à partir de 04:00", page)
+        self.assertIn("Ajouter des créneaux ponctuels à partir de 04:00", page)
         self.assertNotIn("heure d'été", page)
 
 

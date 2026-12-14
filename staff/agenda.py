@@ -20,7 +20,9 @@ from core import timeutils
 PIXELS_PER_MINUTE = 2.4
 # Hauteur des heures choisie par un agent (« Personnaliser mon agenda », staff/affichage.py) : pixels par minute.
 # « normal » est l'échelle d'origine ; les autres posent la classe « agenda-scale-<nom> » sur le cadre de la grille,
-# qui change la variable --ag-ppm et le quadrillage (feuille produite agenda-grille.css).
+# qui change la variable --ag-ppm et le quadrillage (feuille produite agenda-grille.css). Ce sont les échelles
+# DESSINÉES : le choix « Normale, sans agrandissement » (valeur « fixe ») n'en est pas une, il se dessine en « normal »
+# (staff.affichage.drawn_scale) ; ne pas l'ajouter ici (il produirait une classe inutile dans la feuille).
 SCALES = {"normal": PIXELS_PER_MINUTE, "large": 3.2, "xlarge": 4.0}
 MINUTES_PER_DAY = 24 * 60
 # Plage affichée par défaut ; élargie si un rendez-vous sort de ces limites.
@@ -28,6 +30,12 @@ DEFAULT_START_MINUTE = 8 * 60
 DEFAULT_END_MINUTE = 19 * 60
 # En dessous de cette hauteur (en pixels), le rendez-vous est dessiné en version compacte.
 COMPACT_HEIGHT = 60
+# Case « courte » : moins de 25 minutes, soit moins de COMPACT_HEIGHT à l'échelle d'origine (2,4 px par minute). Un
+# rendez-vous de 15 minutes y faisait 36 px : version compacte, nom de l'élève coupé sur la tablette en portrait, cases
+# libres de 36 px au doigt. Les semaines qui en comptent passent à l'échelle « xlarge » (60 px pour 15 minutes) quand
+# l'agent a gardé la hauteur « Normale » (staff.affichage.AgendaLook.week_scale) ; jamais avec « Normale, sans
+# agrandissement ».
+SHORT_MINUTES = round(COMPACT_HEIGHT / PIXELS_PER_MINUTE)
 # Largeur de la colonne de gauche (heures) et largeurs minimales des colonnes des jours.
 HOURS_COLUMN_WIDTH = 54
 EMPTY_DAY_WIDTH = 100
@@ -361,12 +369,14 @@ def grid_stylesheet():
     # sur le cadre de la grille, et héritée par la grille et ses cases ; l'échelle d'origine sans classe.
     pixels = f"var(--ag-ppm,{PIXELS_PER_MINUTE:g}px)"
 
+    # Largeurs minimales des jours multipliées par --ag-zoom (1 par défaut) : staff.css la baisse sur une tablette en
+    # portrait, pour que les sept jours d'une semaine ordinaire tiennent dans la largeur (audit du 27 novembre 2026).
     def columns_rule(selectors, count):
-        columns = " ".join(f"minmax(var(--ag-d{n}),1fr)" for n in range(1, count + 1))
+        columns = " ".join(f"minmax(calc(var(--ag-d{n}) * var(--ag-zoom,1)),1fr)" for n in range(1, count + 1))
         total = " + ".join(f"var(--ag-d{n})" for n in range(1, count + 1))
         return (
             f"{selectors}{{grid-template-columns:{HOURS_COLUMN_WIDTH}px {columns};"
-            f"min-width:calc({HOURS_COLUMN_WIDTH}px + {total})}}"
+            f"min-width:calc({HOURS_COLUMN_WIDTH}px + ({total}) * var(--ag-zoom,1))}}"
         )
 
     lines = [
@@ -417,6 +427,18 @@ def write_grid_stylesheet():
     path = Path(__file__).resolve().parent / "static" / GRID_STYLESHEET
     path.write_text(grid_stylesheet(), encoding="utf-8")
     return path
+
+
+def has_short_cases(rows):
+    """Vrai si l'une des cases (rendez-vous, créneau libre ou personnel) dure moins de SHORT_MINUTES. Les heures
+    fermées ne comptent pas : on n'y lit aucun nom."""
+    for row in rows:
+        if getattr(row, "is_closure", False):
+            continue
+        start, end = _local_minutes(row)
+        if end - start < SHORT_MINUTES:
+            return True
+    return False
 
 
 def _must_show(row):

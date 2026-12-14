@@ -18,7 +18,7 @@ from django.conf import settings as django_settings
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 
-from core import timeutils
+from core import site_texts, timeutils
 from core.models import (
     AgendaCategory,
     AvailabilityException,
@@ -388,6 +388,7 @@ def create_booking(
     email_verified=False,
     priority_answer=None,
     allow_personal=False,
+    allow_replace=True,
 ):
     """Réserve un créneau. Renvoie (booking, created).
 
@@ -402,6 +403,8 @@ def create_booking(
     famille : une demande prioritaire (statut CLAIM, sans occuper le créneau) attend la confirmation (confirm_claim).
     Créneau bloqué par un créneau personnel : jamais pour une famille (il ne lui est pas proposé : SlotUnavailable) ;
     un agent y place le rendez-vous seulement avec `allow_personal` (sinon PersonalSlotConflict, rien n'est créé).
+    `allow_replace` faux (agent qui consulte l'agenda sans le gérer, version 0.7.0-rc3) : un créneau occupé par un
+    rendez-vous « Non » remplaçable est refusé comme un créneau pris (SlotUnavailable) ; rien n'est retiré à personne.
     """
     now = now or timeutils.now()
     actor = actor or Actor.family()
@@ -422,6 +425,8 @@ def create_booking(
                 teacher, starts_at, now=now, settings=settings, include_replaceable=True, include_personal=by_staff
             )
             if slot is None:
+                raise SlotUnavailable()
+            if slot.replaces is not None and not allow_replace:
                 raise SlotUnavailable()
             if slot.personal and not allow_personal:
                 raise PersonalSlotConflict(slot.personal)
@@ -511,8 +516,14 @@ def move_booking(
     priority_answer=None,
     allow_personal=False,
     notify_family=True,
+    keep_duration=True,
 ):
-    """Déplace un rendez-vous vers un créneau libre, en conservant sa durée.
+    """Déplace un rendez-vous vers un créneau libre.
+
+    `keep_duration` (version 0.7.0-rc2, durées différentes selon les heures) : vrai (glisser-déposer de l'agenda, qui
+    déplace une case telle qu'elle est), le rendez-vous garde sa durée, découpée depuis le début du bloc d'arrivée
+    comme avant ; faux (choix dans la liste des créneaux : famille, page « Déplacer » d'un agent), il prend le créneau
+    choisi tel qu'il est proposé, début ET fin de la grille d'arrivée (15 minutes le mardi matin, 1 heure l'après-midi).
 
     `notify_family` (agent seulement ; case « Prévenir la famille » du glisser-déposer et de la page « Déplacer ») :
     faux, la famille ne reçoit pas l'e-mail du déplacement (le professeur est prévenu comme d'habitude, et
@@ -562,7 +573,7 @@ def move_booking(
             slot = availability.find_slot(
                 target,
                 new_starts_at,
-                duration=booking.duration,
+                duration=booking.duration if keep_duration else None,
                 now=now,
                 exclude_booking_id=booking.pk,
                 enforce_horizon=by_family,
@@ -594,8 +605,6 @@ def move_booking(
             # Ancien horaire, rappelé dans l'e-mail à la famille : elle sait quel horaire oublier.
             previous = mail.previous_labels(booking.starts_at, booking.ends_at, booking.teacher.display_name)
             old_teacher = booking.teacher
-            # Ancien horaire : l'annulation d'agenda jointe à l'avis de retrait (lien avec Outlook) le vise.
-            old_starts_at, old_ends_at = booking.starts_at, booking.ends_at
             if replaced is not None:
                 # Avant l'enregistrement : la contrainte booking_no_overlap refuse deux rendez-vous à la même heure.
                 _replace_locked(replaced, by_reference=booking.reference, actor=_replacing_actor(actor), now=now)
@@ -655,14 +664,7 @@ def move_booking(
             else:
                 # Vers un autre professeur (audit bugs-fonctionnels#3) : celui qui perd le rendez-vous est prévenu
                 # que son créneau est libéré ; pour celui qui le reçoit, c'est un nouveau rendez-vous.
-                mail.notify_teacher(
-                    booking,
-                    "moved_out",
-                    actor=actor.user,
-                    extra=previous,
-                    teacher=old_teacher,
-                    previous_span=(old_starts_at, old_ends_at),
-                )
+                mail.notify_teacher(booking, "moved_out", actor=actor.user, extra=previous, teacher=old_teacher)
                 mail.notify_teacher(booking, "moved_in", actor=actor.user, extra=previous)
             return booking
     except IntegrityError as exc:
@@ -839,7 +841,7 @@ def change_duration(*, booking_id, new_ends_at, expected_version, actor, notify_
     E-mails : ceux d'un déplacement. La famille reçoit l'avis de changement d'horaire (« family_moved »), sauf si
     `notify_family` est faux (case « Prévenir la famille » décochée ; un e-mail à la famille encore en file part au
     nouvel horaire à sa place, comme pour un déplacement) ; une réservation en attente reçoit sa nouvelle demande de
-    confirmation. Le professeur est prévenu comme d'habitude (invitation Outlook mise à jour selon les réglages).
+    confirmation. Le professeur est prévenu comme d'habitude.
     Les créneaux libres recouverts ne sont plus proposés aux familles : le moteur de disponibilités retire tout créneau
     qui chevauche un rendez-vous.
     """
@@ -1385,47 +1387,49 @@ def cancel_many(
     wanted = sorted({int(pk) for pk in booking_ids})
     cancelled = []
     changes = {"operation": operation_id} if operation_id else {}
-    for start in range(0, len(wanted), batch_size):
-        chunk = wanted[start : start + batch_size]
-        with transaction.atomic():
-            teacher_ids = sorted(
-                set(Booking.objects.filter(pk__in=chunk).values_list("teacher_id", flat=True)) & allowed
-            )
-            list(Teacher.objects.select_for_update().filter(pk__in=teacher_ids).order_by("pk"))
-            queryset = _cancellable(Booking.objects.filter(pk__in=chunk, teacher_id__in=teacher_ids), now)
-            if still_matching is not None:
-                queryset = queryset.filter(still_matching)
-            bookings = list(queryset.select_for_update(of=("self",)).select_related("teacher").order_by("pk"))
-            if not bookings:
-                continue
-            ids = [booking.pk for booking in bookings]
-            # E-mails encore en attente pour ces familles (confirmation, rappel, nouveau lien…) : on ne les
-            # envoie plus. Les adresses peuvent être fausses : l'application ne doit pas servir de relais.
-            mail.cancel(
-                OutboundEmail.objects.filter(booking_id__in=ids, status=OutboundEmail.Status.PENDING).exclude(
-                    kind__startswith="teacher_"
-                ),
-                "Annulation en masse du rendez-vous",
-            )
-            for booking in bookings:
-                _apply_cancel(
-                    booking,
-                    actor,
-                    reason,
-                    now,
-                    notify_family=notify_family,
-                    notify_teacher=False,
-                    hide_reason=hide_reason,
-                    changes=changes,
-                    withdraw_teacher_notices=False,
+    # Textes des e-mails aux familles (core/site_texts.py) : lus une seule fois pour toute l'opération.
+    with site_texts.shared():
+        for start in range(0, len(wanted), batch_size):
+            chunk = wanted[start : start + batch_size]
+            with transaction.atomic():
+                teacher_ids = sorted(
+                    set(Booking.objects.filter(pk__in=chunk).values_list("teacher_id", flat=True)) & allowed
                 )
-                if tokens.revoke_links(booking):
-                    record_event(booking, actor, BookingEvent.Action.LINK_REVOKED, changes)
-            # Annonces aux professeurs encore en file pour ces rendez-vous : le récapitulatif ne les remplace pas.
-            mail.cancel_teacher_schedule_notices(ids)
-        cancelled.extend(ids)
-        if on_batch is not None:
-            on_batch(ids)
+                list(Teacher.objects.select_for_update().filter(pk__in=teacher_ids).order_by("pk"))
+                queryset = _cancellable(Booking.objects.filter(pk__in=chunk, teacher_id__in=teacher_ids), now)
+                if still_matching is not None:
+                    queryset = queryset.filter(still_matching)
+                bookings = list(queryset.select_for_update(of=("self",)).select_related("teacher").order_by("pk"))
+                if not bookings:
+                    continue
+                ids = [booking.pk for booking in bookings]
+                # E-mails encore en attente pour ces familles (confirmation, rappel, nouveau lien…) : on ne les
+                # envoie plus. Les adresses peuvent être fausses : l'application ne doit pas servir de relais.
+                mail.cancel(
+                    OutboundEmail.objects.filter(booking_id__in=ids, status=OutboundEmail.Status.PENDING).exclude(
+                        kind__startswith="teacher_"
+                    ),
+                    "Annulation en masse du rendez-vous",
+                )
+                for booking in bookings:
+                    _apply_cancel(
+                        booking,
+                        actor,
+                        reason,
+                        now,
+                        notify_family=notify_family,
+                        notify_teacher=False,
+                        hide_reason=hide_reason,
+                        changes=changes,
+                        withdraw_teacher_notices=False,
+                    )
+                    if tokens.revoke_links(booking):
+                        record_event(booking, actor, BookingEvent.Action.LINK_REVOKED, changes)
+                # Annonces aux professeurs encore en file pour ces rendez-vous : le récapitulatif ne les remplace pas.
+                mail.cancel_teacher_schedule_notices(ids)
+            cancelled.extend(ids)
+            if on_batch is not None:
+                on_batch(ids)
     done = set(cancelled)
     return BulkResult(cancelled=cancelled, skipped=[pk for pk in wanted if pk not in done])
 
@@ -1561,7 +1565,7 @@ def update_booking(*, booking_id, expected_version, actor, changes, allow_contac
             if field not in EDITABLE_FIELDS:
                 raise BookingError("Champ non modifiable.")
             if field in CONTACT_FIELDS and not allow_contacts:
-                raise BookingError("Vous n'êtes pas habilité à modifier les coordonnées.")
+                raise BookingError("Vous n'avez pas le droit de modifier les coordonnées.")
             value = (value or "").strip()
             if field == "priority_answer" and value not in ("", *priority.ANSWERS):
                 raise BookingError("Réponse non valable.")

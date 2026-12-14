@@ -54,6 +54,43 @@ class DevelopmentTests(TestCase):
         run()  # relance : rien en double
         self.assertEqual(Instrument.objects.count(), len(DEFAULT_INSTRUMENTS))
 
+    def test_exemple_du_proprietaire_des_durees_differentes(self):
+        """Un professeur fictif reprend l'exemple : le mardi, 9:00-12:00 en 15 minutes et 14:00-16:00 en 1 heure."""
+        import datetime as dt
+
+        from core.models import Teacher, WeeklyAvailability
+        from core.services import availability
+
+        run()
+        teacher = Teacher.objects.get(display_name="Inès Lambert")
+        self.assertEqual(teacher.default_duration, 30)
+        tuesday = {
+            (rule.start_time, rule.end_time): rule.duration
+            for rule in WeeklyAvailability.objects.filter(teacher=teacher, weekday=1)
+        }
+        self.assertEqual(tuesday, {(dt.time(9), dt.time(12)): 15, (dt.time(14), dt.time(16)): 60})
+        day = next_weekday(1).date() + dt.timedelta(days=21)
+        blocks = availability.blocks_by_day(teacher, day, day)[day]
+        self.assertEqual([block.minutes for block in blocks], [15, 60])
+
+    def test_adresses_de_notification_sans_accent(self):
+        """Un vrai serveur d'e-mails refuse un accent avant l'arobase : « Inès Lambert » reçoit sur ines@demo.invalid."""
+        from core.models import SiteSettings, Teacher
+
+        run()
+        addresses = dict(Teacher.objects.values_list("display_name", "notification_email"))
+        self.assertEqual(addresses["Inès Lambert"], "ines@demo.invalid")
+        for name, address in addresses.items():
+            with self.subTest(name=name):
+                self.assertTrue(address.isascii(), address)
+                self.assertTrue(address.endswith("@demo.invalid"), address)
+        # La démonstration ne règle rien de l'ancien lien avec Outlook (retiré).
+        site = SiteSettings.load()
+        self.assertEqual(
+            (site.outlook_feed_enabled, site.outlook_invitations_enabled, site.outlook_student_names),
+            (False, False, False),
+        )
+
     @override_settings(RESCO_ENV="production")
     def test_interdite_en_production(self):
         with self.assertRaisesMessage(CommandError, "interdite en production"):
@@ -97,7 +134,7 @@ class RecetteTests(TestCase):
         self.assertTrue(StaffUser.objects.get(email="admin@demo.invalid").check_password(password))
         self.assertIn("--retirer-comptes", output)
         # En recette, la commande se lance sur le serveur par resco-manage (qui exige root) : forme donnée aussi.
-        self.assertIn("sur le serveur : sudo resco-manage seed_demo --retirer-comptes", output)
+        self.assertIn("sur le serveur : resco-manage seed_demo --retirer-comptes", output)
 
     def test_deux_lancements_ne_donnent_pas_les_memes_valeurs(self):
         first = run()
@@ -110,7 +147,7 @@ class RecetteTests(TestCase):
         password = output.split("Mot de passe : ")[1].split()[0]
         again = run()
         self.assertIn("leur mot de passe n'a pas changé", again)
-        self.assertIn("sudo resco-manage seed_demo --retirer-comptes, puis sudo resco-manage seed_demo", again)
+        self.assertIn("resco-manage seed_demo --retirer-comptes, puis resco-manage seed_demo", again)
         self.assertNotIn("Mot de passe : ", again)
         self.assertTrue(StaffUser.objects.get(email="admin@demo.invalid").check_password(password))
 

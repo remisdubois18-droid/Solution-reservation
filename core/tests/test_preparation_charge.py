@@ -93,11 +93,11 @@ class PreparationTests(TestCase):
 
     @override_settings(RESCO_ENV="recette")
     def test_recette_message_donne_la_commande_du_serveur(self):
-        """La préparation se fait sur le serveur de recette : resco-manage (qui exige root) est cité avec sudo."""
+        """La préparation se fait sur le serveur de recette : resco-manage (qui exige root) est cité sans sudo."""
         output = io.StringIO()
         with mock.patch("sys.argv", ["prepare.py", "--slots", self.slots]), contextlib.redirect_stdout(output):
             prepare.main()
-        self.assertIn("(sur le serveur : sudo resco-manage seed_demo --retirer-comptes)", output.getvalue())
+        self.assertIn("(sur le serveur : resco-manage seed_demo --retirer-comptes)", output.getvalue())
 
     @override_settings(RESCO_ENV="recette")
     def test_recette_refuse_une_base_avec_de_vraies_familles(self):

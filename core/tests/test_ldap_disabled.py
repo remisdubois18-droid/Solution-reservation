@@ -176,7 +176,7 @@ with transaction.atomic(), mock.patch.object(totp, "time_step", fixed_step):
     admin = agent("admin.d2@example.invalid", role=StaffUser.Role.ADMIN)
     login_url = reverse("accounts:login")
     reset_url = reverse("accounts:password_reset_request")
-    ldap_url = reverse("accounts:ldap_login")
+    ldap_url = reverse("accounts:ldap_login")  # ancienne adresse : renvoie vers la page commune
 
     # 2. Pages de connexion vues par un visiteur.
     visitor = Client()
@@ -332,7 +332,7 @@ class DisabledFeatureTests(TestCase):
         return self.report[key]
 
     def test_le_processus_de_controle_tourne_sans_reglage_ldap(self):
-        self.assertEqual(len(self.result("ldap_settings")), 9)
+        self.assertEqual(len(self.result("ldap_settings")), 10)  # dont RESCO_LDAP_TLS (0.7.0-rc9)
         self.assertEqual(set(self.result("ldap_settings").values()), {""})
         self.assertIs(self.result("context_ldap_enabled"), False)
 

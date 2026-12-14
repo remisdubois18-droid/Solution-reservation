@@ -12,10 +12,11 @@
 # changement du nom d'un site installé (durée HSTS de l'essai retirée avec le vrai certificat, remise en état d'un
 # essai interne sans refus des noms inconnus) ; premier administrateur (3 essais, nom vide distingué d'un mot de passe
 # refusé) ; vérifications finales (administrateur, nom public, copie hors du serveur, relais et frontal relus dans la
-# configuration après --changer-domaine) et rappel « mettre à l'abri » ; connexion par l'annuaire (adresse du contrôleur
-# par son nom, mot de passe du compte de service, filtre construit avec le groupe et relu à l'identique, autorité PEM,
-# .cer ou .p7b déposée sans clé privée, /etc/hosts sans toucher une ligne de la DSI, neuf variables écrites,
-# RESCO_LDAP_URI en dernier, relance qui garde le mot de passe, minuteur non activé, vérifications et rappels).
+# configuration après --changer-domaine, coordonnées du conservatoire et domaines des notifications) et rappel « mettre
+# à l'abri » ; connexion par l'annuaire (adresse du contrôleur par son nom, mot de passe du compte de service, filtre
+# construit avec le groupe et relu à l'identique, autorité PEM, .cer ou .p7b déposée sans clé privée, /etc/hosts sans
+# toucher une ligne de la DSI, neuf variables écrites, RESCO_LDAP_URI en dernier, relance qui garde le mot de passe,
+# minuteur non activé, vérifications et rappels).
 # Avec nginx et nft installés, les fichiers produits sont aussi validés par eux (sinon ces contrôles sont signalés
 # « ignoré »).
 #
@@ -124,16 +125,16 @@ run 'rendu_nftables "192.0.2.0/24" "192.0.2.10,198.51.100.0/24" "80"'
 printf '%s\n' "$OUT" >"$WORK/nft-frontal.conf"
 grep -qx '        tcp dport { 80 } ip saddr { 192.0.2.10/32, 198.51.100.0/24 } accept' "$WORK/nft-frontal.conf" &&
     ! grep -qE 'dport.*443' "$WORK/nft-frontal.conf" && ok "frontal : port 80 réservé au frontal et à la supervision, pas de 443" || fail "frontal : $OUT"
-if command -v nft >/dev/null && nft -c -f "$WORK/nft-standard.conf" >/dev/null 2>&1; then
+# Sortie de nft lue d'abord : avec « pipefail », « nft … | grep -q » valait l'échec de nft même quand grep trouvait
+# le refus de droits, et le contrôle échouait au lieu d'être signalé comme ignoré.
+if ! command -v nft >/dev/null; then
+    ignore "nft n'est pas installé"
+elif NFT_OUT="$(nft -c -f "$WORK/nft-standard.conf" 2>&1)"; then
     nft -c -f "$WORK/nft-frontal.conf" >/dev/null 2>&1 && ok "nft valide les deux fichiers" || fail "nft refuse le fichier du mode frontal"
+elif grep -qiE 'operation not permitted|permission' <<<"$NFT_OUT"; then
+    ignore "nft n'a pas les droits réseau dans ce conteneur"
 else
-    if command -v nft >/dev/null && nft -c -f "$WORK/nft-standard.conf" 2>&1 | grep -qiE 'operation not permitted|permission'; then
-        ignore "nft n'a pas les droits réseau dans ce conteneur"
-    elif command -v nft >/dev/null; then
-        fail "nft refuse le fichier : $(nft -c -f "$WORK/nft-standard.conf" 2>&1 | head -3)"
-    else
-        ignore "nft n'est pas installé"
-    fi
+    fail "nft refuse le fichier : $(head -3 <<<"$NFT_OUT")"
 fi
 printf '#!/usr/sbin/nft -f\n\nflush ruleset\n\ntable inet filter {\n\tchain input {\n\t\ttype filter hook input priority filter;\n\t}\n\tchain forward {\n\t\ttype filter hook forward priority filter;\n\t}\n\tchain output {\n\t\ttype filter hook output priority filter;\n\t}\n}\n' >"$WORK/nft-debian.conf"
 yes_no "nft_remplacable '$WORK/nft-debian.conf'" && ok "fichier livré par Debian (sans règle) : remplaçable" || fail "fichier Debian jugé non remplaçable"
@@ -255,6 +256,26 @@ OUT="$(printf '192.168.1.50\nnon\nrdv.ville.fr\n' | bash -c '. "$1/deploy/assist
 [[ "$OUT" == *"ESSAI INTERNE"*"--changer-domaine"*"[rdv.ville.fr|non]" ]] && ok "à l'écran : explication, « non », puis nom de domaine" || fail "à l'écran (non) : $OUT"
 OUT="$(printf '192.168.1.50\noui\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander_domaine; printf "[%s|%s]" "${REP[DOMAINE]}" "${REP[ESSAI_INTERNE]}"' _ "$REPO" 2>&1)"
 [[ "$OUT" == *"[192.168.1.50|oui]" ]] && ok "à l'écran : essai interne confirmé" || fail "à l'écran (oui) : $OUT"
+# Coordonnées du conservatoire : celles publiées sur son site sont proposées à l'écran (Entrée les garde) et écrites
+# dans le modèle ; une autre réponse est possible ; un téléphone sans chiffre est refusé ; avec un fichier de réponses,
+# une clé absente ne change rien.
+OUT="$(printf '\n\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander_contact; printf "[%s|%s]" "${REP[CONTACT_TELEPHONE]}" "${REP[CONTACT_EMAIL]}"' _ "$REPO" 2>&1)"
+[[ "$OUT" == *"[04 70 02 27 49|conservatoire-accueil@agglo-montlucon.fr]" ]] &&
+    ok "coordonnées à l'écran : celles du site du conservatoire, gardées par Entrée" || fail "coordonnées proposées : $OUT"
+OUT="$(printf 'appelez-nous\n04 70 00 00 00\naccueil@conservatoire.fr\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander_contact; printf "[%s|%s]" "${REP[CONTACT_TELEPHONE]}" "${REP[CONTACT_EMAIL]}"' _ "$REPO" 2>&1)"
+[[ "$OUT" == *"Réponse invalide : « appelez-nous »"*"[04 70 00 00 00|accueil@conservatoire.fr]" ]] &&
+    ok "coordonnées à l'écran : autre réponse possible, téléphone contrôlé" || fail "coordonnées : $OUT"
+OUT="$(bash -c '. "$1/deploy/assistant.sh"; demander_contact; printf "[%s|%s]" "${REP[CONTACT_TELEPHONE]}" "${REP[CONTACT_EMAIL]}"' _ "$REPO" 2>&1 </dev/null)"
+[[ "$OUT" == "[|]" ]] && ok "fichier de réponses sans coordonnées : rien n'est changé" || fail "coordonnées absentes : $OUT"
+OUT="$(bash "$REPO/deploy/assistant.sh" --modele 2>&1)"
+[[ "$OUT" == *$'\nCONTACT_TELEPHONE=04 70 02 27 49\nCONTACT_EMAIL=conservatoire-accueil@agglo-montlucon.fr\n'* ]] &&
+    ok "modèle du fichier de réponses : coordonnées du conservatoire déjà remplies" || fail "modèle : $OUT"
+OUT="$(bash -c '. "$1/deploy/assistant.sh"; manage_in() { printf "(manage %s)\n" "$*" >&2; }
+    REP[CONTACT_TELEPHONE]="04 70 00 00 00"; REP[CONTACT_EMAIL]=""; enregistrer_contact /x
+    REP[CONTACT_TELEPHONE]=""; enregistrer_contact /x' _ "$REPO" 2>&1)"
+[[ "$(grep -c '(manage' <<<"$OUT")" == 1 && "$OUT" == *"(manage /x contact --telephone 04 70 00 00 00)"* &&
+    "$OUT" == *"Coordonnées du conservatoire enregistrées"* ]] &&
+    ok "coordonnées écrites par « contact » ; une réponse vide ne retire rien" || fail "enregistrer_contact : $OUT"
 printf 'RESCO_SITE_URL=https://192.168.1.50\n' >"$WORK/resco.env"
 OUT="$(printf '\n' | RESCO_ENV_FILE="$WORK/resco.env" bash -c '. "$1/deploy/assistant.sh"; domaine_configure; echo; INTERACTIF=1; REP[DOMAINE]=rdv.ville.fr; demander_domaine; printf "[%s]" "${REP[DOMAINE]}"' _ "$REPO" 2>&1)"
 [[ "$OUT" == "192.168.1.50"* ]] && ok "nom actuel relu dans resco.env (proposé par défaut à la relance)" || fail "domaine_configure : $OUT"
@@ -315,8 +336,9 @@ OUT="$(printf 'rdv.ville.fr\n\n' | PATH="$CD/bin:$PATH" RESCO_ENV_FILE="$CD/resc
     RESCO_TLS_DIR="$CD/tls" RESCO_PREFIX="$CD/opt" RESCO_BACKUP_DIR="$CD" RESCO_ASSUME_YES=1 \
     bash -c '. "$1/deploy/assistant.sh"; verifications() { echo "(vérifications)"; }; INTERACTIF=1; changer_domaine_seulement' _ "$REPO" 2>&1)"
 RC=$?
-[[ "$RC" -eq 0 && "$OUT" == *"Nom actuel du site : 192.168.1.50, remplacé par : rdv.ville.fr"* && "$OUT" == *"mettre à l'abri"* ]] &&
-    grep -qx 'RESCO_SITE_URL=https://rdv.ville.fr' "$CD/resco.env" && ok "--changer-domaine : questions, récapitulatif, changement, rappel final" || fail "--changer-domaine : $RC $OUT"
+[[ "$RC" -eq 0 && "$OUT" == *"Nom actuel du site : 192.168.1.50, remplacé par : rdv.ville.fr"* &&
+    "$OUT" == *"Vérifications réussies : "*"Nom du site changé : https://rdv.ville.fr"* && "$OUT" != *"mettre à l'abri"* ]] &&
+    grep -qx 'RESCO_SITE_URL=https://rdv.ville.fr' "$CD/resco.env" && ok "--changer-domaine : questions, récapitulatif, changement, bilan court" || fail "--changer-domaine : $RC $OUT"
 # Ouverture au public avec un vrai certificat : la durée HSTS courte de l'essai interne est retirée (Let's Encrypt
 # obtenu, ou certificat de la DSI), une durée choisie par la DSI est gardée.
 printf '#!/bin/sh\necho "certbot $*" >>"%s/appels-certbot"\nexit 0\n' "$CD" >"$CD/bin/certbot"
@@ -422,7 +444,7 @@ for v in "" "   " $'\t'; do
     yes_no "valide_nom \"$v\"" && fail "nom vide ou fait d'espaces accepté : « $v »" || ok "nom vide ou fait d'espaces (« $v ») : refusé"
 done
 
-echo "== 12. Vérifications finales : administrateur, nom public, copie hors du serveur"
+echo "== 12. Vérifications finales : administrateur, nom public ; un choix fait aux questions n'est pas un échec"
 V="$WORK/verif"
 mkdir -p "$V/bin" "$V/backups" "$V/tls"
 for cmd in systemctl curl timedatectl; do printf '#!/bin/sh\nexit 0\n' >"$V/bin/$cmd"; done
@@ -436,12 +458,44 @@ verif() {  # verif DOMAINE NOMBRE_D_ADMINISTRATEURS
 }
 verif 192.168.1.50 0
 [[ "$OUT" == *"✗ Administrateur créé"* ]] && ok "aucun administrateur : ✗ visible" || fail "administrateur : $OUT"
-[[ "$OUT" == *"✗ Site ouvert au public : NON, essai interne"*"--changer-domaine"* ]] && ok "essai interne sur adresse IP : ✗ qui dit comment l'ouvrir" || fail "nom public : $OUT"
-[[ "$OUT" == *"✗ Sauvegardes et clés copiées hors du serveur (jamais faite"* ]] && ok "copie hors du serveur jamais faite : ✗" || fail "copie : $OUT"
-date -u +%F >"$V/backups/derniere-copie-hors-serveur"
+[[ "$OUT" == *"! Essai interne sur l'adresse IP 192.168.1.50, non ouvert au public"*"--changer-domaine"* && "$OUT" != *"✗ Site ouvert"* ]] &&
+    ok "essai interne sur adresse IP : remarque « ! » qui dit comment l'ouvrir, pas un échec" || fail "nom public : $OUT"
+[[ "$OUT" != *"copiées hors du serveur"* ]] && ok "copie hors du serveur : pas un échec de l'installation (étape du dossier)" ||
+    fail "copie : $OUT"
+[[ "$OUT" == *"! Relais d'envoi des e-mails : aucun (choisi aux questions)"* && "$OUT" != *"✗ Relais d'envoi"* ]] &&
+    ok "aucun relais d'envoi répondu : remarque « ! », pas un échec" || fail "relais d'envoi absent : $OUT"
+certificat() {  # certificat RÉPONSE : le certificat temporaire est en service ; RÉPONSE = ce qui a été choisi aux questions
+    OUT="$(PATH="$V/bin:$PATH" RESCO_BACKUP_DIR="$V/backups" RESCO_TLS_DIR="$V/tls" RESCO_NGINX_DIR="$V" bash -c '. "$1/deploy/assistant.sh"
+        manage_in() { return 0; }; wait_health() { return 0; }; compter_administrateurs() { echo 1; }
+        certificat_temporaire_en_service() { return 0; }
+        set +e; REP[DOMAINE]=rdv.ville.fr; REP[FRONTAL]=""; REP[SMTP_HOTE]=""; REP[CERTIFICAT]="$2"; verifications /x' _ "$REPO" "$1" 2>&1)"
+}
+certificat temporaire
+[[ "$OUT" == *"! Certificat temporaire de 30 jours en place (choisi aux questions)"* && "$OUT" != *"✗ Certificat"* ]] &&
+    ok "certificat temporaire choisi aux questions : remarque, pas un échec" || fail "certificat temporaire choisi : $OUT"
+certificat letsencrypt
+[[ "$OUT" == *"✗ Certificat HTTPS définitif : le certificat TEMPORAIRE de 30 jours est encore en place"* && "$OUT" != *"choisi aux questions) : pour le certificat"* ]] &&
+    ok "certificat définitif demandé mais pas obtenu : ✗ (vraie panne)" || fail "certificat non obtenu : $OUT"
 verif rdv.ville.fr 1
-[[ "$OUT" == *"✓ Administrateur créé (1 compte(s))"* && "$OUT" == *"✓ Site sous son nom de domaine"* && "$OUT" == *"✓ Sauvegardes et clés copiées hors du serveur (dernière le"* ]] &&
-    ok "administrateur, nom de domaine et copie récente : ✓" || fail "vérifications : $OUT"
+[[ "$OUT" == *"✓ Administrateur créé (1 compte(s))"* && "$OUT" == *"✓ Site sous son nom de domaine"* ]] &&
+    ok "administrateur et nom de domaine : ✓" || fail "vérifications : $OUT"
+printf '#!/bin/sh\necho "10.0.0.2        STREAM rdv.ville.fr"\n' >"$V/bin/getent"
+chmod 755 "$V/bin/getent"
+verif rdv.ville.fr 1
+[[ "$OUT" == *"! Le nom rdv.ville.fr mène à l'adresse 10.0.0.2, qui n'est pas ce serveur"*"https, port 443"*"Adresse IP du frontal"* ]] &&
+    ok "nom du site dirigé vers une autre machine sans relais indiqué : remarque (relais en https 443, ou son adresse)" ||
+    fail "nom vers une autre machine : $OUT"
+rm -f "$V/bin/getent"
+OUT="$(bash -c '. "$1/deploy/assistant.sh"; REP[DOMAINE]=rdv.ville.fr; REP[FRONTAL]=""
+    RESULTATS_OK=19; RESULTATS_KO=0; RESULTATS_REMARQUES=1; bilan "Installation terminée"
+    RESULTATS_KO=2; RESULTATS_REMARQUES=0; bilan "Installation terminée"' _ "$REPO" 2>&1)"
+[[ "$OUT" == *"Vérifications réussies : 19    Échecs : 0    Remarques : 1 (! ci-dessus)"*"Installation terminée : https://rdv.ville.fr"*"Connexion des agents : https://rdv.ville.fr/gestion/connexion"* &&
+    "$OUT" == *"Échecs : 2"*"relancez ./deploy/assistant.sh"* && "$OUT" != *"Informations à donner"* && "$OUT" != *"reste à faire"* ]] &&
+    ok "bilan court : réussies, échecs, adresse du site ; rien à faire à la main" || fail "bilan : $OUT"
+OUT="$(bash -c '. "$1/deploy/assistant.sh"; REP[DOMAINE]=rdv.ville.fr; REP[FRONTAL]=10.0.0.2
+    afficher_infos_relais() { echo "(informations pour le relais : $*)"; }; bilan "Installation terminée"' _ "$REPO" 2>&1)"
+[[ "$OUT" == *"(informations pour le relais : rdv.ville.fr frontal)"*"resco-infos-relais"*"Installation terminée"* && "$OUT" != *"sudo"* ]] &&
+    ok "derrière le relais : ses informations à la fin, juste avant le bilan (resco-infos-relais, sans sudo)" || fail "bilan relais : $OUT"
 # Comme après --changer-domaine : ni FRONTAL ni SMTP_HOTE parmi les réponses (avant : arrêt sur « unbound variable »).
 cp "$REPO/deploy/nginx/resco.conf" "$V/resco.conf"
 mkdir -p "$V/sites-available"
@@ -456,18 +510,25 @@ OUT="$(PATH="$V/bin:$PATH" RESCO_ENV_FILE="$V/resco.env" RESCO_BACKUP_DIR="$V/ba
 [[ "$OUT" == *"✗ Certificat HTTPS définitif, mais HTTPS n'est retenu"*"RESCO_HSTS_SECONDS=300"* ]] &&
     ok "vrai certificat avec la durée HSTS de l'essai : ✗ qui dit quoi faire" || fail "HSTS courte non signalée : $OUT"
 rm -rf "$V/sites-available" "$V/resco.env"
-date -u -d '-20 days' +%F >"$V/backups/derniere-copie-hors-serveur"
-verif rdv.ville.fr 1
-[[ "$OUT" == *"✗ Sauvegardes et clés copiées hors du serveur (dernière le"* ]] && ok "copie de plus de 8 jours : ✗" || fail "copie ancienne : $OUT"
-echo dsi >"$V/backups/derniere-copie-hors-serveur"
-verif rdv.ville.fr 1
-[[ "$OUT" == *"✓ Sauvegardes et clés copiées hors du serveur (assurée par la DSI"* ]] && ok "copie assurée par la DSI : ✓" || fail "copie DSI : $OUT"
-rm -f "$V/backups/derniere-copie-hors-serveur"
-OUT="$(RESCO_BACKUP_DIR="$V/backups" bash -c '. "$1/deploy/assistant.sh"; a_mettre_a_l_abri' _ "$REPO" 2>&1)"
-[[ "$OUT" == *"mettre à l'abri, HORS de ce serveur"*"resco.env"*"resco-copie-hors-serveur --pour"* ]] && ok "rappel final bien en vue tant que la copie n'est pas faite" || fail "rappel : $OUT"
-date -u +%F >"$V/backups/derniere-copie-hors-serveur"
-OUT="$(RESCO_BACKUP_DIR="$V/backups" bash -c '. "$1/deploy/assistant.sh"; a_mettre_a_l_abri' _ "$REPO" 2>&1)"
-[[ -z "$OUT" ]] && ok "copie récente : pas de rappel" || fail "rappel inutile : $OUT"
+
+echo "== 12 bis. Vérifications finales : coordonnées du conservatoire et domaines des notifications (lus dans la base)"
+reglages() {  # reglages SORTIE : ce que répond « check --deploy --database default » (core/checks.py)
+    OUT="$(SORTIE="$1" bash -c '. "$1/deploy/assistant.sh"
+        manage_in() { if [[ " $* " == *" --database default "* ]]; then printf "%s\n" "$SORTIE"; fi; return 0; }
+        set +e; reglages_ouverture /x; echo "KO=$RESULTATS_KO OK=$RESULTATS_OK"' _ "$REPO" 2>&1)"
+}
+reglages $'WARNINGS:\n?: (resco.W201) Aucun moyen de contact du conservatoire\n?: (resco.W202) Aucun domaine autorisé\n\nSystem check identified 2 issues (0 silenced).'
+[[ "$OUT" == *"✗ Coordonnées du conservatoire pour les familles : AUCUNE, à renseigner avant l'ouverture"*"Réglages, « Établissement et contact »"* && "$OUT" == *"KO=1 OK=0"* ]] &&
+    ok "aucun moyen de contact : ✗ qui dit où le renseigner" || fail "contact absent : $OUT"
+[[ "$OUT" != *"Domaines autorisés"* ]] && ok "domaines des notifications : réglage par défaut, rien à faire à l'installation" ||
+    fail "domaines : $OUT"
+reglages $'?: (resco.W202) Aucun domaine autorisé\nSystem check identified 1 issue (0 silenced).'
+[[ "$OUT" == *"✓ Coordonnées du conservatoire pour les familles renseignées"* && "$OUT" == *"KO=0 OK=1"* ]] &&
+    ok "coordonnées renseignées : ✓" || fail "contact présent : $OUT"
+reglages 'connection to server failed'
+[[ "$OUT" == *"✗ Coordonnées du conservatoire pour les familles : contrôle impossible"* && "$OUT" == *"KO=1"* ]] &&
+    ok "base injoignable : ✗ « contrôle impossible », jamais un ✓ par défaut" || fail "contrôle impossible : $OUT"
+
 
 echo "== 13. Connexion par l'annuaire (LDAP) : réponses, mise en place, vérifications"
 A="$WORK/annuaire"
@@ -481,10 +542,18 @@ for v in "ldaps://192.0.2.10" "https://dc1.ville.fr" "ldaps://dc1.ville.fr:70000
     yes_no "uri_annuaire '$v' >/dev/null" && fail "adresse « $v » acceptée" || ok "adresse « $v » refusée"
 done
 yes_no 'valide_mdp_annuaire "Svc-Resco_Test-1"' && ok "mot de passe du compte de service : lettres, chiffres, - et _" || fail "mot de passe ordinaire refusé"
-for c in '"' "'" "\\" '#' '$'; do
+for c in '"' "'" "\\"; do
     export VALEUR="ab${c}cd"
     yes_no 'valide_mdp_annuaire "$VALEUR"' && fail "mot de passe avec « $c » accepté" || ok "mot de passe avec « $c » refusé (altéré à la lecture de resco.env)"
 done
+# « $ » et « # » (version 0.7.0-rc8) : acceptés, écrits sans guillemets et relus à l'identique.
+export VALEUR='Ab3$x#Y9$Z'
+yes_no 'valide_mdp_annuaire "$VALEUR"' && ok "mot de passe avec « \$ » et « # » accepté" || fail "mot de passe avec « \$ » et « # » refusé"
+printf 'RESCO_ENV=production\n' >"$WORK/resco.env"
+RELU="$(RESCO_ENV_FILE="$WORK/resco.env" RESCO_USER=root bash -c '. "$1/deploy/assistant.sh"; ecrire_reglage RESCO_LDAP_BIND_PASSWORD "$VALEUR"; unset RESCO_LDAP_BIND_PASSWORD; load_env_file "$RESCO_ENV_FILE"; printf "%s" "$RESCO_LDAP_BIND_PASSWORD"' _ "$REPO" 2>&1)"
+[[ "$RELU" == "$VALEUR" ]] && grep -qxF "RESCO_LDAP_BIND_PASSWORD=$VALEUR" "$WORK/resco.env" &&
+    ok "mot de passe avec « \$ » écrit sans guillemets, relu à l'identique" || fail "relu : « $RELU » ($(cat "$WORK/resco.env"))"
+rm -f "$WORK/resco.env"
 yes_no 'valide_mdp_annuaire ""' && fail "mot de passe vide accepté sans mot de passe enregistré" || ok "mot de passe vide refusé à la première installation"
 printf 'RESCO_LDAP_BIND_PASSWORD=Ancien-Mot-1\n' >"$WORK/resco.env"
 yes_no 'valide_mdp_annuaire ""' && ok "mot de passe vide à la relance = celui déjà enregistré est gardé" || fail "relance : mot de passe vide refusé"
@@ -610,6 +679,25 @@ reponses_annuaire "$A/r7.conf" "ANNUAIRE_SEUIL=0" "ANNUAIRE_FENETRE="
 annuaire "$A/r7.conf" 'printf "<%s>" "${REP[ANNUAIRE_FENETRE]}"'
 [[ "$RC" -eq 0 && "$OUT" == *"<0>" ]] && ok "seuil 0 (jamais de blocage) : pas de fenêtre demandée" || fail "seuil 0 : $OUT"
 
+# Sans chiffrement (décision de la DSI) : ldap:// seulement, aucune autorité demandée ni déposée, RESCO_LDAP_TLS=non.
+lire_ldap() {
+    LU="$(RESCO_ENV_FILE="$A/etc/resco.env" bash -c '. "$1/scripts/lib/common.sh"; load_env_file "$RESCO_ENV_FILE"
+        printf "%s|" "$RESCO_LDAP_URI" "$RESCO_LDAP_TLS" "$RESCO_LDAP_CA_FILE"' _ "$REPO")"
+}
+reponses_annuaire "$A/r8.conf" "ANNUAIRE_ADRESSE=ldap://dc1.ville.fr" "ANNUAIRE_SANS_CHIFFREMENT=oui" "ANNUAIRE_AUTORITE=$A/absent.pem"
+annuaire "$A/r8.conf" 'regler_annuaire "$1"'
+lire_ldap
+[[ "$RC" -eq 0 && "$LU" == "ldap://dc1.ville.fr:389|non||" && "$OUT" == *"SANS chiffrement"*"en clair"* ]] &&
+    ok "sans chiffrement : ldap://…:389, RESCO_LDAP_TLS=non, aucune autorité, avertissement" || fail "sans chiffrement : $RC $LU $OUT"
+reponses_annuaire "$A/r9.conf" "ANNUAIRE_ADRESSE=ldaps://dc1.ville.fr" "ANNUAIRE_SANS_CHIFFREMENT=oui"
+annuaire "$A/r9.conf" 'regler_annuaire "$1"'
+lire_ldap
+[[ "$RC" -eq 0 && "$LU" == "ldaps://dc1.ville.fr:636||$A/etc/ldap-ca.pem|" ]] &&
+    ok "ldaps:// : toujours chiffré, RESCO_LDAP_TLS vidée, autorité déposée" || fail "retour au chiffrement : $RC $LU $OUT"
+reponses_annuaire "$A/r10.conf" "ANNUAIRE_ADRESSE=ldap://dc1.ville.fr" "ANNUAIRE_SANS_CHIFFREMENT=peut-etre"
+annuaire "$A/r10.conf" 'true'
+[[ "$RC" -ne 0 && "$OUT" == *"ANNUAIRE_SANS_CHIFFREMENT"* ]] && ok "ANNUAIRE_SANS_CHIFFREMENT : oui ou non seulement" || fail "valeur inconnue acceptée : $OUT"
+
 grep -v 'mdp_debut' "$REPO/deploy/nginx/resco-http.inc" >"$A/nginx/snippets/resco-http.inc"
 yes_no 'jeton_masque_par_nginx' && fail "resco-http.inc sans masquage du jeton accepté" || ok "resco-http.inc sans masquage du jeton : fonction non ouverte"
 cp "$REPO/deploy/nginx/resco-http.inc" "$A/nginx/snippets/"
@@ -637,8 +725,6 @@ verif_annuaire 1 1
 [[ "$OUT" == *"✗ Connexion par l'annuaire (ldap_check, code 1"*"      [ÉCHEC]     Recherche d'essai"* &&
     "$OUT" == *"✗ Contrôle de l'annuaire dans les conditions réelles du service (resco-ldap-check.service, code 1 ; détail : journalctl"* ]] &&
     ok "ldap_check en échec : ✗, avec la raison affichée" || fail "échec ldap_check : $OUT"
-OUT="$(bash -c '. "$1/deploy/assistant.sh"; rappel_annuaire' _ "$REPO" 2>&1)"
-[[ "$OUT" == *"recette"*"LOCAUX"*"systemctl enable --now resco-ldap-check.timer"* ]] && ok "rappel final : recette, administrateurs locaux, minuteur" || fail "rappel : $OUT"
 unset RESCO_HOSTS_FILE RESCO_SYSTEMD_DIR RESCO_NGINX_DIR
 
 echo

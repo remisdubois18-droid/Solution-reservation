@@ -1,0 +1,39 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+Modifier un texte du site (administration/views_texts.site_text_edit) : le champ, les variables permises, le texte
+d'origine sous les yeux, « Enregistrer » ; et, s'il a été modifié, « Remettre le texte d'origine » (formulaire à part,
+POST). data-unsaved-guard : admin.js prévient si l'on quitte la page avec des modifications non enregistrées.
+{% endcomment %}
+{% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
+{% block admin_content %}
+  <p><a class="back-link" href="{{ back_url }}" data-leave-guard>&larr; Textes du site</a></p>
+  <form class="panel panel-padded admin-form settings-form" method="post" novalidate data-unsaved-guard{% if form.errors %} data-unsaved{% endif %}>
+    {% csrf_token %}
+    {% include "administration/admin_errors.html" %}
+    {% include "administration/admin_field.html" with field=form.text %}
+    {% if definition.variables %}
+      <div class="form-note" role="note" id="variables-permises">
+        <p><strong>Vous pouvez écrire</strong>&nbsp;:</p>
+        <ul>{% for name, explanation in definition.variables %}<li><code>{{ "{" }}{{ name }}{{ "}" }}</code>&nbsp;: {{ explanation }}</li>{% endfor %}</ul>
+        <p>Ils sont remplacés au moment de l'envoi.</p>
+      </div>
+    {% endif %}
+    <div class="text-origin">
+      <h2>Texte d'origine</h2>
+      {% if definition.default %}<p class="text-current">{{ definition.default|linebreaksbr }}</p>{% else %}<p class="text-current text-empty">Vide&nbsp;: rien n'est affiché.</p>{% endif %}
+      {% if row %}<p class="subtle small">Texte actuel modifié le {{ row.updated_at|date:"d/m/Y à H:i" }}{% if changed_by %} par {{ changed_by }}{% endif %}.</p>{% endif %}
+    </div>
+    <div class="button-row form-actions">
+      <button class="button" type="submit">{% icon "check" %} Enregistrer</button>
+      <a class="button secondary" href="{{ back_url }}" data-leave-guard>Annuler</a>
+      {% if page_url %}<a class="button quiet" href="{{ page_url }}" target="_blank" rel="noopener">Voir la page<span class="sr-only"> (nouvel onglet)</span></a>{% endif %}
+    </div>
+  </form>
+  {% if row %}
+    <form class="panel panel-padded reset-text-form" method="post" action="{% url 'administration:site_text_reset' key=definition.key %}">
+      {% csrf_token %}
+      <p>Revenir au texte d'origine, affiché ci-dessus&nbsp;: votre texte est remplacé aussitôt.</p>
+      <button class="button secondary" type="submit">Remettre le texte d'origine</button>
+    </form>
+  {% endif %}
+{% endblock %}

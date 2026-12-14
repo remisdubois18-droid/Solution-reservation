@@ -6,7 +6,7 @@
 
 ## 1. Ce que fait l'application, en dix lignes
 
-Rendevo permet aux familles de réserver un rendez-vous d'accompagnement musical avec un professeur du
+Rendevo permet aux familles de réserver un créneau (un rendez-vous ponctuel) avec un professeur du
 Conservatoire de Montluçon, **sans compte** : elles reçoivent un lien personnel par e-mail pour consulter, déplacer
 ou annuler. Les agents (lecteur, professeur, gestionnaire, administrateur) se connectent avec mot de passe **et**
 double authentification pour gérer agendas, plannings, notifications, rapports et paramètres. Le mot de passe est
@@ -37,11 +37,11 @@ fonctionne sans JavaScript (amélioration progressive).
 | Module | Rôle | Fichiers à connaître |
 |---|---|---|
 | `resco/` | Configuration : `settings.py` (tout vient de variables d'environnement `RESCO_*`), `urls.py`, `wsgi.py` | `settings.py` |
-| `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs, chiffrement du secret TOTP (`totp_key.py` : clé `RESCO_TOTP_KEY`, champ `EncryptedTotpSecretField`), déconnexion après inactivité (`StaffIdleTimeoutMiddleware`) ; règles d'envoi aux professeurs dans `services/mail.py` (`teacher_address` : pas d'adresse, adresse hors des domaines autorisés du réglage `notification_domains` ou professeur parti = rien ne part ; `teacher_has_left` : tous ses comptes Professeur désactivés, seuls ces comptes comptent ; `is_author` : le professeur n'est pas prévenu de ses propres actions, l'auteur étant son compte Professeur ou un compte Administrateur ou Gestionnaire rattaché à lui qui utilise son adresse de notification) ; `icalendar.py` et `services/outlook.py` (lien avec Outlook, version 0.6.0) ; `retention.py` (durées des sauvegardes et du journal du serveur lues dans les réglages de l'installation, en texte pour les familles) ; `francais.py` (`de(nom)` : « de Jean », « d'Inès », aussi filtre de gabarit `{{ nom|de }}`) ; filtre `brand_parts` (logo construit depuis le nom de l'établissement) ; `forms.py` (`AccessibleFormMixin` : seule copie de l'outil qui relie chaque champ à son aide et à son erreur, utilisé par l'administration, les rapports et `accounts.forms.AccessibleForm`) ; `services/booking_common.py` (`Actor`, `record_event`, `lock_booking`, `queue_family_email`, `BookingError`, partagés par `booking.py` et `confirmation.py` sans boucle d'imports ; toujours importables depuis `core.services.booking`, `_lock` et `_family_email` compris) ; version 0.5.0 : `instruments.py` (liste de départ, comparaison des libellés), `services/priority.py` (créneaux prioritaires), `services/personal.py` (créneaux personnels de l'agenda), modèles `PersonalSlot` et `AgendaDisplay` (affichage de l'agenda propre à chaque agent), `teacher_colors.case_colors` (couleurs lisibles) | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/priority.py`, `services/personal.py`, `services/openings.py`, `services/series.py`, `instruments.py`, `services/mail.py`, `services/tokens.py`, `services/confirmation.py`, `security.py`, `middleware.py`, `timeutils.py`, `totp_key.py`, `templatetags/resco.py`, `retention.py`, `francais.py`, `forms.py`, `services/booking_common.py` |
-| `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable ; page « Vérifiez votre boîte e-mail » et nouvel envoi (EF-27) | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py`, `views_confirmation.py` |
+| `core/` | **Socle gelé et testé** : modèles, droits, services métier, sécurité, anti-robot, gabarits communs, chiffrement du secret TOTP (`totp_key.py` : clé `RESCO_TOTP_KEY`, champ `EncryptedTotpSecretField`), déconnexion après inactivité (`StaffIdleTimeoutMiddleware`) ; règles d'envoi aux professeurs dans `services/mail.py` (`teacher_address` : pas d'adresse, adresse hors des domaines autorisés du réglage `notification_domains` ou professeur parti = rien ne part ; `teacher_has_left` : tous ses comptes Professeur désactivés, seuls ces comptes comptent ; `is_author` : le professeur n'est pas prévenu de ses propres actions, l'auteur étant son compte Professeur ou un compte Administrateur ou Gestionnaire rattaché à lui qui utilise son adresse de notification) ; `views_outlook.py` (ancienne adresse d'abonnement d'agenda : « introuvable » pour tout jeton, le lien avec Outlook étant retiré en version 0.7.0-rc2) ; `retention.py` (durées des sauvegardes et du journal du serveur lues dans les réglages de l'installation, en texte pour les familles) ; `francais.py` (`de(nom)` : « de Jean », « d'Inès », aussi filtre de gabarit `{{ nom|de }}`) ; filtre `brand_parts` (logo construit depuis le nom de l'établissement) ; `forms.py` (`AccessibleFormMixin` : seule copie de l'outil qui relie chaque champ à son aide et à son erreur, utilisé par l'administration, les rapports et `accounts.forms.AccessibleForm`) ; `services/booking_common.py` (`Actor`, `record_event`, `lock_booking`, `queue_family_email`, `BookingError`, partagés par `booking.py` et `confirmation.py` sans boucle d'imports ; toujours importables depuis `core.services.booking`, `_lock` et `_family_email` compris) ; version 0.5.0 : `instruments.py` (liste de départ, comparaison des libellés), `services/priority.py` (créneaux prioritaires), `services/personal.py` (créneaux personnels de l'agenda), modèles `PersonalSlot` et `AgendaDisplay` (affichage de l'agenda propre à chaque agent), `teacher_colors.case_colors` (couleurs lisibles) | `models.py`, `permissions.py`, `services/booking.py`, `services/availability.py`, `services/priority.py`, `services/personal.py`, `services/openings.py`, `services/series.py`, `instruments.py`, `services/mail.py`, `services/tokens.py`, `services/confirmation.py`, `security.py`, `middleware.py`, `timeutils.py`, `totp_key.py`, `templatetags/resco.py`, `retention.py`, `francais.py`, `forms.py`, `services/booking_common.py` |
+| `public/` | Parcours public (EF-01 à EF-09) : professeur → disponibilités → formulaire → confirmation ; page autonome **et** version intégrable ; page « Votre réservation reste à confirmer » et nouvel envoi (EF-27) | `views.py`, `forms.py`, `planning.py`, `protection.py`, `urls.py`, `views_confirmation.py` |
 | `personal/` | Lien personnel (EF-06) : ouvrir, consulter, déplacer, annuler ; « Confirmer ma réservation » (EF-27) ; « Choisir un autre créneau » après un remplacement par un élève prioritaire (EF-28) | `views.py`, `display.py`, `views_confirmation.py`, `views_priority.py` |
 | `accounts/` | Connexion des agents (compte local, annuaire de la collectivité, ou compte Microsoft par OIDC), double authentification TOTP, codes de secours, « appareil reconnu », mots de passe, invitations, diagnostics `ldap_check`, `oidc_check` et `totp_key` (EF-10) | `authentication.py`, `views.py`, `totp.py`, `services.py`, `directory.py`, `recovery.py`, `devices.py`, `views_security.py`, `oidc.py`, `views_oidc.py` |
-| `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda (modifiable : créneaux libres, heures fermées, « Que voulez-vous faire ? » ; personnalisable par chaque agent : « Personnaliser mon agenda »), réservations, notifications, créneaux personnels, lien avec Outlook | `views.py`, `actions.py`, `forms.py`, `display.py`, `agenda.py`, `slots.py`, `prioritaires.py`, `personnels.py`, `agenda_edit.py`, `affichage.py`, `personnaliser.py`, `categories.py`, `agenda_moves.py`, `outlook.py` |
+| `staff/` | Espace agents (EF-12, EF-13, EF-17, EF-29) : agenda (modifiable : créneaux libres, heures fermées, « Que voulez-vous faire ? » ; personnalisable par chaque agent : « Personnaliser mon agenda »), réservations, notifications, créneaux personnels ; `outlook.py` : anciennes adresses du lien avec Outlook (retiré), qui mènent à l'agenda | `views.py`, `actions.py`, `forms.py`, `display.py`, `agenda.py`, `slots.py`, `prioritaires.py`, `personnels.py`, `agenda_edit.py`, `affichage.py`, `personnaliser.py`, `categories.py`, `agenda_moves.py`, `outlook.py` |
 | `administration/` | Comptes, professeurs, listes, paramètres, plannings, intégration, suivi des e-mails, journal de sécurité (EF-14, EF-15, EF-18) | Vues rangées par sujet : `common.py` (outils communs : `page`, `log`, `log_about`, `posted_data`, `confirmation_page`, `allow_mail_action`, `paginate`, `return_url`, `move_item`), `views_accounts.py` (comptes, invitations, annuaire, `account_actions`), `views_accounts_delete.py` (suppression définitive d'un compte, `user_delete`), `views_teachers.py`, `views_lists.py`, `views_settings.py` (paramètres et intégration), `views_mail.py` (file des e-mails, `MAIL_KIND_LABELS`, `requeue`), `views_journal.py` (journal de sécurité, `EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS`, `detail_lines`) ; `views_admin.py` garde le tableau de bord et réexporte tous les anciens noms (`urls_admin.py` passe toujours par lui : adresses inchangées) ; `views_availability.py`, `forms_*.py`, `decorators.py` |
 | `notifications/` | File d'e-mails persistante, rappels, récapitulatifs, purge RGPD (EF-16, EF-17, EF-20) ; commandes planifiées | `services.py`, `management/commands/` |
 | `reports/` | Rapports standard, générateur, export tableur, export complet (EF-19, EF-22) | `standard.py`, `builder.py`, `queries.py`, `fulldump.py` |
@@ -114,7 +114,8 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   `innerHTML` avec `style=`.
   `core/tests/test_csp_sans_style.py` refuse tout `style=` dans les gabarits ; `e2e/csp.cjs` le vérifie dans Chromium.
   Les commentaires des feuilles de style et des scripts servis aux visiteurs ne citent ni chemin du dépôt, ni
-  commande, ni test (`core/tests/test_feuilles_servies_sans_trace.py`) : ces indications vont dans le code Python.
+  commande, ni test, ni travail interne (audit, constat, recette, numéro de version)
+  (`core/tests/test_feuilles_servies_sans_trace.py`) : ces indications vont dans le code Python.
 - **Sessions simultanées** (`accounts/sessions.py`) : `complete_login` appelle `sessions.register`, seul point
   d'entrée, pour les trois modes de connexion. Une nouvelle façon de connecter un agent doit passer par
   `complete_login`. La trace (`core.StaffSession`) suit la clé de session grâce au moteur `core/session_store.py`
@@ -188,6 +189,127 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   migrations de la base de test, pour que chaque test parte d'une liste vide (saisie libre) quel que soit l'ordre ;
   un test qui veut la liste la crée. La migration est vérifiée par `core/tests/test_instruments_depart.py`.
 
+### Découpage d'une journée en créneaux (version 0.7.0-rc1)
+
+Demande du propriétaire : « on ne doit pas pouvoir avoir d'horaire décalé […] un professeur ne peut pas être à deux
+endroits à la fois ».
+
+- **Règle** (`core/services/availability.py`) : pour un professeur et un jour, les plages (horaires hebdomadaires en
+  vigueur ce jour-là, ouvertures ponctuelles bornées à la journée) qui se chevauchent **ou se touchent** sont
+  fusionnées (`merge_ranges`, instants UTC) ; chaque bloc continu est découpé à partir de **son** début, en avançant en
+  UTC (changement d'heure : heure manquante sautée, heure doublée = deux créneaux distincts, comme avant). Deux
+  créneaux d'un même jour ne se chevauchent donc jamais, quelles que soient les données enregistrées. Avant, chaque
+  plage était découpée à partir de son propre début et seul un ensemble `seen` évitait deux créneaux au même instant :
+  horaires 14:00-16:00 et ouverture 14:15-15:15 donnaient 14:00, 14:15, 14:30… Un créneau est prioritaire si son
+  **début** tombe dans une ouverture prioritaire (inchangé). Fermetures, rendez-vous et créneaux personnels retirent
+  des créneaux mais ne déplacent jamais la grille. `opening_hours_by_day` utilise la même fusion.
+- **Effets** : tous les appelants passent par `free_slots_by_day` (`free_slots`, `find_slot` : un début hors de la
+  grille n'est plus réservable, y compris avec la durée choisie par un agent, découpée elle aussi depuis le début du
+  bloc ; `claim_prospect` / `confirm_claim` : une demande prioritaire à un ancien horaire décalé n'aboutit pas,
+  `CLAIM_FAILED`, autre créneau proposé ; rapport « Remplissage », aperçu des Disponibilités, agenda). Un rendez-vous
+  pris à un ancien horaire décalé reste affiché et bloque les créneaux qu'il chevauche ; un rendez-vous « Non » à un
+  tel horaire n'est plus remplaçable (il ne commence pas un créneau de la grille, `_slot`). Deux plages qui se touchent
+  avec une durée qui ne les divise pas donnent une grille continue (14:00-15:00 et 15:00-16:00 en 40 minutes :
+  14:00, 14:40, 15:20 au lieu de 14:00 et 15:00).
+- **Accompagnement de l'agent** : `availability.opening_misalignment(teacher, début, fin, exclude_ids=…)` dit si une
+  ouverture d'UN jour chevauche ou touche d'autres plages de ce jour sans que son début et sa fin tombent sur leur
+  découpage (début du premier bloc touché + n × durée du professeur, n négatif possible ; une fin égale à la fin d'une
+  plage touchée est acceptée) et propose des heures dans le sens le plus sûr (`Misalignment.proposed`) : début reporté
+  au découpage suivant, fin avancée au précédent, jamais plus de temps que demandé ; s'il ne reste pas un créneau
+  entier, le créneau du découpage qui recouvre le plus la demande (seul cas où la fin peut dépasser). La proposition
+  est revérifiée (une plage plus courte peut ne plus toucher les mêmes blocs). `misaligned_openings` liste les
+  ouvertures à venir concernées (deux requêtes).
+  - `administration.forms_availability.OpeningForm` (ajout, modification avec `instance=`, « Toute la série » via
+    `openings.series_moments`, répétition via `series.weekly_ranges`) : erreur sur « Heure de début » (ou « Heure de
+    fin » si seule la fin change), heures proposées réécrites dans `form.data`, texte de `grid_sentence`. Une même
+    proposition doit convenir à toutes les dates ; sinon, pas de proposition : l'agent répète sur moins de
+    semaines, ou modifie les dates une par une.
+  - `staff/agenda_moves.opening_grid_error` : même règle pour une ouverture déplacée, étirée ou dupliquée (jamais
+    d'envoi direct après un glisser-déposer décalé ; un POST décalé est refusé).
+  - `views_availability.warn_shifted_openings` après un horaire hebdomadaire ajouté, modifié ou supprimé et après un
+    changement de durée (seulement les ouvertures qui ne tombaient pas déjà à côté) ; `opening_rows` remplace
+    l'avertissement « plage mal découpée » par `grid_warning` pour une ouverture mal calée.
+  - Tests : `core/tests/test_decoupage_journee.py`, `administration/tests/test_availability_decoupage.py`,
+    `staff/tests/test_agenda_decoupage.py`.
+
+### Durées différentes selon les heures, page « Disponibilités » (version 0.7.0-rc2)
+
+Demande du propriétaire : rendez-vous de 30 minutes en général, mais « tous les mardis de 9h à 12h des créneaux de
+15 min puis de 14h à 16h des créneaux d'une heure ».
+
+- **Données** (migration `core.0026_durees_par_plage`, réversible : le retour arrière retire les colonnes, tout reprend
+  la durée du professeur) : `WeeklyAvailability.duration` et `AvailabilityException.duration` (vide = durée habituelle,
+  `Teacher.default_duration` ; contrainte de base 5 à 240) ; `slot_minutes(teacher)` donne la durée réelle.
+- **Découpage** (`core/services/availability.py`) : `_day_parts` (plages du jour avec leur durée), `_resolve_parts`
+  (données anciennes où deux durées se chevauchent : la plage qui commence la première garde ses heures, l'autre
+  commence à sa fin ; à début égal, l'horaire habituel l'emporte), `day_blocks` (fusion seulement si même durée ET
+  chevauchement ou contact), puis une grille par bloc, à sa durée. `free_slots_by_day(duration=…)` impose une durée à
+  tous les blocs (glisser-déposer d'un rendez-vous, demande prioritaire) ; sans elle, chaque bloc prend la sienne.
+  `blocks_by_day` / `block_at` : blocs d'un jour (agenda : durée de la plage de l'heure cliquée, `agenda_edit`).
+  `opening_hours_by_day` fusionne toutes les heures, quelle que soit la durée. Textes : `duration_text`,
+  `of_duration`, `short_duration_text` ; `Slot.duration_label`, `short_duration_label`.
+- **Contrôles** : `opening_duration_clash` (formulaire des créneaux ponctuels, `OpeningForm._check_duration` : rien
+  n'est enregistré, la durée en place est proposée, champs réécrits), puis `opening_misalignment(duration=…)` avec les
+  seules plages de même durée ; `staff.agenda_moves.opening_grid_error` fait de même. Les heures de même durée
+  chevauchées comptent parmi les durées en place (`DurationClash.same`, `durations_in_place`) : deux durées en place,
+  aucune proposition (sinon le formulaire proposait l'une, puis l'autre, sans fin). Série dont une partie seulement des
+  dates est concernée : durée non réécrite, dates nommées. Horaires habituels entre eux : le formulaire refuse déjà
+  tout chevauchement ; des horaires habituels ajoutés sur des créneaux ponctuels d'une autre durée sont acceptés et
+  signalés. `duration_conflicts` (page, après un changement d'horaire ou de durée habituelle : `warn_shifted_openings`)
+  signale les données en conflit, avec ce que voient vraiment les familles (`DurationClash.offered`,
+  `opening_conflict`, `offered_text` ; aussi dans la fenêtre « Que voulez-vous faire ? » de l'agenda) et quoi faire.
+  Depuis une heure de l'agenda, les liens « Ajouter des créneaux… » transmettent la durée de cette heure (`duree`).
+- **Double envoi** : le formulaire « Ajouter des créneaux ponctuels » appelle `create_openings(skip_existing=True)` :
+  sous le verrou du professeur, une plage déjà enregistrée à l'identique (mêmes heures, même sorte, même durée) n'est
+  pas ajoutée une seconde fois (`Outcome.already`, message à l'agent). La copie depuis l'agenda ne change pas.
+  Horaires habituels : des horaires identiques déjà enregistrés (mêmes heures, mêmes dates de validité, même durée
+  réelle : `WeeklyAvailabilityForm.duplicate`) donnent « Ces horaires habituels sont déjà enregistrés… » au lieu de
+  l'erreur de chevauchement ; rien n'est enregistré ni journalisé une seconde fois.
+- **Avertissement avant d'enregistrer des horaires habituels** (choix du 1er décembre 2026) : une seule vue,
+  `views_availability.weekly_form_page` (ajout et modification, depuis la page Disponibilités, l'agenda ou « Pour
+  quel professeur ? »). `weekly_duration_warning` appelle `core.services.availability.weekly_duration_changes(teacher,
+  form.proposed_rule(), replaced=…)` : les créneaux libres à venir (horizon de réservation) sont calculés deux fois
+  par `free_slots_by_day`, avec les horaires en base puis avec les horaires proposés (paramètre `rules`, copie non
+  enregistrée : rien n'est écrit), en un nombre de requêtes fixe. `slot_duration_changes(before, after)` garde les
+  créneaux recouverts par des créneaux d'une autre durée (`DurationChange`, périodes voisines regroupées) ; un créneau
+  qui disparaît, un nouveau ou un décalé de même durée n'est pas listé. S'il y en a, rien n'est enregistré : le
+  formulaire revient (200) avec le bloc « Attention : ces créneaux changeront de durée pour les familles »
+  (`forms_availability.duration_change_warning` / `duration_change_line`, `DURATION_CHANGE_DAYS` = 5 jours cités,
+  puis « et N autres dates. ») et le bouton « Enregistrer quand même », qui renvoie l'empreinte sha256 de la liste
+  (`duration_changes_key`, champ `CONFIRM_FIELD` = « confirmer »). Au second envoi, la liste est recalculée sous le
+  verrou du professeur : enregistrée si l'empreinte est la même ou s'il n'y a plus de changement, sinon montrée de
+  nouveau (« Cette liste a changé depuis l'écran précédent… »). Gabarits `availability_weekly_form.html` (bloc
+  `role="group"`, `data-focus-on-load`, focus placé par `availability.js`) et `availability_base.html` (titre de page
+  « Attention : … »). Professeur hors réservation (`teacher.active` faux, relu sous le verrou) : aucun avertissement,
+  les familles ne voient pas ses créneaux ; enregistrement direct. Le message après l'enregistrement et
+  `warn_shifted_openings` restent. Tests :
+  `administration/tests/test_availability_avertir_durees.py`, `core/tests/test_guides_a_jour.py` (les trois guides),
+  `e2e/run.cjs` (section 5 bis).
+- **Rendez-vous** : un rendez-vous dure la durée de son créneau (`create_booking`). `move_booking(keep_duration=False)`
+  : choix dans la liste des créneaux (lien personnel, page « Déplacer » d'un agent), le créneau d'arrivée tel qu'il
+  est proposé ; par défaut (glisser-déposer, `agenda_moves`) la durée est gardée comme avant. Familles :
+  `priority.slot_groups` donne `durations_label` / `mixed_durations` (pastille, phrase et durée sur chaque bouton de
+  `public/_slot_list.html`) ; agents : `SlotPicker.durations_label` / `mixed_durations` (`staff/_slot_radios.html`).
+- **Page Disponibilités** (`administration/views_availability.py`, gabarit `availability_page.html`) : rangée de
+  boutons (`add_links`), sections `#duree` (« 30 minutes · Changer », `details` ouvert par `?changer=duree` ou une
+  erreur), `#horaires-habituels` (et `#horaires-<jour>` par jour), `#creneaux-ponctuels`, `#creneaux-prioritaires`,
+  `#fermetures` (« Rouvrir » = `closure_delete`), `#apercu` (replié). Formulaires : `SlotDurationFieldsMixin`
+  (`duration_choice` « habituelle » / « autre », absent = habituelle ; `duration`). Horaires habituels : retour à
+  l'agenda par `next` (`agenda_return`).
+- **« Pour quel professeur ? »** (`administration:availability_open_add_choose`, adresse inchangée) : paramètre
+  `cible` (`CHOOSE_TARGETS` : `ajouter-creneaux-ponctuels`, `ajouter-creneaux-prioritaires`,
+  `ajouter-horaires-habituels`, `fermer-une-periode`, et les sections `horaires-habituels`, `creneaux-ponctuels`,
+  `creneaux-prioritaires`, `fermetures`, `duree`) ; sans `cible`, comme avant (`prioritaire=1`).
+- **Démonstration** : `seed_demo` crée « Inès Lambert » avec l'exemple du propriétaire.
+- **Export complet** : clé `duration` (colonne CSV ajoutée à la fin) des horaires habituels et des ouvertures ; sept
+  en-têtes CSV renommés aux noms de l'application, donc `format_version` 2 (`reports/EXPORT.md`, « Évolution du
+  format »). `reports/tests/test_export_en_tetes.py` fige les en-têtes de chaque fichier CSV.
+- **Tests** : `core/tests/test_durees_par_plage.py`, `administration/tests/test_availability_durees.py`,
+  `administration/tests/test_availability_double_envoi.py`, `public/tests/test_durees_familles.py`,
+  `personal/tests/test_durees_deplacement.py`, `staff/tests/test_durees_agents.py`,
+  `staff/tests/test_agenda_decoupage.py` (`AgendaOpeningDurationTests`), `reports/tests/test_remplissage_durees.py`,
+  `reports/tests/test_export_en_tetes.py`.
+
 ### Créneaux prioritaires (version 0.5.0)
 
 - **Données** (migration `core.0019_creneaux_prioritaires`, réversible) : `AvailabilityException.priority`,
@@ -211,7 +333,11 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
 - **Confirmation par e-mail exigée** : un « Oui » sur un créneau remplaçable crée une **demande** (`Booking.Status.CLAIM`)
   qui N'OCCUPE PAS le créneau (la contrainte et le moteur la laissent de côté : `Booking.FREEING_STATUSES`) ; le « Non »
   reste. `confirm_reservation` choisit : `confirm_claim` (verrous professeur → demande → « Non », remplacement si encore
-  possible, sinon annulation `CLAIM_FAILED`) ou `confirmation.confirm`. Les demandes expirent comme les réservations en
+  possible, sinon annulation `CLAIM_FAILED`) ou `confirmation.confirm`. Ce que donnerait la confirmation à un instant
+  donné, sans rien écrire : `availability.claim_prospect` (même calcul que `confirm_claim`), lu par la page « Votre
+  demande reste à confirmer », la page du lien (`personal/unconfirmed.html`) et l'e-mail de demande à chaque envoi :
+  encore possible (date limite de remplacement si elle tombe avant l'échéance), ou plus possible (la page le dit,
+  propose un autre créneau ; le bouton du lien devient « Choisir un autre créneau », même formulaire de confirmation). Les demandes expirent comme les réservations en
   attente (`Booking.AWAITING_STATUSES` dans `confirmation.py`, `skip_reason`, effacement, extension après
   restauration). Elles n'apparaissent pas dans la grille de l'agenda ; le détail du « Non » les signale.
 - **Ce que lit la famille** (`BookingPriority.for_family`, `has_answer`, `booked`) : un rendez-vous ordinaire qu'une
@@ -260,6 +386,19 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   libres seulement (`PickerDay.replaceable` à part, étoile expliquée sous la semaine), comme côté familles
   (`d.free`, `public/_day_label.html`, `public/_day_legend.html`) ; `priority.slot_groups` ne donne la légende
   « Tous les élèves peuvent le réserver » que s'il reste un créneau prioritaire libre.
+- **Familles, même compte partout** (version 0.7.0) : la case du jour (`d.free`, puis l'étoile et `d.replaceable`),
+  la phrase lue (`priority.day_counts_text`) et les groupes de `public/_slot_list.html` (`free_label`,
+  `reserved_label` : « 1 créneau déjà réservé, accessible aux élèves qui préparent un examen », motif réglé ou
+  `priority.MIXED_AUDIENCE`) disent la même chose ; « Uniquement les créneaux libres »
+  (`public/_availability_caption.html`) seulement pour un jour sans créneau « Déjà réservé ». Jour par défaut : le
+  premier qui a un créneau libre ; jour sans créneau libre : lien vers un jour libre (`next_free`) ; semaine sans
+  créneau libre : raccourci vers la prochaine semaine libre (`next_week`), à défaut les coordonnées du conservatoire
+  (`week_notice` : dit une fois pour la semaine, `_slot_list.html` ne le redit pas pour le jour) ; lien personnel sans
+  jour libre ni semaine suivante : coordonnées (`contact_lead` passé à `_slot_list.html`). Formulaire public : bouton
+  `public.views.submit_label` (« Confirmer la réservation » ou « Recevoir le lien de confirmation »), note avant
+  l'envoi si la confirmation par e-mail est exigée (délai réglé, ou échéance réelle `confirmation_until` quand le
+  rendez-vous commence avant la fin du délai : `confirmation.deadline_for`) ; pages « merci » :
+  `public.views.email_state` (un e-mail encore en file n'est jamais annoncé « envoyé »). Couleurs de la bande des jours : `e2e/calendrier.cjs`.
 - **Journal** : `priority.log_detail` n'écrit JAMAIS la réponse (donnée de la famille, qui resterait 12 mois après
   l'effacement) : seulement `replaced` et `claim`. Autre créneau choisi après un remplacement : événement
   `personal_rebook_elsewhere` (et non `personal_rebook`). Ouvertures : `opening_snapshot` en ISO heure de Paris ;
@@ -458,7 +597,11 @@ lui-même (aucun réglage commun). Page « Personnaliser mon agenda » (`staff:a
   (« teacher » : couleur de chaque professeur, l'origine ; « status » : une couleur par statut), `show_*` (heure,
   élève, instrument, statut, mention prioritaire, professeur, titre d'un créneau personnel), `start_hour` /
   `end_hour` (0–23 / 1–24, heures de Paris), `weekdays` (« 0123456 », 0 = lundi), `default_view`, `show_cancelled`,
-  `scale` (normal, large, xlarge). Contraintes de base sur les couleurs, les heures et les jours. **Pas de ligne =
+  `scale` (normal, fixe, large, xlarge ; « fixe » = « Normale, sans agrandissement », dessinée à l'échelle normale
+  toutes les semaines : cette valeur n'est **jamais** dans `staff.agenda.SCALES`, `staff.affichage.drawn_scale` est le
+  seul passage d'une hauteur choisie vers les échelles dessinées et donne « normal » pour « fixe » ou une valeur
+  inconnue ; au retour vers la 0.7.0-rc1, la migration `core.0028` remet « fixe » à « normal »). Contraintes de base
+  sur les couleurs, les heures et les jours. **Pas de ligne =
   affichage d'origine** ; « Revenir à l'affichage d'origine » (`agenda_display_reset`) : GET = page de confirmation
   (`staff/agenda_display_reset.html`, « Oui, revenir à l'origine » / « Garder mes choix », sans script), POST =
   supprime la ligne. La page de réglage y mène par un lien, plus par un formulaire qui effaçait d'un clic.
@@ -497,14 +640,16 @@ lui-même (aucun réglage commun). Page « Personnaliser mon agenda » (`staff:a
   aussi ces cases (`DayColumn.outside_hours`, `DayColumn.rows`, `display.day_entries`, ordre des instants) ; les
   nombres (`free_count`, `closure_count`…), la légende et `is_empty` les comptent. Les deux phrases des heures sont
   propres à la grille : absentes en vue Liste, cachées sur téléphone (classe `agenda-grid-note`, `staff.css`, sous
-  800 px, là où la liste remplace la grille). Un jour masqué qui compte un rendez-vous ou un
+  640 px, là où la liste remplace la grille). Un jour masqué qui compte un rendez-vous ou un
   créneau personnel est **affiché quand même** (`WeekGrid.forced_days`, phrase sous le titre), les autres sont dans
   `hidden_days` (phrase, avec un lien vers la page de réglage, `display_url`). Ces phrases sont `screen-only` : la feuille imprimée ne change pas. Moins de 7 jours : classe `ag-cols<n>` ; hauteur : classe `agenda-scale-<nom>` (variable
   `--ag-ppm`, quadrillage) ; `SCALES` ; tout dans la feuille produite `agenda-grille.css` (à régénérer).
 - **Vue** (`staff.views.agenda`) : `annules` et `vue` de l'adresse priment ; absents, ceux de l'agent.
   `agenda_query(..., look)` n'écrit `annules` / `vue` que s'ils diffèrent de l'ouverture de l'agent (`annules=0` quand
-  l'agent les affiche d'habitude ; le formulaire envoie alors un champ caché `annules=0` avant la case, la dernière
-  valeur compte) : sans réglage, les adresses sont celles d'avant. Une requête de plus par page (les réglages).
+  l'agent les affiche d'habitude) : sans réglage, les adresses sont celles d'avant. Depuis la version 0.7.0, les
+  annulations se choisissent par le lien `cancelled_toggle_url` des autres actions (plus de case) ; le formulaire des
+  filtres garde le choix en cours par un champ caché `annules` s'il diffère de celui de l'agent (une adresse
+  `annules=0&annules=1` reste lue : la dernière valeur compte). Une requête de plus par page (les réglages).
 - **Page de réglage** (`staff.forms.AgendaDisplayForm`) : `several_agendas=False` (agent qui ne voit qu'un agenda,
   `len(permissions_of(request).visible) <= 1`) retire la case « Nom du professeur… » ; `values()` ne la donne plus et
   la valeur enregistrée reste. Aides communes reliées : `aide-heures` sur les deux listes d'heures (aria-describedby
@@ -679,7 +824,7 @@ semaine jusqu'à une date. Les boutons existants restent ; tout se fait aussi au
   « Changement de durée » et « Durée : 30 min → 1 h » (`staff.display`). E-mails d'un déplacement : `family_moved`
   (texte « La durée de votre rendez-vous… a changé » quand le début ne change pas), ou rien avec `notify_family=False`
   (`_refresh_unsent_family_email` comme pour un déplacement), nouvelle demande pour une réservation en attente,
-  `notify_teacher(…, "moved")` (invitation Outlook REQUEST, SEQUENCE plus grand).
+  `notify_teacher(…, "moved")` (texte seul : plus d'invitation Outlook depuis la 0.7.0-rc2).
 - **Créneaux des familles** : le moteur retire tout créneau qui chevauche un rendez-vous. `availability._slot` ne
   propose un créneau prioritaire « remplaçable » que si le rendez-vous « Non » **commence** à ce créneau : un « Non »
   étiré ne rend pas remplaçable le créneau qu'il recouvre.
@@ -692,7 +837,8 @@ semaine jusqu'à une date. Les boutons existants restent ; tout se fait aussi au
 - **Script** : grille `data-duration-base` ; case de rendez-vous à venir géré : `data-resizable` ; la poignée ouvre
   toujours la fenêtre (jamais d'envoi direct) ; menu du clic droit « Changer la durée… ».
 - **Tests** : `staff/tests/test_agenda_duree.py` (service, refus par sorte d'obstacle, heures d'ouverture, changement
-  d'heure, Outlook, page, droits par rôle, CSRF, grille, concurrence réelle étirement / réservation).
+  d'heure, e-mail au professeur sans invitation jointe, page, droits par rôle, CSRF, grille, concurrence réelle
+  étirement / réservation).
 - **Maquette cliquable** : `docs/maquette/Rendevo-0.6.1-apercu.html` (comme celles de la 0.5.0 et de la 0.6.0, gardées) ;
   scénario « Changer la durée d'un rendez-vous » en tête de « Comment tester ».
 
@@ -746,59 +892,537 @@ bas à droite. Jamais sur les pages des familles.
   « Rappels : la cloche et la fenêtre » en tête de « Comment tester » (un rappel de démonstration arrive peu après
   l'ouverture).
 
-### Lien avec Outlook : abonnement d'agenda et invitations (version 0.6.0)
+### Agenda sur une tablette de 10 pouces (version 0.7.0)
 
-Demande du propriétaire : la collectivité a Exchange 2013 sur site ; Rendevo envoie les rendez-vous d'un professeur
-vers Outlook, **dans un seul sens**, sans bibliothèque ni accès à Exchange. Deux moyens, activés séparément dans les
-Paramètres (rubrique « Lien avec Outlook », groupe `outlook` de `SiteSettingsForm`), **désactivés par défaut**.
+Audit du 27 novembre 2026 (point 5) : en 1280 × 800, la grille commençait sous le bas de l'écran ; en 800 × 1280, la
+liste remplaçait la grille sans choix ; la fenêtre de rappels cachait la barre de l'agenda ; rappels rangés par heure
+d'alerte. Mesures avant / après dans Chromium : grille à 1 131 px → 441 px en paysage (bandeau de développement
+compris), cadre entier à l'écran.
 
-- **Données** (migration `core.0024_lien_outlook`, réversible) : `SiteSettings.outlook_feed_enabled`,
-  `outlook_invitations_enabled`, `outlook_student_names` (dans `reports.fulldump.SETTINGS_FIELDS` et `FIELD_LABELS`
-  du journal) ; `CalendarFeed` (un par professeur, `OneToOneField` : sel, empreinte du jeton, `include_personal`,
-  `created_at`, `last_used_at` à l'heure près) ; `OutboundEmail.calendar_text` (invitation jointe, vide le plus
-  souvent).
-- **Écriture iCalendar** : `core/icalendar.py` (RFC 5545, fonctions pures) : échappement des textes, repli à 75 octets
-  sans couper un caractère UTF-8, CRLF, heures en **UTC** (« …Z » : pas de VTIMEZONE, changement d'heure juste par
-  construction). `core/services/outlook.py` choisit le contenu : `booking_event` (UID
-  `rendez-vous-<rendez-vous>-<professeur>@<site>`, stable ; SEQUENCE = `Booking.version`), `personal_event` (titre et
-  catégorie, **jamais la note**, TRANSPARENT si le créneau ne bloque pas), `feed_text` (rendez-vous à venir et des
-  `FEED_PAST_DAYS` = 30 derniers jours, ni annulés, ni demandes prioritaires, ni anonymisés ; réservation en attente
-  TENTATIVE ; DTSTAMP = `updated_at` : texte identique d'une lecture à l'autre, d'où l'ETag), `invitation_text`
-  (METHOD REQUEST ou CANCEL selon `EVENT_METHODS`, ORGANIZER = `DEFAULT_FROM_EMAIL`, ATTENDEE = adresse de
-  notification, `RSVP=FALSE`). Nom de l'élève seulement si `outlook_student_names` ; jamais e-mail, téléphone ni
-  référence.
-- **Abonnement** : adresse publique `/calendrier/<jeton>.ics` (nom `calendar_feed`, `core/views_outlook.py`, GET/HEAD).
-  Jeton de 256 bits recalculé par HMAC (`RESCO_LINK_KEY` ou `SECRET_KEY`, préfixe propre) depuis le sel : le
-  professeur revoit son adresse, la base seule ne la donne pas. 404 identique (jeton inconnu, adresse désactivée,
-  réglage décoché, professeur parti : `mail.teacher_has_left`) ; limites `IP_LIMIT` (600/h) et `FEED_LIMIT` (120/h,
-  comptée par adresse : clé `calendrier:<16 premiers caractères de l'empreinte>`, une adresse changée repart de zéro),
-  premier refus noté (`calendar_feed_rate_limited`) ; `Cache-Control: private, max-age=900`, ETag/304. Le jeton est
-  masqué par `core/logging.py` et `$resco_uri_masque` ; emplacement nginx `^/calendrier/` (journal d'erreurs « crit »,
-  `Referrer-Policy: strict-origin`) ; nouvelles empreintes dans `deploy/nginx/modeles-livres.sha256`.
-- **Invitations** : `mail.notify_teacher` prépare `calendar_text` (réglage lu à la mise en file) et le passe à
-  `enqueue` ; `previous_span` (début, fin d'avant) pour l'annulation jointe à « moved_out » (`move_booking`). Un
-  déplacement « sans prévenir la famille » prévient le professeur : l'invitation mise à jour part. Professeur
-  **auteur** de l'action (`mail._notify_author_outlook`) : invitations activées et « e-mail à chaque événement » coché,
-  ou un avis sur ce rendez-vous déjà parti à son adresse, il reçoit un e-mail court (contexte `outlook_only` du gabarit
-  `teacher_event`) qui ne porte que la mise à jour (REQUEST) ou l'annulation (CANCEL) ; même type et même clé que les
-  autres avis (remplacement, retrait et vérification à l'envoi inchangés). Invitations désactivées : rien, comme avant. L'annulation en masse et l'effacement (un seul récapitulatif) n'ont pas
-  d'invitation. Envoi : `notifications.services._message_of` → `outlook.InvitationEmail` (multipart/mixed :
-  multipart/alternative texte + `text/calendar; method=…` en base64, puis `invitation.ics` en `application/ics`).
-  `calendar_text` est effacé avec le texte (`mail.cancel`, envoi, `_claim_batch`) : **toute nouvelle façon d'effacer
-  `body_text` doit aussi vider `calendar_text`**.
-- **Pages** : `staff/outlook.py` — « Lien avec Outlook » (`staff:outlook`, menu « Mon compte » pour un compte rattaché à
-  un professeur quand un moyen est activé ; ouverte au professeur lui-même seulement, `mail.represents`),
-  `staff:outlook_renew` / `staff:outlook_revoke` (confirmation GET, action POST), aide pas à pas `staff:outlook_help`
-  (tous les agents). Fiche du professeur : section « Lien avec Outlook » (`administration.views_teachers.outlook_block`,
-  `teacher_outlook` en POST, `teacher_outlook_renew` / `_revoke` avec `confirmation_page`). Journal :
-  `outlook_feed_created`, `_renewed`, `_revoked`, `_updated` (`include_personal`), jamais l'adresse.
-- **Export complet** (`reports/fulldump.py`) : listes `agenda_categories` et `calendar_feeds` (professeur, `active`
-  calculé, `include_personal`, `created_at` ; **jamais** `salt`, `token_hash` ni `last_used_at`), colonnes
-  `category_id`, `color`, `series` des éléments ; `format_version` reste 1 (ajouts seulement, `reports/EXPORT.md`).
-  Couleurs personnelles et rappels des agents : non exportés.
-- **Tests** : `core/tests/test_lien_outlook.py` (écriture, abonnement, adresse, invitations, forme MIME) avec un
-  validateur strict écrit pour eux (`core/tests/ical_validator.py`) ; `staff/tests/test_lien_outlook_pages.py`
-  (pages, droits par rôle, CSRF, fiche, Paramètres, aucune trace interne).
+- **Barre** (`staff/agenda.html`, section `.agenda-toolbar`, styles en fin de « Imprimer la liste » dans `staff.css`) :
+  ligne 1 = semaine (`<h2 class="agenda-week-title">`, titre de niveau 2 de la page), « Nouveau rendez-vous », le menu
+  « Ajouter ou modifier » (version 0.7.0-rc2, section suivante) et la liste `#agenda-autres-actions`
+  (`[data-more-actions]`) des actions secondaires (depuis la 0.7.0-rc2 : impression, annulations, actualiser,
+  personnaliser seulement) ; sous 1 200 px, la semaine passe sur une ligne à elle, au-dessus ; ligne 2 = date,
+  professeur (seulement si `teachers|length > 1`, sinon champ caché `prof` ; `staff.views.agenda_errors` écrit alors
+  l'erreur de ce champ sans lien vers lui ; la liste des réservations, elle, affiche toujours la liste « Professeur »
+  et garde `form.error_list`), « Afficher », Semaine / Liste. Les conditions d'affichage des liens n'ont
+  pas changé (rôles) ; « Mes notifications » n'est plus que dans le menu de gauche. Étiquettes à gauche des champs à
+  partir de 1 240 px de large. En-tête de page resserré par la classe `agenda-page` du `<body>`.
+- **« Plus d'actions »** (`staff/agenda.js`, bloc qui suit « Imprimer la liste », commun aux deux menus de la barre
+  depuis la 0.7.0-rc2) : sans script, la liste reste des liens visibles ; avec lui, bouton à déplier
+  (`aria-expanded`, `aria-controls`), Entrée, Flèches, Début / Fin, Échap qui rend le focus, Tab ou clic à côté qui
+  referme ; liste placée sous le bouton et ramenée dans l'écran (`place()`). Pas de `role="menu"` : ce sont des liens.
+- **Liste « Créneaux ponctuels, prioritaires et fermetures de la semaine »** (avant la 0.7.0-rc2 : « Ouvertures et
+  fermetures de la semaine ») : `<details>` replié, titre résumé par `staff.views.changes_summary` (« 2 périodes de
+  créneaux prioritaires, 1 fermeture »). **Légende** et phrase « Pour voir les créneaux libres… » sous la grille.
+- **Grille** : tablette en portrait gardée (la liste n'est forcée que sous 640 px, `app.css`) ; sous 900 px, largeurs
+  minimales des jours multipliées par `--ag-zoom` (0,72), variable lue par `agenda-grille.css` (produite par
+  `staff.agenda.grid_stylesheet`). `agenda.js` : cadre réduit à la place qui reste sous la barre (au moins 260 px,
+  `style.maxHeight` par le CSSOM, permis par la CSP ; événement `agenda-frame` pour les repères) ; jours coupés à droite
+  ou à gauche nommés (« Voir samedi et dimanche → », classe `agenda-side-days`) et bord assombri (`more-right`,
+  `more-left`) ; ouverture sur le premier rendez-vous s'il dépasse de moins de 60 px. Au doigt, le glissement vertical
+  passe à la page en fin de grille (`overscroll-behavior:contain auto`).
+- **Rappels** : `categories.agent_reminders` trie par heure de l'élément, puis heure du rappel (fenêtre, cloche et
+  « Mes rappels » dans le même ordre). `rappels.js` : fenêtre bornée (`max-height:min(28rem, 45vh)`, la liste défile
+  dedans), bouton « Réduire » / « Afficher » (`aria-expanded`, classe `is-folded`, gardé dans `sessionStorage` sous
+  `rendevo-rappels-replies-<agent>` jusqu'à un nouveau rappel), Échap replie et rend le focus à l'élément d'origine
+  (`focusin`, sinon la cloche) ; la liste de la cloche replie la fenêtre le temps qu'elle est ouverte, de même que
+  « Plus d'actions » de l'agenda (bouton `data-fold-reminders`, événement `menu-toggle` envoyé par `agenda.js` à
+  chaque ouverture et fermeture ; sans cela, la fenêtre cachait ses derniers liens en 1280 × 800). Le clic sur
+  « Afficher » garde le sens qu'il avait à l'appui (`pointerdown`), la liste se refermant entre-temps. Boutons de
+  44 × 44 px. Le mot « Rappels » de la cloche est caché sous 700 px (l'en-tête débordait à 640 px).
+- **Tests** : `staff/tests/test_agenda_tablette.py` (barre et rôles, contrôle serveur, annulations, liste repliée,
+  ordre des rappels, feuilles et scripts) ; `staff/tests/test_agenda_tablette_js.py` lance `e2e/agenda-tablette.cjs`
+  (Chromium, sans serveur : pages rendues par Django, heure figée) en 1280 × 800 et 800 × 1280 au doigt, 1280 × 900 à
+  la souris et au clavier, 390 × 844 ; ignoré sans Node, Playwright ou Chromium.
+
+### Menu « Ajouter ou modifier » de l'agenda (version 0.7.0-rc2)
+
+Choix du propriétaire : proposition A (un bouton à côté de « Nouveau rendez-vous »), avec les horaires habituels et
+tout ce qui change l'agenda, pour tout modifier depuis l'agenda.
+
+- **Contenu** (`staff.agenda_edit.edit_menu` → `EditMenu`, entrées `MenuEntry` : `key`, `label`, `hint`, `url`, `icon`) :
+  groupe « Ajouter » (un rendez-vous, des créneaux ponctuels, des créneaux prioritaires, une fermeture, un créneau
+  personnel, des horaires habituels) et groupe « Modifier » (les horaires habituels, les créneaux ponctuels et
+  prioritaires, les fermetures, la durée des rendez-vous, les catégories de l'agenda). Adresses : celles du tableau
+  « Pour l'étape agenda » de la section « Durées différentes selon les heures » (ajouts avec `jour` = premier jour à
+  venir de la semaine affichée et `next` = l'agenda ; « Modifier » vers les ancres `#horaires-habituels`,
+  `#creneaux-ponctuels`, `#fermetures`, `#duree` de la page Disponibilités). Professeur : celui de l'agenda affiché
+  s'il est géré ; vue « Tous les professeurs » : le seul agenda géré, sinon `administration:availability_open_add_choose`
+  avec `cible` (même nom que l'ancre pour les « Modifier »). « Un rendez-vous », « Un créneau personnel » et « Les
+  catégories de l'agenda » reprennent les liens de la vue (`new_booking_url`, `add_personal_url`, liste des
+  catégories). Entrée sans adresse = absente ; menu vide (lecteur) = pas de menu. Les pages visées revérifient tout.
+- **Gabarit** : `staff/agenda.html` (`[data-more-actions][data-menu-label="Ajouter ou modifier"]`, liste
+  `#agenda-ajouter-modifier`, groupes `role="group"` titrés), entrée `staff/_agenda_menu_entry.html` (nom lu = titre du
+  groupe + nom de l'entrée par `aria-labelledby`, phrase d'aide en `aria-describedby`, `data-menu-entry` = `key`).
+- **Script** (`staff/agenda.js`) : chaque `[data-more-actions]` reçoit son bouton (`data-menu-label`, classe
+  `agenda-menu-toggle`, plus `data-toggle-class` : « Plus d'actions » garde `agenda-more-toggle`, que lit
+  `e2e/agenda-tablette.cjs`) ; icône du bouton prise dans `[data-menu-icon]` ; ouvrir l'un referme l'autre ; la liste
+  est placée sous son bouton, alignée à droite et ramenée dans l'écran, hauteur bornée à la place qui reste
+  (`max-height` par le CSSOM, la liste défile dedans) ; `data-fold-reminders` replie la fenêtre de rappels.
+- **Feuille** (`staff/staff.css`) : en menu, deux colonnes (une sous 640 px) ; sans script, cases sous la première
+  ligne de la barre ; entrées de 44 px au moins, sans soulignement (règle commune des liens d'une liste contournée :
+  icône, place, bordure sans script). Sous 1 200 px, `.agenda-week-nav` passe en `display:contents` et le titre de la
+  semaine prend une ligne à lui : flèches, « Aujourd'hui », « Nouveau rendez-vous » et les deux menus tiennent sur une
+  ligne en 800 × 1280.
+- **Fenêtre « Que voulez-vous faire ? »** : noms retenus (« Nouveau rendez-vous sur ce créneau », « Fermer ce
+  créneau », « Fermer ce jour-là », « Ajouter des créneaux ponctuels / prioritaires … », « Modifier ces créneaux… »),
+  durée des rendez-vous de chaque plage dans « Ce jour-là » / « À cette heure », et groupe « Horaires habituels » avec
+  « Modifier les horaires habituels du mardi » (`_weekly_action`, `weekly_link(teacher, day)` → `#horaires-mardi`),
+  proposé même pour un moment passé.
+- **Tests** : `staff/tests/test_agenda_menu.py` (adresses de chaque entrée, parcours par « Pour quel professeur ? »,
+  droits et refus serveur, fenêtre, pages liées, script et feuille) ; `test_agenda_tablette.py` (barre et rôles).
+
+### Coordonnées du conservatoire, version, traces internes (version 0.7.0)
+
+Audit du 27 novembre 2026 (points 3 et 4) : renvois vers le conservatoire sans aucun moyen de le joindre, e-mail et
+téléphone non cliquables, numéro de version et mot « archive de livraison » sur les pages publiques, commentaires de
+travail dans les feuilles et scripts servis.
+
+- **Un seul composant de contact** : `core/templates/resco/_contact.html` (variable facultative `contact_lead`, début
+  de la phrase : « Pour organiser votre rendez-vous » donne « Pour organiser votre rendez-vous, contactez le
+  conservatoire : » puis un lien « tel: » et un lien « mailto: » de 44 px ; sans aucun moyen : « …, adressez-vous
+  directement au conservatoire. », jamais de lien vide) ; e-mails : `core/templates/emails/_contact.txt` (une ligne,
+  sans retour final). `SiteSettings.contact_phone_href` (chiffres seulement, `core.models.phone_href`, aussi filtre
+  `tel_href` commun) et `SiteSettings.has_contact` (un téléphone sans chiffre ne compte pas). Tout nouvel écran ou
+  e-mail qui renvoie une famille vers le conservatoire passe par eux ; les pages du lien personnel (`home`,
+  `elsewhere`, `unconfirmed`) l'affichent toujours, parce que les messages « Contactez le conservatoire » des vues y
+  ramènent. Clé `contact` des avertissements du formulaire (`public.views.NOTICE_*`) : le début de phrase.
+- **Administrateur averti** sans moyen de contact : section « Établissement et contacts » des Paramètres
+  (`#contact-manquant`), tableau de bord, et contrôle **`resco.W201`** ; aucun domaine autorisé pour les notifications
+  des professeurs : note `#domaines-non-restreints` des Paramètres et **`resco.W202`** (choix par défaut, gardé). Les
+  deux contrôles sont dans `core/checks.py` : `deploy=True`, étiquette `database`, ils ne lisent la base qu'avec
+  `check --deploy --database default` (ni `migrate`, ni `runserver`, ni `scripts/check_deploy.sh`) ; l'assistant les
+  lance dans ses vérifications finales (`reglages_ouverture` : ✗ pour W201 ; W202, choix par défaut, n'y est pas
+  signalé). La règle des
+  domaines s'applique à la mise en file (`mail.teacher_address`) **et** à l'envoi
+  (`notifications.services.teacher_recipient_reason`), adresses déjà enregistrées comprises, sans en modifier aucune.
+- **Version** : plus sur la page publique « À propos » ; pied de page de l'espace agents (`resco/staff_base.html`, bloc
+  `footer_extra`, balise `resco_version`). La licence (article 7.1 f) protège les mentions de version de l'interface :
+  la mention reste dans l'interface. « Droit d'utilisation gratuit » : seulement si `RESCO_LICENSEE_NAME` est renseigné.
+- **Traces internes** : `core/tests/test_feuilles_servies_sans_trace.py` couvre les feuilles et scripts servis **et**
+  les textes visibles (gabarits hors commentaires de gabarit, pages rendues en production, e-mails, ancienne adresse
+  d'abonnement, export CSV,
+  chaînes des vues et services, Paramètres d'une installation neuve, bandeau d'environnement, maquette hors archive).
+  Motifs : `VISIBLE_FORBIDDEN` et `visible_traces()` du même fichier ; « audit » n'y est permis que près de
+  « accessibilité » ou « conformité » (déclaration RGAA). Contacts : `core/tests/test_coordonnees_conservatoire.py`
+  (quatre configurations sur chaque écran concerné).
+
+### Version 0.7.0-rc1 : ce qui change pour un développeur
+
+Version candidate pour la recette interne de la DSI, aucune migration. Les changements de code sont décrits dans les
+sections déjà citées : « Familles, même compte partout » (créneaux prioritaires), `claim_prospect` (confirmation par
+e-mail exigée), « Agenda sur une tablette de 10 pouces » et « Coordonnées du conservatoire, version, traces
+internes ». En plus :
+
+- **Dépendances** : Django 5.2.19 et gunicorn 27.0.1 ; gunicorn n'a plus de dépendance, `packaging` a quitté
+  `requirements.txt` (13 roues). L'unité `deploy/systemd/resco.service` lance gunicorn avec `--no-control-socket` :
+  `core/tests/test_service_gunicorn.py` fait analyser la ligne `ExecStart` par le gunicorn épinglé et la compare à
+  nginx et systemd ; toute option ajoutée à l'unité passe par ce test. `scripts/zap/demarrer_cible.sh` (poste de
+  développement) n'a pas cette option. `pip-audit` ne voyait pas les failles corrigées par Django 5.2.19 (plages de
+  commits seulement dans leurs fiches) : comparer aussi la version épinglée à la dernière 5.2.x
+  (`docs/exploitation/mise-a-jour.md`, §8). Django 5.2.20 est annoncée pour le 2 décembre 2026.
+- **Tests dans Chromium lancés par la suite Django** : `public/tests/test_calendrier_couleurs_js.py`
+  (`e2e/calendrier.cjs`) et `staff/tests/test_agenda_tablette_js.py` (`e2e/agenda-tablette.cjs`), sur des pages
+  rendues par Django à heure figée, sans serveur ; ignorés sans Node, Playwright ou Chromium. Pour les lancer, installez
+  `e2e/` (`npm install`) avant la suite.
+- **Numéro de version avec suffixe** (`0.7.0-rc1`) : accepté par `validate_version` (`scripts/lib/common.sh`) et
+  `scripts/verify_release.sh` ; l'archive s'appelle `resco-0.7.0-rc1.tar.gz`. `upgrade.sh` compare les versions avec
+  `version_older_than` (`scripts/lib/common.sh`, ordre SemVer : `0.7.0-rc1` < `0.7.0` < `0.7.1`, ce qui suit « + »
+  ignoré ; `sort -V` seul rangeait `0.7.0-rc1` après `0.7.0`) ; test `scripts/tests/test_versions.sh`.
+- **Maquette cliquable** : `docs/maquette/Rendevo-0.7.0-rc1-apercu.html` (les précédentes sont gardées), groupe
+  « Nouveautés de la 0.7.0-rc1 » en tête de « Comment tester ». Elle reprend les corrections de la relecture :
+  coordonnées d'une semaine sans créneau libre ni semaine libre ensuite (professeur de démonstration « Paul
+  Garnier »), heure limite réelle dans la note du formulaire, phrases des pages « à confirmer » et du lien d'une
+  demande, demande qui ne peut plus aboutir, fenêtre de rappels repliée pendant que « Plus d'actions » est ouvert.
+  Écarts qui restent avec l'application : pages « Confidentialité », « Accessibilité », « Composants tiers », page
+  d'erreur et version intégrée non reproduites ; liens de contact vers une page d'explication (ni `tel:` ni
+  `mailto:`, rien n'est envoyé) ; e-mail seulement « en file » puis « envoyé » (jamais en échec), sans limites de
+  renvoi par adresse IP ni par destinataire ; échéance de confirmation vérifiée à l'affichage d'une page, pas par le
+  minuteur ; question d'un créneau prioritaire toujours celle du motif par défaut ; suite donnée aux rappels gardée
+  par rôle dans le navigateur, et fenêtre repliée oubliée au rechargement du fichier ; pas de variante sans script de
+  l'agenda ; ni contrôles `resco.W201` / `W202`, ni assistant d'installation. Captures avant / après de l'application :
+  `docs/maquette/captures-0.7.0-rc1/` (avec son `README.md`). Tout `docs/maquette/` reste hors de l'archive
+  d'installation (`EXCLUDE` de `scripts/build_release.sh`).
+
+### Version 0.7.0-rc2 : ce qui change pour un développeur
+
+Deuxième version candidate pour la recette interne de la DSI. Les changements de code sont décrits dans les sections
+déjà citées : « Durées différentes selon les heures, page « Disponibilités » », « Menu « Ajouter ou modifier » de
+l'agenda », « Lien avec Outlook : retiré », « Professeurs, Comptes et E-mails de l'administration » et, pour les
+réglages par sujet, `administration/views_settings.py` (en-tête). En plus :
+
+- **Ordre des versions** : 0.6.2 < 0.7.0-rc1 < 0.7.0-rc2 < 0.7.0 (`version_older_than`, `scripts/lib/common.sh`).
+  `upgrade.sh` passe de la rc1 à la rc2, puis de la rc2 à la 0.7.0, sans demander « version plus ANCIENNE » (il le
+  demande dans l'autre sens) ; `rollback.sh` ne compare pas les versions : il revient à la précédente, ou à celle
+  qu'on lui donne, en annulant les migrations qu'elle ne connaît pas. Tests : `scripts/tests/test_versions.sh` (cas
+  rc2) et `scripts/tests/test_retour_et_mise_a_jour.sh`, partie 9 (rc1 → rc2 → 0.7.0 sur de fausses versions
+  installées, puis retour rc2 → rc1 qui ramène `core` à `0025` et donne `upgrade.sh` pour revenir).
+- **Migrations** : `core.0026_durees_par_plage` (colonne `duration` et ses contraintes, réversible ; le retour arrière
+  supprime la colonne, donc les durées propres), `core.0027_noms_retenus` (libellés seulement, `sqlmigrate` n'écrit
+  que « no-op ») et `core.0028_hauteur_fixe_et_reservation_ouverte` (choix « fixe » de `AgendaDisplay.scale` et
+  libellé « réservation ouverte » de `Teacher.active`, « no-op » à l'aller ; au retour, un `RunPython` remet « fixe »
+  à « normal » avant que les choix de la rc1 reviennent. Sans cette conversion, la rc1 ne tomberait pas en erreur :
+  son agenda dessine une valeur inconnue en « normal » (`AgendaLook`), mais « Personnaliser mon agenda » n'y
+  cocherait aucune hauteur et en redemanderait une à l'enregistrement. Test :
+  `core/tests/test_hauteur_fixe_migration.py`, aller-retour depuis `0027`). Le retour vers la rc1 annule donc `0028`,
+  `0027` puis `0026`. Aucune pour le retrait d'Outlook (colonnes et table gardées, inutilisées).
+- **Export complet** : `FORMAT_VERSION = 2` (`reports/fulldump.py`) ; les en-têtes de chaque fichier CSV sont figés
+  par `reports/tests/test_export_en_tetes.py` : tout renommage passe par une nouvelle version, annoncée dans
+  `reports/EXPORT.md`.
+- **Garde-fous des noms retenus** : `core/tests/test_noms_retenus.py` (gabarits, chaînes Python affichées, scripts) et
+  `core/tests/test_guides_a_jour.py` (guides des agents et de la DSI, ancres des liens, section de retour arrière).
+  État d'un professeur, sans accord (le genre n'est pas connu) : « Réservation ouverte » / « Hors réservation » et
+  « (hors réservation) » dans les listes ; motifs interdits `(?-i:Proposé) aux familles(?! pour toute question)`,
+  `Il n['’]est plus proposé aux familles`, `(?-i:Retiré)e? de la réservation` et `\(retirée? de la réservation\)`
+  (majuscule exigée : « proposé aux familles » reste juste pour un créneau, comme la sorte d'événement « Professeur
+  retiré de la réservation ou remis dans la réservation » du journal), et leurs formes en phrase
+  `\best retirée? de la réservation`, `\ble remettre dans la réservation`, `plus aucun professeur n['’]est proposé`,
+  `\bil ne sera plus proposé aux familles` (sauf suivi de « . Vous verrez les rendez-vous concernés » : la fenêtre de
+  l'agenda le dit d'un créneau à fermer) ; « Changer les horaires habituels » aussi (choix du propriétaire du
+  1er décembre 2026 : « Modifier les horaires habituels du mardi »). `e2e/run.cjs` refuse les mêmes textes
+  (`OLD_NAMES`). Test de chaque écran : `administration/tests/test_etat_professeur_sans_accord.py` (messages de la
+  suppression compris : « La fiche d'Inès Lambert est supprimée. »). Journal de sécurité : un libellé propre à
+  l'événement passe avant celui du champ (`EVENT_DETAIL_LABELS`, aussi pour les champs de « changes ») ; « active »
+  d'un instrument ou d'une classe s'écrit « Proposé dans le formulaire », « Réservation ouverte » reste celui d'un
+  professeur.
+- **Tests depuis le dépôt principal** : `accounts.tests.test_oidc_protocol` (test de confinement) parcourt tout le
+  dépôt ; une copie de travail laissée dans `.claude/worktrees/` le fait échouer. Retirez-les (`git worktree remove`)
+  avant de lancer la suite.
+- **État de la branche** `claude/rc-0.7.0-audit-2026-11-27` : la 0.7.0-rc1 s'arrête à `da63729` ; la 0.7.0-rc2 est
+  `da63729..HEAD` : deux fusions (durées et agenda ; administration), les noms retenus, les corrections de la relecture
+  (trois fusions), le retrait d'Outlook, la livraison (version, journal, captures, aperçu), puis les choix du
+  1er décembre 2026 (trois fusions : textes de l'état d'un professeur et de la fenêtre de l'agenda, hauteur « Normale,
+  sans agrandissement », avertissement avant d'enregistrer des horaires habituels ; migration `0028`).
+- **Aperçu** : `docs/maquette/Rendevo-0.7.0-rc2-apercu.html` (les précédents sont gardés) n'est pas une maquette
+  cliquable : c'est une page qui présente les nouveautés avec des captures de l'application réelle (site de
+  démonstration, données fictives), intégrées en WebP, et ce qu'il faut essayer. Il ne montre plus le lien avec
+  Outlook. Captures d'origine, en PNG : `docs/maquette/captures-0.7.0-rc2/` (avec son `README.md`). Les maquettes
+  cliquables des versions précédentes simulent l'ancienne administration et le lien avec Outlook : ne pas s'y fier
+  pour la 0.7.0-rc2.
+- Django 5.2.20, annoncée pour le 2 décembre 2026, n'est pas dans cette version (Django 5.2.19) : prévoir la version
+  corrective (`docs/exploitation/mise-a-jour.md`, §8).
+
+### Version 0.7.0-rc3 : ce qui change pour un développeur
+
+Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
+
+- **Instruments** : `core/instruments.py` (liste de départ : « Violoncelle » après « Alto », « Autre » à la fin, au
+  singulier : la famille choisit un seul instrument) et `core.0029_instruments_violoncelle_et_autre` (données
+  seulement ; libellés écrits dans la migration ; retour : retire les deux s'ils viennent de la liste de départ, ne
+  sont pas retirés et ne servent à aucun rendez-vous). Test : `core/tests/test_instruments_depart.py` (0018 puis 0029
+  = liste du code ; écritures voisines « violoncelle », « Autres » non doublées ; aller-retour).
+- **Motif d'annulation** :
+  - familles : `personal/forms.py` (`CancelForm` : `motif` parmi `CANCEL_REASONS`, `precision` obligatoire avec
+    « autre », 150 caractères ; `reason()` écrit « Annulé par la famille : … » dans `Booking.cancellation_reason`) ;
+    `personal/views.py` (`perform_cancel` : une version périmée garde l'ancien message de conflit, avant toute erreur
+    de motif ; sinon la page est rendue de nouveau avec le résumé des erreurs) ;
+  - agents : `staff/forms.py` (`CancelForm.motif` obligatoire) ;
+  - e-mail au professeur : `core/templates/emails/teacher_event.txt` (« Motif de l'annulation », sauf remplacement).
+  Tests : `personal/tests/test_cancel.py` (`CancelReasonTests`), `staff/tests/test_cancel.py`. Le registre des
+  traitements laisse au DPO l'appréciation de « Maladie ».
+- **« Accompagnement » retiré** : `core.0030_nom_du_service_reservation_de_creneaux` (valeur par défaut de
+  `SiteSettings.service_name` ; `RunPython` qui ne renomme que la valeur exacte « Accompagnement musical », retour
+  symétrique). Gabarits des e-mails aux familles, `public/templates/public/home.html` (plus de surtitre ; discipline
+  affichée seulement si renseignée), `seed_demo` (disciplines Piano, Cordes, Chant). Test :
+  `core/tests/test_nom_du_service.py`.
+- **Saisie depuis un agenda consulté** (`staff/actions.py`, `booking_create`) : la page s'ouvre pour tout agent qui
+  consulte au moins un agenda ouvert (`visible_teachers`) ; refus 403 seulement s'il n'y en a aucun. Pour un agenda
+  consulté sans être géré (`snapshot.managed`) : `create_booking(..., allow_replace=False, allow_personal=False)`
+  (`SlotUnavailable` si le créneau est un « Déjà réservé » remplaçable, `PersonalSlotConflict` rendu comme créneau
+  indisponible), ni catégorie ni couleur, créneaux libres seulement dans le choix (`include_replaceable`,
+  `include_personal` faux), phrase `read_only_teacher` en haut de la page. Agenda : `free_slot_rows(..., can_book=True)`
+  donne un `create_url` sans `actions_url` (`staff/agenda_edit.py`) ; `staff/prioritaires.py` idem pour les créneaux
+  prioritaires ; `FreeRange.opens_dialog` (`staff/display.py`) : la vue Liste ouvre la saisie comme une page.
+  `agenda.html` : pour une case sans `actions_url`, pas de `data-booking-link`, `data-can-edit`, `data-copyable`,
+  `data-resizable` ni `data-opening-id` (ni fenêtre, ni glisser, ni copie). Menu « Ajouter ou modifier » inchangé
+  (« Un rendez-vous » seulement pour qui gère au moins un agenda). Tests : `staff/tests/test_create.py`,
+  `staff/tests/test_creneaux_prioritaires.py` (lecteur sur un créneau prioritaire libre ; pas de remplacement d'un
+  « Non », même par une demande fabriquée), `staff/tests/test_agenda_modifiable.py` (`ReadOnlyAgendaTests`),
+  `staff/tests/test_agenda_tablette_js.py` (« Nouveau rendez-vous » pour le lecteur).
+- **Textes des rôles** : `administration/forms_admin.py` (`ROLE_MORE_HELP`, `ALL_TEACHERS_LABELS`, case « Voir aussi
+  tous les agendas de ses collègues (sans les gérer) ») et la note sous le menu (`core/templates/resco/staff_base.html`).
+- **Ordre des versions** : 0.7.0-rc2 < 0.7.0-rc3 < 0.7.0 (`scripts/tests/test_versions.sh`).
+- **Retour vers la rc2** : `rollback.sh` annule `0030` puis `0029` ; aucune colonne en jeu.
+- **Adresse du site** : aucun changement de code. `permanences.montlucon.fr` se règle sur le serveur
+  (`deploy/assistant.sh --changer-domaine`) ; liste des décisions de la DSI dans `docs/exploitation/mise-a-jour.md`,
+  « Version 0.7.0-rc3 ».
+- **Mise à jour sans question** : `scripts/mise_a_jour_automatique.sh` est un modèle (`@VERSION@`, `@EMPREINTE@`) ;
+  `scripts/build_release.sh` le remplit pour chaque version (`Rendevo-mise-a-jour-automatique-<version>.sh`) et le
+  range dans le kit (`dist/kit-rendevo-<version>.zip`, depuis la 0.7.0-rc5). Le script ne fait que trouver et vérifier
+  le kit, puis lance `scripts/mise_a_jour.sh` **du kit** avec `--tout --oui --kit --empreinte --redemarrer` : toute
+  règle de mise à jour se change dans `mise_a_jour.sh`, pas dans le modèle. Son dossier de travail s'appelle
+  `automatique.*` (jamais `rendevo-*`, que `mise_a_jour.sh` retire). Test : `scripts/tests/test_mise_a_jour_automatique.sh`
+  (kits contenant le vrai `mise_a_jour.sh` ; il échoue si `build_release.sh` ne remplit plus le modèle de la même
+  façon).
+- **État de la branche** : la 0.7.0-rc2 s'arrête à `1c8f6d4` ; la 0.7.0-rc3 est `1c8f6d4..HEAD`.
+- **Aperçu** : `docs/maquette/Rendevo-0.7.0-rc3-apercu.html`, fait comme celui de la 0.7.0-rc2 (captures de
+  l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
+  `docs/maquette/captures-0.7.0-rc3/` (avec son `README.md`).
+
+### Version 0.7.0-rc10 : ce qui change pour un développeur
+
+Dixième version candidate : la 0.7.0-rc9, plus une seule page de connexion pour les comptes locaux et les comptes de
+l'annuaire. Aucune migration.
+
+- **`accounts/views.py`** : `login_view` appelle `_directory_first_step` pour un compte de l'annuaire (fonction
+  activée) : `_ldap_account_refusal` sans réseau (empreinte factice), `_check_directory_password`, puis
+  `start_pre_mfa` et `mfa_verify` / `mfa_recovery` comme un compte local. `login_page_for` ne renvoie plus vers une
+  page de l'annuaire ; `core/middleware.py` (`LOGIN_PAGES`) de même. `ldap_login_view` et `ldap_recovery_login_view`
+  ne font plus que rediriger (404 si la fonction est désactivée). Retirés : `_ldap_login`, `_ldap_code_refusal`,
+  `_ldap_recovery_refusal`, `LdapLoginForm`, `LdapRecoveryLoginForm`, `LDAP_LOGIN_FAILED_MESSAGE`, gabarits
+  `ldap_login.html` et `ldap_recovery.html`.
+- **Tests** : `accounts/tests/test_login_ldap.py` et `test_recovery_ldap.py` réécrits ; aide `ldap_login()` dans
+  `accounts/tests/ldap_helpers.py` (mot de passe puis code).
+- **Ordre des versions** : 0.7.0-rc9 < 0.7.0-rc10 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
+### Version 0.7.0-rc9 : ce qui change pour un développeur
+
+Neuvième version candidate : la 0.7.0-rc8, plus une liaison à l'annuaire sans chiffrement, sur décision de la DSI.
+Aucune migration.
+
+- **`RESCO_LDAP_TLS`** (`resco/settings.py`, dixième réglage `RESCO_LDAP_*`) : vide ou `oui` = chiffrement
+  obligatoire (inchangé) ; `non` = liaison en clair. `accounts/directory.py` : `_tls_choice()`, `is_plaintext()`,
+  champ `_Config.encrypted` ; `_new_connection` ne crée alors aucun `ldap3.Tls`, `_establish` ne fait ni StartTLS ni
+  contrôle du SAN ; `RESCO_LDAP_CA_FILE` est ignorée ; `non` avec `ldaps://` est un problème de configuration.
+  `ldap_check` : étape « autorite » remplacée par un avertissement (`PLAINTEXT_WARNING`), transport en
+  avertissement, explication du code 8 en clair. Tests : `accounts/tests/test_directory_sans_chiffrement.py`.
+- **Assistant** (`deploy/assistant.sh`) : clé `ANNUAIRE_SANS_CHIFFREMENT` (`demander_chiffrement_annuaire`), posée
+  seulement avec `ldap://` ; `regler_annuaire` écrit `RESCO_LDAP_TLS=non` sans déposer d'autorité, ou vide la
+  variable. Tests : `scripts/tests/test_assistant.sh`.
+- **Ordre des versions** : 0.7.0-rc8 < 0.7.0-rc9 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
+### Version 0.7.0-rc8 : ce qui change pour un développeur
+
+Huitième version candidate : la 0.7.0-rc7, plus un mot de passe du compte de service de l'annuaire qui peut contenir
+`$` et `#`. Aucune migration.
+
+- **Caractères refusés dans `RESCO_LDAP_BIND_PASSWORD`** : `accounts/directory.py` (`_ENV_FILE_UNSAFE`) et
+  `deploy/assistant.sh` (`valide_mdp_annuaire`) ne refusent plus que `"`, `'`, `\`, les caractères de contrôle et
+  une espace au début ou à la fin. `$` et `#` sont sûrs dans `resco.env` écrit sans guillemets : `EnvironmentFile` de
+  systemd ne développe pas `$` et ne lit `#` comme commentaire qu'en début de ligne ; `load_env_file`
+  (`scripts/lib/common.sh`) lit la ligne telle quelle. Tests : `accounts/tests/test_directory.py`,
+  `scripts/tests/test_assistant.sh` (écriture par `ecrire_reglage`, relecture identique par `load_env_file`).
+- **Ordre des versions** : 0.7.0-rc7 < 0.7.0-rc8 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
+### Version 0.7.0-rc7 : ce qui change pour un développeur
+
+Septième version candidate : la 0.7.0-rc6, plus un agenda toujours affiché et des champs alignés. Aucune migration.
+
+- **Agenda toujours affiché** (`staff/views.py`, `staff/templates/staff/agenda.html`) : la grille n'est plus
+  conditionnée par `can_add_here` ; seuls « Ajouter » sous les jours et le clic sur les heures le restent (semaine pas
+  entièrement passée, agenda géré). Sans professeur visible, une courte phrase « Aucun professeur pour l'instant ».
+  Le menu « Ajouter ou modifier » (`staff.agenda_edit.edit_menu`) reçoit `teacher_url` (entrée « Un professeur »,
+  administrateur seulement) ; « Les catégories de l'agenda » est aussi proposée à l'administrateur sans agenda géré.
+  Tests : `staff/tests/test_agenda_tablette.py` (`AgendaSansProfesseurTests`), `test_agenda_modifiable_relecture.py`.
+- **Alignement des champs côte à côte** (`core/static/resco/css/app.css`, « Champs côte à côte ») : dans
+  `.form-grid`, `.period-grid`, `.builder-grid` et `.filter-bar`, la case à remplir prend `margin-top:auto` (libellés
+  en haut, cases en bas), seulement dans un conteneur où aucune aide ni erreur n'est écrite APRÈS la case (`:has()`).
+  `staff/templates/staff/_field.html` écrit donc l'aide avant la case, comme `administration/admin_field.html` et
+  `reports/_field.html`. `.filter-bar` passe en `align-items:stretch`, ses boutons restent en bas.
+- **Ordre des versions** : 0.7.0-rc6 < 0.7.0-rc7 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
+### Version 0.7.0-rc6 : ce qui change pour un développeur
+
+Sixième version candidate : la 0.7.0-rc5, plus les textes du site modifiables dans le navigateur. Une migration
+(`0034`). **Chaque kit remis porte un nouveau numéro** (fichier `VERSION`) : une version installée n'est jamais
+remplacée par une autre du même numéro (dossier `/opt/resco/releases/<version>`).
+
+- **Textes du site** (Administration → Réglages → Textes du site) : `core/site_texts.py` liste chaque texte
+  modifiable (`TEXTS` : clé, place, libellé, texte d'origine recopié du gabarit mot pour mot, genre `LINE`, `TEXT` ou
+  `LIST`, variables `{date}`/`{heure}` permises, facultatif ou non) ; un texte modifié est une ligne de
+  `core.models.SiteText` (clé, texte, auteur, date), « Remettre le texte d'origine » la supprime. Les gabarits
+  l'affichent avec `{% texte "clé" date=… heure=… %}` (`core/templatetags/resco.py` ; HTML échappé, sauts de ligne en
+  `<br>` ; e-mails en texte brut) et `{% texte_present "clé" as var %}` (encadré seulement si le texte est rempli).
+  Lecture en base : une fois par page (`request._resco_texts`), une fois par e-mail, une fois pour toute une série
+  dans un bloc `site_texts.shared()` (annulation en masse, `cancel_many`). Saisie vérifiée par `site_texts.check()`
+  (longueur, variables connues, motifs : 10 au plus, « Autre » refusé car toujours ajouté). Motifs d'annulation :
+  `site_texts.cancel_reasons()`, valeur envoyée = libellé simplifié (`slugify`), « autre » toujours en dernier
+  (`personal/forms.py`, `CancelForm`). Pages : `administration/views_texts.py`, `forms_texts.py`, gabarits
+  `admin_texts*.html` ; journal : `admin_site_text_updated` (avant/après), `admin_site_text_reset`.
+- **Droit de modifier les textes** : `StaffUser.can_edit_texts`, vérifié par `core.permissions.can_edit_texts`
+  (administrateur ET droit). Case « Modifier les textes du site » du formulaire des comptes (`AccountForm`,
+  `administration/forms_admin.py`), affichée pour le rôle Administrateur et remise à faux pour un autre rôle dans
+  `clean()` ; elle fait partie de `RIGHTS_FIELDS` (journal `admin_rights_changed`, « non → oui »). Un administrateur
+  sans ce droit voit la page `admin_texts_forbidden.html` (403), avec un lien vers sa fiche. Migration
+  `core.0034_textes_du_site` (champ et table ; retour : tout disparaît).
+- **Ajouter un texte modifiable** : une entrée dans `TEXTS` (texte d'origine = celui du gabarit), puis la balise
+  `{% texte "clé" %}` à sa place. `core/tests/test_textes_du_site.py` vérifie que chaque clé sert dans un gabarit, que
+  chaque balise vise une clé connue et que les textes d'origine passent la vérification ;
+  `administration/tests/test_admin_textes.py` couvre la page, le droit et le journal.
+- **Aide dans l'outil** : « Que voulez-vous faire ? » a un groupe « Aide » (`administration/views_guides.py`, `GUIDES`)
+  qui sert les guides de `docs/utilisateur/` en texte brut aux administrateurs (`/gestion/administration/guides/<nom>`).
+- **Kit** : `scripts/build_release.sh` ajoute `docs/utilisateur/guide-administrateur.md` sous le nom
+  `GUIDE-ADMINISTRATEUR.md`.
+- **Kit au même numéro** : `scripts/mise_a_jour.sh` (`kit_build_commit`, `installed_build_commit`) compare la ligne
+  `commit=` de `BUILD-INFO` dans l'archive du kit (lue avec `tar -O`, sans rien extraire) et dans la version en
+  service : différente, le kit est refusé (`RENDEVO_CODE=1`) au lieu de « déjà à jour » ; inconnue d'un côté, rien ne
+  change. `deploy/upgrade.sh` fait la même comparaison avant de dire « déjà en service ». Tests :
+  `scripts/tests/test_mise_a_jour.sh` (faux kits avec `KIT_COMMIT`) et `scripts/tests/test_retour_et_mise_a_jour.sh`
+  (cas 10).
+- **Professeur relié à un compte existant** : `TeacherCreateForm` (`administration/forms_admin.py`) garde dans
+  `existing_account` le compte qui a déjà l'adresse saisie (sans professeur associé ; déjà relié : refus) et exige la
+  case `link_account`, affichée seulement dans ce cas ; `link_existing_account` (`administration/views_teachers.py`)
+  crée la fiche et la relie, Lecteur → Professeur (choix « Agendas » et « Coordonnées » de la page), gestionnaire
+  limité : fiche ajoutée à `perimeter` ; aucune invitation ; journal `admin_teacher_created` et
+  `admin_rights_changed`. Tests : `TeacherLinkedToExistingAccountTests` (`administration/tests/test_admin_teachers.py`).
+- **Ordre des versions** : 0.7.0-rc5 < 0.7.0-rc6 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
+### Version 0.7.0-rc5 : ce qui change pour un développeur
+
+Cinquième version candidate : la 0.7.0-rc4, plus la désinstallation complète et la réinstallation avec les réglages
+gardés, et la page « Confidentialité » reprise du texte du délégué à la protection des données. Une migration
+(`0033`).
+
+- **Désinstallation** : `deploy/desinstaller.sh` (tout dans `main()`, pour pouvoir supprimer `/opt/resco` même lancé
+  depuis `/opt/resco/current/deploy`). Inventaire, confirmation par le nom du site, puis services (`resco*`, liens
+  d'activation compris), site nginx et ses fichiers, base et rôle (`pg_admin`, jamais une base distante),
+  application, configuration (sauf `signataires-autorises`), sauvegardes, commandes (liens seulement), ligne du
+  contrôleur dans `/etc/hosts`, utilisateur ; contrôle final. Garde le certificat (sauf le temporaire), le pare-feu,
+  l'heure, les mises à jour automatiques, la durée du journal système. Chaque emplacement se remplace par une variable
+  d'environnement (`RESCO_NGINX_DIR`, `RESCO_TLS_DIR`, `RESCO_HOSTS_FILE`…), pour le test.
+- **Réglages gardés** : `ecrire_reglages_gardes` écrit `$RESCO_REGLAGES_GARDES` (`/root/rendevo-reglages-gardes.conf`,
+  0600) au format du fichier de réponses de l'assistant, sans aucun secret, et copie l'autorité de l'annuaire dans
+  `$RESCO_ANNUAIRE_GARDEE`. Les réglages supplémentaires sont ceux que `reglage_a_reprendre` (`scripts/lib/common.sh`)
+  accepte : jamais un secret (`PASSWORD`, `SECRET`, `TOKEN`, `_KEY`, `_KEYS`), ni un réglage repris par une question
+  ou écrit par l'installation, ni la base, ni `RESCO_STATIC_ROOT`, ni la connexion Microsoft (notée en commentaire).
+- **Assistant** : `lire_reglages_gardes` (questions à l'écran seulement) remplit `GARDES`, qui remplace la valeur par
+  défaut dans `demander` ; le filtre de l'annuaire gardé (`FILTRE_GARDE`) n'est proposé que sans groupe tapé ;
+  `recopier_supplements` écrit les réglages supplémentaires absents de `resco.env` (aussi les lignes `RESCO_…` d'un
+  fichier de réponses) ; `copier_certificat` réinstalle un certificat déjà dans `/etc/ssl/resco` sans le copier sur
+  lui-même. Le fichier des réglages gardés est supprimé à la fin d'une installation réussie.
+- **Relance sur un serveur installé** : sans réglages gardés, `proposer_reglages_en_place` appelle
+  `deploy/desinstaller.sh --reglages-seulement FICHIER` (ne supprime rien, entrée fermée ; `reglages_en_place` écrit
+  le même fichier qu'à la désinstallation, sans copier l'autorité de l'annuaire), puis `lire_reglages_gardes FICHIER`
+  (sans les clés `ANNUAIRE*`, que `demander_annuaire` propose déjà ; `GARDES_LUS` reste à 0, rien n'est supprimé à
+  la fin). `mdp_smtp_gardable` : Entrée au mot de passe du relais garde celui de `resco.env` pour le même
+  identifiant.
+- **Test** : `scripts/tests/test_desinstaller.sh` (faux serveur dans un dossier de test ; faux `systemctl`, `nginx`,
+  `certbot`, `getent`, `userdel`, `groupdel` et `psql` par `RESCO_PG_ADMIN_CMD` ; utilisateur système inexistant).
+- **Fin de l'assistant** : `bilan TITRE` affiche `Vérifications réussies : N    Échecs : N`, puis l'adresse du site et
+  celle de la connexion des agents ; plus aucune liste de gestes à faire. `resultat 1` est réservé aux vraies pannes ;
+  un choix fait aux questions (certificat temporaire, essai sur adresse IP, aucun relais d'envoi) passe par
+  `remarque` (ligne `!`, compteur `RESULTATS_REMARQUES`, jamais un échec). `nom_vers_une_autre_machine` signale, sans
+  relais déclaré, un nom de site qui mène à une autre adresse que le serveur (relais de la DSI non déclaré). Derrière
+  un relais (`derriere_frontal`), le bloc de `afficher_infos_relais` (`scripts/lib/frontal.sh`) vient juste avant le
+  bilan. `install.sh --par-assistant` n'affiche plus sa propre liste de fin. Aucun message ne cite `sudo` : tout se
+  fait en root (`require_root` dit `su -`).
+- **Coordonnées du conservatoire** : questions `CONTACT_TELEPHONE` et `CONTACT_EMAIL` (`demander_contact` ; à
+  l'écran, valeur proposée `CONTACT_TELEPHONE_PUBLIE` / `CONTACT_EMAIL_PUBLIE`, celles du site du conservatoire, ou
+  celle déjà enregistrée à la relance ; écrites aussi dans le modèle `--modele` ; avec un fichier de réponses, une clé
+  absente ne change rien), enregistrées par `enregistrer_contact` avec la commande
+  `resco-manage contact [--email E] [--telephone T]` (`administration/management/commands/contact.py` : mêmes règles
+  que la page Réglages, option absente = valeur gardée, option vide = valeur effacée, journal
+  `admin_settings_updated` avec `source="contact"` seulement si une valeur change). La désinstallation les garde
+  (`coordonnees_conservatoire`).
+- **`resco.env`** : modèle sans réglage en commentaire, une ligne active par réglage courant ; dans `resco/settings.py`,
+  `env`, `env_bool` et `env_list` traitent une valeur vide comme absente (valeur par défaut). `ranger_fichier_env
+  MODELE` (`scripts/lib/common.sh`), appelée par `install.sh` sur un fichier existant, le réécrit dans l'ordre du
+  modèle (dernière ligne retenue pour chaque nom, réglages hors modèle à la fin, commentaires retirés) et ne le
+  remplace que si `valeurs_env` relit exactement les mêmes valeurs (codes 0, 2 = déjà en ordre, 1 = rien changé).
+  Tests : `scripts/tests/test_cles_env.sh` (cas 8 à 10), `core.tests.test_ldap_settings.EnvExampleTests`.
+- **Page « Confidentialité »** (`core/templates/resco/privacy.html`) : texte du délégué à la protection des données
+  (base légale : intérêt légitime ; droits exercés en contactant le conservatoire). Nouveau
+  réglage `SiteSettings.controller_name` (« responsable du traitement », sujet « Informations aux familles »,
+  obligatoire) ; `dpo_contact` vaut au départ l'adresse du délégué (`CONTROLLER_NAME` et `DPO_CONTACT` dans
+  `core/models.py`). Encadré `.delegue-box` en haut de page, adresse en lien `mailto:` (filtre `email_links`), avec le
+  texte standard comme avec celui de l'administrateur. Migration `core.0033_responsable_et_delegue` : ajoute le champ,
+  remplit `dpo_contact` s'il est vide (un contact saisi reste) ; au retour, le champ disparaît et le contact garde sa
+  valeur. Tests : `core/tests/test_mentions_du_delegue.py`.
+- **Kit** : `scripts/build_release.sh` ajoute `docs/exploitation/repartir-de-zero.md` au kit d'installation, sous le
+  nom `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`.
+- **Ordre des versions** : 0.7.0-rc4 < 0.7.0-rc5 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
+### Version 0.7.0-rc4 : ce qui change pour un développeur
+
+Quatrième version candidate : la 0.7.0-rc3, plus le relais de la DSI, l'annuaire dans l'assistant d'installation, une
+fiche par inscrit et les demandes des familles sur leurs données.
+
+- **Relais de la DSI (Nginx Proxy Manager)** : `scripts/lib/frontal.sh` (`afficher_infos_relais` : nom du site, adresses
+  IPv4 internes, protocole et port lus dans le site nginx en place et comparés à l'écoute réelle), appelé à la fin de
+  `deploy/install.sh` et par `scripts/infos_relais.sh` (raccourci `resco-infos-relais`, posé par `install.sh` et
+  `scripts/lib/release.sh`). Test : `scripts/tests/test_infos_relais.sh`.
+- **Annuaire dans l'assistant** : `deploy/assistant.sh` (`demander_annuaire`, `regler_annuaire`, `verifier_annuaire`,
+  `rappel_annuaire` ; contrôles `uri_annuaire`, `filtre_annuaire`, `attribut_annuaire`… alignés sur ceux de
+  l'application). Clés `ANNUAIRE_…` facultatives dans le fichier de réponses. Test : `scripts/tests/test_assistant.sh`.
+- **Fiche par inscrit** : `administration/families.py` (`family_rows` pour la liste, `family_of` pour une fiche,
+  regroupée par adresse e-mail à partir du numéro interne d'un rendez-vous ; `pending_rows` pour les demandes en
+  attente) ; vues dans `administration/views_rgpd.py` (page « Demandes des familles », fiche, export, anonymisation,
+  qui reprennent les protections de l'extrait et de l'effacement) ; journal des consultations : type `family`
+  (`core.0031_journal_fiche_inscrit`, libellés seulement). Test : `administration/tests/test_rgpd_fiches.py`.
+- **Demandes des familles** : modèle `FamilyRequest` (`core/models.py`, `core.0032_demandes_des_familles`) ; service
+  `core/services/family_requests.py` (`submit`, `pending`, `answer_by` : un mois, `mark_handled`,
+  `handle_access_requests` appelé quand l'extrait est produit) ; page de la famille `personal/views_privacy.py` et
+  `personal/forms.py` (`PrivacyRequestForm`) ; e-mail aux administrateurs qui ont le droit « Toutes les coordonnées »
+  (`core/templates/emails/staff_family_request.txt`, sans nom ni coordonnée). Page « À traiter » :
+  `administration/todo.py` (élément `family_request` et nombre dans l'onglet, seulement pour ces administrateurs).
+  Tests : `personal/tests/test_demande_donnees.py`, `administration/tests/test_rgpd_demandes.py`.
+- **Page Confidentialité** : `core/templates/resco/privacy.html` et `_privacy_rights.html` (partie « Pour exercer vos
+  droits » toujours ajoutée sous le texte de l'administrateur, contact du délégué toujours affiché) ; filtre
+  `email_links` (`core/templatetags/resco.py`). Test : `core/tests/test_declarations.py`.
+- **Migrations** : `0031` et `0032`, numérotées après celles de la 0.7.0-rc3 ; retour vers la rc3 : `rollback.sh`
+  annule `0032` (table supprimée, demandes perdues) puis `0031`.
+- **Ordre des versions** : 0.7.0-rc3 < 0.7.0-rc4 < 0.7.0 (`scripts/tests/test_versions.sh`).
+- **État de la branche** : la 0.7.0-rc4 réunit la 0.7.0-rc3 (`27c058a`) et les travaux de la PR n° 8 (`0abdca1`).
+
+### Lien avec Outlook : retiré (version 0.7.0-rc2)
+
+Le lien avec Outlook des versions 0.6.0 à 0.7.0-rc1 (abonnement d'agenda `/calendrier/<jeton>.ics` et invitation
+iCalendar jointe aux e-mails des professeurs) est **retiré** par décision du propriétaire (« pas un besoin exprimé
+aujourd'hui ») : il avait refusé l'abonnement relu régulièrement (trafic), et l'invitation n'annulait pas la réunion
+dans Outlook dans tous les cas (annulation en masse, effacement d'une famille, professeur qui ne reçoit plus un e-mail
+à chaque événement, invitations décochées après coup). Ce qui reste, et pourquoi :
+
+- **Code** : `core/icalendar.py`, `core/services/outlook.py`, les gabarits `staff/outlook*.html`, `staff/outlook.js`
+  et leurs règles CSS sont supprimés. Restent seulement :
+  - `core/views_outlook.calendar_feed` (nom `calendar_feed`, GET/HEAD) : 404 en texte simple, **même texte pour tout
+    jeton**, `Cache-Control: no-store`, sans lire la base ni rien noter, sans limitation (rien à deviner) ; gardé
+    pour les agendas abonnés en 0.6.x, qui relisent leur adresse ;
+  - `staff/outlook.retired_page` (noms `staff:outlook`, `_renew`, `_revoke`, `_help`) : message, puis l'agenda ;
+  - `administration.views_teachers.teacher_outlook` (noms `teacher_outlook`, `_renew`, `_revoke`, administrateur
+    seulement) : message, puis la fiche du professeur ; `views_settings.RETIRED_SUBJECTS` : l'ancien sujet
+    `/parametres/outlook` ramène à la liste des Réglages. Aucune de ces adresses n'écrit quoi que ce soit, même en
+    POST (jeton CSRF et droits toujours vérifiés avant) ; aucun événement n'est noté.
+- **E-mails** : `mail.notify_teacher` met en file le texte seul (plus de `previous_span`, plus d'e-mail court au
+  professeur auteur : `is_author` ne fait plus que retirer ses avis périmés) ; `mail.enqueue` n'a plus de
+  `calendar_text` ; `notifications.services._message_of` envoie toujours un `EmailMessage` texte. Un message mis en
+  file avant la mise à jour : son invitation n'est jamais jointe et elle est effacée avec le texte (envoi, annulation,
+  `_claim_batch` gardent `calendar_text=""`) ; l'e-mail court « Pour votre agenda Outlook… » encore en file est
+  annulé par `skip_reason` (`OUTLOOK_ONLY_SUBJECT`, `OUTLOOK_ONLY_REASON`).
+- **Journal de sécurité** : plus aucun événement `outlook_feed_*` ni `calendar_feed_rate_limited` ; leurs libellés
+  restent dans `administration/views_journal.py` (`EVENT_LABELS`, `DETAIL_LABELS`, `DETAIL_VALUE_LABELS`,
+  `FIELD_LABELS`) pour que les anciens événements restent lisibles.
+- **Export complet** : liste `calendar_feeds` toujours vide et réglages `outlook_*` à `false`
+  (`fulldump.RETIRED_SECTIONS`, `RETIRED_SETTINGS`) ; clés, fichier et en-têtes gardés, `format_version` reste 2
+  (`reports/EXPORT.md`, « Évolution du format »).
+- **nginx** : `deploy/nginx` inchangé (emplacement `^/calendrier/` au journal d'erreurs « crit », masquage `cal_debut`) :
+  sans danger, et le masquage reste utile (un retour à la 0.7.0-rc1 rendrait les anciens jetons valables) ; `core/logging.py`
+  masque toujours `/calendrier/<jeton>`.
+- **Base de données : aucune migration dans cette version** (retour arrière vers la 0.7.0-rc1 sans rien à faire).
+  Restent **inutilisées**, à supprimer par une migration d'une version suivante (avec `format_version` 3 de l'export) :
+  - `SiteSettings.outlook_feed_enabled`, `outlook_invitations_enabled`, `outlook_student_names` (colonnes de
+    `core_sitesettings`) : plus aucun code ne les lit, même à « activé » (base venue de la 0.6.x) ; aucun formulaire
+    ne les contient ;
+  - `OutboundEmail.calendar_text` (colonne de `core_outboundemail`) : toujours vide pour un nouveau message ;
+  - le modèle `CalendarFeed` (table `core_calendarfeed` : sel, empreinte, `include_personal`, `created_at`,
+    `last_used_at`) : plus rien ne la lit ni ne l'écrit ; supprimée en cascade avec le professeur.
+  Cette migration devra aussi retirer leurs entrées de `reports/fulldump.py` (et `RETIRED_*`), de
+  `administration/tests/test_admin_reglages_sujets.py` (`RETIRED`) et des tests du retrait ; garder les libellés du
+  journal tant que des événements anciens peuvent exister (durée de conservation du journal).
+- **Démonstration** : `seed_demo` ne règle rien du lien ; l'adresse de notification de « Inès Lambert » est
+  `ines@demo.invalid` (`seed_demo.demo_address`, sans accent : un vrai serveur d'e-mails refuse un accent avant
+  l'arobase).
+- **Tests** : `core/tests/test_retrait_outlook.py` (e-mails aux professeurs en texte seul pour chaque événement, même
+  avec les anciennes cases à « activé » ; messages mis en file avant ; ancienne adresse d'abonnement en 404 pour un
+  jeton valable avant) ; `administration/tests/test_retrait_outlook.py` (Réglages, fiche, « Mon compte », anciennes
+  adresses sans effet pour chaque rôle, aucune trace « Outlook » dans les pages des agents ni dans les textes
+  affichables hors des exceptions listées, anciens événements du journal lisibles).
+- **Noms retenus** : les noms 14, 15 et 32 du tableau du propriétaire (« Couper le lien avec Outlook », « Aide
+  Outlook pas à pas », « Lien avec Outlook ») n'ont plus d'objet ; leurs anciens noms restent dans
+  `core/tests/test_noms_retenus.OLD_NAMES` (inoffensif).
+- Les « comme Outlook » de l'agenda et des rappels (glisser-déposer, fenêtre de rappel) ne sont pas le lien : ils ne
+  figurent que dans des commentaires et dans les guides, rien à retirer.
 
 ### Sécurité des comptes des agents (codes de secours, inactivité, appareil reconnu, secret TOTP chiffré)
 
@@ -923,7 +1547,7 @@ aucune clé dans `/sante`, `ldap3` jamais importée.
         ^                      reçoit des chaînes, renvoie un DirectoryResult ;
         |                      aucune base, aucun journal ; ne lève jamais
  accounts/authentication.py ... check_ldap_password : budget d'échecs du compte (bail, deux transactions courtes)
- accounts/forms.py, views.py .. pages « Connexion avec l'annuaire » et « Activer votre accès », gardes des mots de passe
+ accounts/forms.py, views.py .. page de connexion commune et « Activer votre accès », gardes des mots de passe
  accounts/services.py ......... seule porte d'entrée pour l'administration : lookup_directory_entry, switch_auth_source…
  accounts/management/commands/ldap_check.py ... diagnostic, couche d'affichage sur directory.diagnose()
  administration/ .............. création, « Relier à l'annuaire », « Repasser en local » (via accounts.services)
@@ -937,11 +1561,11 @@ aucune clé dans `/sante`, `ldap3` jamais importée.
 | `accounts/apps.py` | Contrôle Django `resco.W101` (avertissement, jamais une erreur : il bloquerait `migrate`) par problème de configuration. |
 | `accounts/directory.py` | `is_enabled`, `config_problems`, `lock_policy` (seule définition du budget N et de la durée de suspension), `lookup`, `find_entry`, `authenticate`, `diagnose`, `reset_state` ; fabrique de connexion durcie ; résolution bornée du nom du contrôleur (`_resolve_within`) ; disjoncteur (`_trip`, `_breaker_result`) ; listes blanches de `detail`. |
 | `accounts/authentication.py` | `check_ldap_password(user, password) -> LdapAttempt` (`outcome`, `result`, `retry_at`), `LDAP_LEASE_SECONDS` ; transaction 1 `_take_ldap_lease` (bail, ou suspension complète posée d'avance au N-ième mot de passe : `_LdapLease.suspends`), transaction 2 `_record_ldap_result` ; `register_failure`, `consume_code`, `start_pre_mfa`, `complete_login` **inchangés**. |
-| `accounts/forms.py` | `LdapLoginForm`, `LdapActivationForm` ; messages `LDAP_*_MESSAGE` (unique avant le code, précis après). |
-| `accounts/views.py`, `accounts/urls.py` | `ldap_login_view` (étapes A à L de la conception, 4.2), `ldap_activation` (4.3) ; `_show_directory_errors` (le mot de passe refusé est rattaché au champ « password ») ; `_pre_mfa_user` (étape du code QR expirée pendant une activation par l'annuaire : retour vers `ldap_login` avec `LDAP_ACTIVATION_EXPIRED_MESSAGE`) ; `_invalid_link` (conseil propre au lien d'activation) ; gardes de `password_change`, `password_reset_request`, `_choose_password` pour les comptes non locaux, et `_save_local_password` (compte relié à l'annuaire pendant l'enregistrement d'un mot de passe local : page « lien non valable » ou message, jamais d'erreur 500). |
+| `accounts/forms.py` | `LdapActivationForm` ; messages `LDAP_*_MESSAGE` (sur la page de connexion, seuls la panne et l'erreur de réglage ont leur message ; les autres refus reçoivent `LOGIN_FAILED_MESSAGE`). |
+| `accounts/views.py`, `accounts/urls.py` | `login_view` → `_directory_first_step` pour un compte de l'annuaire (refus sans réseau, puis `_check_directory_password`, puis `start_pre_mfa` et la page du code commune) ; `ldap_login_view` et `ldap_recovery_login_view` ne font plus que renvoyer vers la page commune (anciennes adresses) ; `ldap_activation` (4.3) ; `_show_directory_errors` (page d'activation : le mot de passe refusé est rattaché au champ « password ») ; `_pre_mfa_user` (étape du code QR expirée pendant une activation par l'annuaire : retour vers la page de connexion avec `LDAP_ACTIVATION_EXPIRED_MESSAGE`) ; `_invalid_link` (conseil propre au lien d'activation) ; gardes de `password_change`, `password_reset_request`, `_choose_password` pour les comptes non locaux, et `_save_local_password` (compte relié à l'annuaire pendant l'enregistrement d'un mot de passe local : page « lien non valable » ou message, jamais d'erreur 500). |
 | `accounts/services.py` | `directory_enabled`, `lookup_directory_entry`, `switch_auth_source`, `short_external_id` ; `send_invitation`, `reset_mfa`, `unlock`, `end_sessions` adaptés ; `_give_back_one_ldap_try` (règle du déblocage : un seul essai rendu, bail en cours jamais levé), partagée par `unlock` et la re-liaison à la même entrée ; `send_password_reset` lève `ValueError` pour un compte non local. |
 | `accounts/management/commands/ldap_check.py`, `resetmfa.py` | Diagnostic (`--email`, `--mot-de-passe`, `--comptes`, `--silencieux`) ; `resetmfa` envoie l'e-mail d'activation d'un compte de l'annuaire. |
-| `accounts/templates/` | `accounts/ldap_login.html`, `accounts/ldap_activation.html` ; e-mail `emails/staff_ldap_welcome.*` (lien d'activation seulement si la double authentification n'est pas activée). |
+| `accounts/templates/` | `accounts/ldap_activation.html` (les pages `ldap_login.html` et `ldap_recovery.html` ont été retirées en 0.7.0-rc10) ; e-mail `emails/staff_ldap_welcome.*` (lien d'activation seulement si la double authentification n'est pas activée). |
 | `administration/forms_admin.py`, `views_accounts.py`, `views_journal.py`, `views_mail.py`, `templates/administration/` | `AccountForm` (champs hors modèle `auth_mode`, `directory_address`, à la création seulement), `DirectoryLinkForm`, `find_directory_entry` (`forms_admin.py`) ; vues `user_ldap_link`, `user_ldap_unlink` et `account_actions` (`views_accounts.py`) ; libellés du journal `EVENT_LABELS`, `DETAIL_LABELS`, `FIELD_LABELS` (`views_journal.py`) et `MAIL_KIND_LABELS` (`views_mail.py`). |
 | `reports/fulldump.py` | Export complet : `auth_source` seulement ; `external_id` et `ldap_*` ne sont jamais exportés. |
 | `deploy/` | Bloc commenté de `deploy/env/resco.env.example` ; `RES_OPTIONS` dans `systemd/resco.service` (raccourcit la résolution DNS abandonnée ; la borne est tenue par `directory._resolve_within`) ; `--skip-checks` dans `systemd/resco-scheduler.service` et `resco-purge.service` (pas d'avertissement `resco.W101` chaque minute) ; minuteur facultatif `systemd/resco-ldap-check.service` et `.timer`, installés mais non activés ; masquage du lien d'activation dans `nginx/resco-http.inc`. |
@@ -983,6 +1607,30 @@ Le contraire de « local » se dit « n'est pas local » (`not user.is_local`) :
 propriété `is_directory`, qui mentirait le jour où une autre source (OIDC) existera (§6). Dans l'interface :
 « annuaire de la collectivité », « mot de passe de votre session », « compte local », « Activation en attente ».
 
+### Professeurs, Comptes et E-mails de l'administration (version 0.7.0-rc2)
+
+- **Listes à une action principale** (`admin_teachers.html`, `admin_users.html`, `admin_mail.html`) : une ligne
+  `.item-row`, une action principale, puis « Autres actions » (`<details class="more-actions">`, sans script). Les
+  actions du menu restent des formulaires POST avec jeton CSRF (champ `next` vers la liste) ou des liens vers leur page
+  de confirmation ; chaque vue revérifie tout (`account_actions`, `teacher_toggle`, `mail_retry`…).
+- **Un réglage, un endroit** : la fiche d'un professeur (`TeacherForm`) n'a plus ni l'ordre ni la durée ni la case de
+  l'état (`active`). L'ordre se change sur `administration:teacher_order` (gabarit commun `admin_list_order.html`, aussi
+  utilisé par les instruments), la durée dans les Disponibilités (`#duree`), la présence par `teacher_toggle`
+  (« Retirer de la réservation » / « Remettre dans la réservation », champ `active` = état voulu). À la création,
+  `TeacherCreateForm` garde la durée et la case (« Réservation ouverte aux familles »), et place le professeur en
+  dernier. L'état s'affiche sans accord : « Réservation ouverte » / « Hors réservation » (libellé du champ :
+  « réservation ouverte », migration `core.0028`).
+- **Libellés du modèle = noms retenus** (migration `core/0027_noms_retenus`, libellés seulement) : états d'un e-mail
+  (« En attente », « Envoyé », « En échec », « Annulé »), droit sur les coordonnées (« Aucune coordonnée »,
+  « Coordonnées de ses rendez-vous », « Toutes les coordonnées »), types d'accès (« E-mails », « Adresses bloquées »),
+  « Créneaux ponctuels ou prioritaires ». `forms_admin.CONTACTS_SCOPE_LABELS`, `views_mail.MAIL_STATE_LABELS` et
+  `views_rgpd.ACCESS_KIND_LABELS` les reprennent tels quels : `get_…_display` affiche donc aussi le nom retenu (extrait
+  pour une demande d'accès, par exemple).
+- **« Tous les agendas » / « Ces agendas seulement »** : le champ `all_teachers` reste un booléen, affiché en boutons
+  radio par `forms_admin.AllAgendasWidget` (« on » = tous, vide ou absent = ceux cochés, comme l'ancienne case).
+- **E-mails** : la page s'ouvre sur « À traiter » (`views_mail.todo_filter` : en échec, ou en attente depuis plus de
+  `LATE_MINUTES`) ; `?state=tous` montre tout. `todo.py` reprend `failed_mails` / `late_mails` de `views_mail`.
+
 ### Les noms d'adresses à ne pas renommer
 
 Les gabarits communs et les autres modules s'appuient sur : `public:home`, `personal:open`, `accounts:login`,
@@ -993,8 +1641,9 @@ Les gabarits communs et les autres modules s'appuient sur : `public:home`, `pers
 dans le menu « Mon compte », `resco/_account_links.html`), `staff:agenda_display_css` (feuille chargée par l'agenda),
 `administration:availability_open_add` / `_open_add_choose` / `_open_edit` / `_open_delete`,
 `administration:availability_closure_add` / `_closure_delete` / `_closure_reopen`. Depuis la version 0.6.0 :
-`calendar_feed` (adresse d'abonnement déjà copiée dans les agendas Outlook : ne jamais changer son chemin
-`/calendrier/<jeton>.ics`), `staff:outlook_help` (liée depuis les Paramètres et la fiche du professeur) ; côté familles, `personal:choose`
+`calendar_feed` (ancienne adresse d'abonnement, déjà copiée dans des agendas Outlook : le chemin
+`/calendrier/<jeton>.ics` reste déclaré et répond « introuvable » depuis le retrait du lien avec Outlook) ; côté
+familles, `personal:choose`
 (« Choisir un autre créneau » après un remplacement, depuis la page du lien personnel). Les espaces de noms `public` et `embed` pointent vers les **mêmes** `urls` (`public/urls.py`) :
 écrivez des vues et gabarits qui fonctionnent dans les deux, avec `{% url %}` (jamais de chemin en dur).
 
@@ -1059,6 +1708,8 @@ scripts/check_deploy.sh                        # configuration de production
 sudo scripts/tests/test_assistant.sh            # assistant : réponses, pare-feu, nom du site, annuaire, administrateur, vérifications
 sudo scripts/tests/test_nginx_mise_a_jour.sh    # fichiers nginx livrés remplacés, adaptations gardées
 sudo scripts/tests/test_copie_hors_serveur.sh   # copie chiffrée des clés et des sauvegardes
+sudo scripts/tests/test_mise_a_jour.sh          # resco-mise-a-jour : Debian (faux apt-get), kit, empreinte, signature
+sudo scripts/tests/test_mise_a_jour_automatique.sh  # mise à jour sans question : empreinte écrite dans le script
 scripts/tests/test_base_distante.sh             # base sur un autre serveur : complément systemd
 scripts/tests/test_journal_systeme.sh           # durée maximale du journal système
 scripts/tests/test_infos_relais.sh              # informations pour le relais (Nginx Proxy Manager), resco-infos-relais
@@ -1161,7 +1812,8 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
 - **Réglages de la page « Paramètres »** (`SiteSettings`) : tout nouveau réglage va aussi dans
   `reports/fulldump.SETTINGS_FIELDS` (export complet ; `core/tests/test_integration_efg.py` le vérifie). Derniers
   ajoutés : `notification_domains`, `dpo_contact`, `accessibility_*` (déclaration d'accessibilité),
-  `blocklist_retention_months`, `outlook_*` (lien avec Outlook).
+  `blocklist_retention_months`. Les `outlook_*` (lien avec Outlook, retiré) y restent avec une valeur neutre
+  (`fulldump.RETIRED_SETTINGS`), sans être dans aucun sujet des Réglages.
 
 **Sécurité** (données de mineurs, service exposé sur Internet)
 - **CSRF** sur tout `POST` ; **aucune modification de données en `GET`**.
@@ -1374,7 +2026,7 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 | **Retour arrière de la migration 0004** | Elle chiffre les secrets ; l'annuler les déchiffre (clé nécessaire). `rollback.sh --ignorer-migrations` vers 0.3.0 casserait la double authentification de tous les agents. | `core/migrations/0004_securite_comptes.py` |
 | **Espaces de noms `public` / `embed`** | Mêmes `urls`, deux préfixes. Un lien codé en dur casse l'un des deux. Les en-têtes CSP diffèrent (`frame-ancestors`) selon l'espace de noms. | `resco/urls.py`, `core/middleware.py` |
 | **CSP et JavaScript** | Un script, un style ou un **attribut `style`** en ligne est silencieusement bloqué par le navigateur. Après toute modification d'interface, ouvrez la console du navigateur, ou lancez `e2e/csp.cjs` : aucune violation CSP ne doit apparaître. | `core/middleware.py` |
-| **Variables CSS héritées dans l'agenda** | Les classes `ag-*` ne posent que des variables (`--ag-h`…), et les variables CSS **s'héritent** : un élément placé dans un rendez-vous ou dans le corps de la grille voit les valeurs de son parent. Les règles de position ne s'appliquent qu'à `.agenda-event`, `.agenda-hours>span` et aux grilles : n'utilisez pas ces variables ailleurs. `--ag-ppm` (hauteur des heures choisie par l'agent) est posée sur le cadre `.agenda-scroll` et volontairement héritée ; les couleurs choisies (`--ag-fill`…) sont posées sur la case elle-même. | `staff/agenda.py`, `staff/static/staff/agenda-grille.css`, `staff/affichage.py` |
+| **Variables CSS héritées dans l'agenda** | Les classes `ag-*` ne posent que des variables (`--ag-h`…), et les variables CSS **s'héritent** : un élément placé dans un rendez-vous ou dans le corps de la grille voit les valeurs de son parent. Les règles de position ne s'appliquent qu'à `.agenda-event`, `.agenda-hours>span` et aux grilles : n'utilisez pas ces variables ailleurs. `--ag-ppm` (hauteur des heures choisie par l'agent ; « Normale » passe à « Très grande » les semaines de cases de moins de 25 minutes, `AgendaLook.week_scale`, jamais avec « fixe », « Normale, sans agrandissement », qui passe par `drawn_scale`) est posée sur le cadre `.agenda-scroll` et volontairement héritée ; les couleurs choisies (`--ag-fill`…) sont posées sur la case elle-même. | `staff/agenda.py`, `staff/static/staff/agenda-grille.css`, `staff/affichage.py` |
 | **Fichiers statiques empreints** | En production, `ManifestStaticFilesStorage` donne à chaque fichier un nom qui change avec son contenu (`collectstatic` à la construction, manifeste lu au démarrage : sans lui, toutes les pages répondent 500) ; nginx les garde en cache un jour. Écrivez toujours `{% static %}` : un chemin écrit en dur garderait l'ancien fichier jusqu'à 24 h après une mise à jour. Les feuilles produites par l'application (`/couleurs-professeurs.css`, `/gestion/agenda/mes-couleurs.css`) ne sont pas des fichiers statiques. | `resco/settings.py`, `deploy/nginx/resco-locations.inc` |
 | **Migrations** | Une migration non réversible empêche le retour automatique de `upgrade.sh`. Procédez en deux temps (ajouter puis supprimer) et signalez-la dans le `CHANGELOG.md`. | [mise-a-jour.md](exploitation/mise-a-jour.md) |
 | **Instruments dans les tests** | La migration 0018 remplit la liste des instruments, mais le lanceur des tests (`resco/test_runner.py`) la vide après les migrations : un test part toujours d'une liste vide (champ en saisie libre). Créez les instruments dont le test a besoin ; ne comptez pas sur ceux de la migration. | `resco/test_runner.py`, `core/tests/test_instruments_depart.py` |
@@ -1384,10 +2036,10 @@ migration se fait dans la fenêtre **avril 2027 → avril 2028** (une à deux jo
 | **Bibliothèque `ldap3`** | Vingt pièges relevés et neutralisés, chacun couvert par un test : tableau ci-dessous. Ne modifiez la fabrique de connexion qu'en les relisant. | `accounts/directory.py` |
 | **Disjoncteur en mémoire** | `directory.py` garde **un seul** disjoncteur par processus : la variable de module `_blocked_until` (échéance sur l'horloge monotone), ouverte 30 s (`BREAKER_NETWORK_SECONDS`) ou 1 h (`BREAKER_SERVICE_SECONDS`) selon la cause. `_trip()` garde la plus lointaine des échéances : une panne courte ne raccourcit jamais un disjoncteur d'une heure. `_blocked_status` retient le statut de la panne qui l'a ouvert ou prolongé : tant qu'il est ouvert, toute tentative rend ce statut (`unavailable`, `service_rejected` ou `misconfigured`) avec `detail` = `breaker`, sans réseau. Les « deux états » de la conception (12.3) se réduisent à cela sans changer le comportement. `reset_state()` le ferme en entier. Un test qui simule une panne le laisse ouvert pour le test suivant : toute classe de test de l'annuaire hérite de `LdapTestMixin`, qui appelle `directory.reset_state()`. En production, un redémarrage, un `reload` ou le recyclage des processus le remet à zéro (voulu ; il y en a un par processus gunicorn). | `accounts/directory.py`, `accounts/tests/ldap_helpers.py` |
 | **Résolution DNS du contrôleur** | `ldap3` ne la borne pas. `_resolve_within()` résout donc le nom dans un fil **daemon** abandonné au bout de `budget.connect_timeout()` (3 s au plus), avant la connexion du compte de service (`_service_connection`) et de nouveau avant celle de l'agent ; sans réponse, refus `unavailable` / `dns` (rien n'est parti : jamais compté comme un échec) et disjoncteur de 30 s. Un seul fil à la fois par processus (`_pending_resolution`) : tant que le précédent est bloqué, refus immédiat, sans nouveau fil. Le résultat n'est pas transmis à `ldap3`, qui résout de nouveau (résidu accepté : un DNS qui tombe entre les deux n'est pas borné ; passer l'adresse par l'attribut privé `Server._address_info` a été écarté). L'étape « résolution » de `ldap_check` utilise `_resolve()` sans fil (commande lancée à la main ou par le minuteur, plafond de 5 minutes). | `accounts/directory.py` |
-| **Ordre des preuves de la page de l'annuaire** | Une nouvelle étape de refus se place **avant** le code (message unique, empreinte factice, aucun réseau) ou **après** (message précis). Jamais d'appel à l'annuaire avant le code valable. Le code n'est consommé (`consume_code`) qu'**après** la liaison. | `accounts/views.py` |
+| **Une seule page de connexion (0.7.0-rc10)** | Un compte de l'annuaire passe par `login_view` : refus **sans réseau** (compte inconnu, désactivé, verrouillé, pas encore activé : `_ldap_account_refusal`, empreinte factice), puis mot de passe vérifié par `check_ldap_password` (budget du compte), puis la page du code commune (`mfa_verify`, `mfa_recovery`). Ne remettez pas de page de connexion à part : l'usage demandé est une page unique. Tout refus donne `LOGIN_FAILED_MESSAGE`, sauf panne (`LDAP_UNAVAILABLE`) et erreur de réglage (`LDAP_MISCONFIGURED`). | `accounts/views.py` |
 | **Mot de passe d'annuaire** | Transmis en **octets UTF-8, tel que saisi** : aucune normalisation (piège P1), aucun `strip()` (le formulaire garde les espaces). Jamais stocké, jamais journalisé, `@sensitive_variables` partout où il passe. | `accounts/directory.py`, `accounts/forms.py` |
 | **Retour arrière avec des comptes de l'annuaire** | `rollback.sh` inverse la migration 0002 : les rattachements sont perdus et tous les comptes redeviennent locaux, à relier de nouveau. Avec `--ignorer-migrations`, l'ancien code voit un compte de l'annuaire comme « invité » : ne jamais lui renvoyer d'invitation (la contrainte `staffuser_ldap_no_password` fait échouer l'enregistrement d'un mot de passe). | [mise-a-jour.md, §11](exploitation/mise-a-jour.md#11-mises-à-jour-et-connexion-par-lannuaire-facultative) |
-| **Page « lien invalide » et comptes de l'annuaire** | Le conseil de `accounts/link_invalid.html` dépend seulement de l'adresse demandée (variable `ldap_activation`, posée par `_invalid_link` quand `purpose == "ldap_activation"`), jamais de l'état du compte : un lien d'activation propose « Connexion avec l'annuaire » et de demander un nouvel e-mail d'activation à l'administrateur ; les liens d'invitation et de réinitialisation gardent « Recevoir un nouveau lien » (« mot de passe oublié », qui n'envoie rien à un compte de l'annuaire). | `accounts/views.py`, `accounts/templates/accounts/link_invalid.html` |
+| **Page « lien invalide » et comptes de l'annuaire** | Le conseil de `accounts/link_invalid.html` dépend seulement de l'adresse demandée (variable `ldap_activation`, posée par `_invalid_link` quand `purpose == "ldap_activation"`), jamais de l'état du compte : un lien d'activation propose la page de connexion (bouton « Se connecter ») et de demander un nouvel e-mail d'activation à l'administrateur ; les liens d'invitation et de réinitialisation gardent « Recevoir un nouveau lien » (« mot de passe oublié », qui n'envoie rien à un compte de l'annuaire). | `accounts/views.py`, `accounts/templates/accounts/link_invalid.html` |
 
 ### Pièges de la bibliothèque `ldap3` 2.9.1 (P1 à P20)
 
@@ -1430,15 +2082,28 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
 2. Valider (`git commit`) : `scripts/build_release.sh` refuse de construire depuis un dépôt modifié.
 3. `scripts/build_release.sh` → `dist/resco-<version>.tar.gz` (à installer), `resco-<version>-source.tar.gz` (code
    source complet remis à la collectivité, ENF-02), `SHA256SUMS` (et `SHA256SUMS.sig` avec `--cle-signature`), et le
-   **kit remis à l'installateur**, `dist/Rendevo-kit-installation-<version>.zip` : les deux archives, les empreintes,
-   la procédure (`PROCEDURE-INSTALLATION.md`, et `PROCEDURE-INSTALLATION.pdf` avec `--procedure-pdf`), le guide simple
-   (`GUIDE-INSTALLATION-SIMPLE.md`) et `reponses-modele.conf` (`deploy/assistant.sh --modele`), à la racine du `.zip`
-   (installation pas à pas, §4). L'intégration continue produit les mêmes fichiers (sans le PDF).
-   **Le PDF de la procédure** se fait à partir de `docs/exploitation/installation-pas-a-pas.md`, avec l'outil de votre
-   choix, avant la construction : par exemple `pandoc docs/exploitation/installation-pas-a-pas.md -o /tmp/procedure.pdf`
-   (pandoc et un moteur PDF installés sur votre poste), ou la page du dépôt ouverte dans le navigateur puis « Imprimer
-   → Enregistrer au format PDF » ; puis `scripts/build_release.sh --procedure-pdf /tmp/procedure.pdf`. Sans PDF, la
-   construction le signale et le kit contient la procédure en texte seulement.
+   **kit**, `dist/kit-rendevo-<version>.zip`, le seul fichier remis à la DSI, pour tout (installation, mise à jour,
+   réinstallation) : un dossier `kit-rendevo-<version>/` (décompressé dans `/root` du serveur, rien ailleurs) avec les
+   deux archives, les empreintes, le **script de mise à jour sans question** `Rendevo-mise-a-jour-automatique-<version>.sh`
+   (`scripts/mise_a_jour_automatique.sh` avec la version et l'empreinte de l'archive d'installation écrites dedans),
+   le dossier d'exploitation en PDF (`DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf`), les guides en texte
+   (`PROCEDURE-INSTALLATION.md`, `GUIDE-INSTALLATION-SIMPLE.md`, `GUIDE-MISE-A-JOUR-SIMPLE.md`,
+   `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`), `reponses-modele.conf` (`deploy/assistant.sh --modele`),
+   `domaines-email-temporaires.txt` et `LISEZMOI.txt` (installation pas à pas, §4 ; dossier d'exploitation, annexe 1).
+   Le kit se vérifie tout seul sur le serveur, rien n'est à remettre à part : `sha256sum -c SHA256SUMS`, dans son
+   dossier, répond `OK` (dossier d'exploitation, étapes A4, B5, C5), et le script de mise à jour vérifie l'archive
+   avec l'empreinte écrite en lui.
+   L'intégration continue produit les mêmes fichiers, sans le PDF (`--sans-dossier-pdf`).
+   **Le dossier d'exploitation** (`docs/exploitation/dossier-exploitation.md`, charte documentaire de la DSI) est mis
+   en PDF par `scripts/fabriquer_dossier_pdf.sh`, que la construction appelle : en-tête et pied de page de la charte,
+   numéros de page du sommaire, `@VERSION@` remplacé par le contenu de `VERSION`. Il faut sur le poste : pandoc, node
+   avec playwright (et son Chromium), pdftotext (poppler-utils), la police Calibri ou Carlito
+   (fonts-crosextra-carlito) ; absents, la construction s'arrête dès le début. À chaque version : relire la section 1
+   (« Ce qui change dans la version … », titre et sommaire à la nouvelle version) ; à chaque changement du dossier
+   lui-même : sa version (`version-document`, ligne du tableau des versions). `scripts/tests/test_dossier.sh` vérifie
+   ces versions, le sommaire, que chaque message cité existe encore mot pour mot dans les scripts (un message changé
+   dans un script doit l'être aussi dans le dossier), que les fichiers de l'annexe 1 sont bien mis dans le kit, et
+   que le dossier ne fait rien déposer hors de `/root`.
 4. Transmettre à la DSI avec les empreintes ; essai en recette ; production avec `deploy/upgrade.sh`.
 
 ## 10. Où demander de l'aide

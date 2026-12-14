@@ -118,14 +118,12 @@ def accessibility(request):
 
 
 def about(request):
+    """Page publique « À propos ». Le numéro de version n'y est plus (version 0.7.0) : il ne sert qu'aux agents et à la
+    DSI, et apparaît dans le pied de page de l'espace agents (balise resco_version)."""
     return render(
         request,
         "resco/about.html",
-        {
-            "version": settings.RESCO_VERSION,
-            "author_name": settings.RESCO_AUTHOR_NAME,
-            "licensee_name": settings.RESCO_LICENSEE_NAME,
-        },
+        {"author_name": settings.RESCO_AUTHOR_NAME, "licensee_name": settings.RESCO_LICENSEE_NAME},
     )
 
 
@@ -153,7 +151,7 @@ _FALLBACK_500 = _FALLBACK.format(
     title="Une erreur est survenue",
     text="Le service rencontre un problème. Si vous étiez en train de réserver, regardez d'abord si vous avez reçu "
     "un e-mail de confirmation (il peut mettre quelques minutes à arriver). Sinon, réessayez dans quelques minutes "
-    "ou appelez le conservatoire.",
+    "ou adressez-vous au conservatoire.",
 )
 
 

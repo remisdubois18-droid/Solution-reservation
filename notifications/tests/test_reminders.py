@@ -412,7 +412,7 @@ class ReminderHardeningTests(NotificationTestCase):
         body = self._reminder_body(booking, paris(2026, 4, 6, 12, 0))
         self.assertNotIn("/rendez-vous/", body)
         self.assertEqual(PersonalLink.objects.filter(booking=booking, revoked_at__isnull=True).count(), 0)
-        self.assertIn("contacter le conservatoire", body)
+        self.assertIn("En cas d'empêchement, contactez le conservatoire au 04 70 00 00 00.", body)
 
     def test_adresse_corrigee_le_rappel_part_vers_la_nouvelle_adresse(self):
         from core.services.booking import Actor, update_booking

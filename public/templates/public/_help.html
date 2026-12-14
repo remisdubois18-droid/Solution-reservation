@@ -1,10 +1,16 @@
+{% comment %}
+Bloc « Bon à savoir » de l'accueil et des disponibilités : ce qui aide une famille avant de réserver, en premier la
+réservation de plusieurs enfants. Règle réelle : une réservation par élève ; la même adresse e-mail peut servir pour
+chacun ; seule limite, celle que l'administrateur peut fixer (Paramètres, « Rendez-vous à venir par adresse e-mail »,
+0 = sans limite par défaut), annoncée ici quand elle existe. Confirmation par e-mail exigée ou non, rappel envoyé ou
+non : selon les Paramètres.
+{% endcomment %}
 <aside class="select-help" aria-labelledby="help-title">
   <div class="help-symbol" aria-hidden="true">{% icon "music" %}</div>
-  <h2 id="help-title">Un temps pour progresser</h2>
-  <p>Les créneaux sont proposés selon les disponibilités et la durée définies par chaque professeur.</p>
+  <h2 id="help-title">{% texte "aide.titre" %}</h2>
   <ul class="help-list">
-    <li>{% icon "users" %}<span>Un formulaire par élève.<br>Une adresse e-mail peut servir à plusieurs enfants.</span></li>
-    <li>{% icon "mail" %}<span>Confirmation et rappel par e-mail.</span></li>
-    <li>{% icon "lock" %}<span>Un lien personnel pour consulter ou modifier votre rendez-vous.</span></li>
+    <li>{% icon "users" %}<span><strong>Plusieurs enfants&nbsp;?</strong> Faites une réservation par enfant, avec la même adresse e-mail{% if site.max_active_bookings_per_email %} (jusqu'à {{ site.max_active_bookings_per_email }} rendez-vous à venir par adresse){% endif %}.</span></li>
+    <li>{% icon "mail" %}<span>{% if site.require_email_confirmation %}Chaque réservation se confirme depuis l'e-mail reçu{% else %}Confirmation par e-mail{% endif %}{% if site.reminder_hours %}, puis un rappel avant le rendez-vous{% endif %}.</span></li>
+    <li>{% icon "lock" %}<span>{% texte "aide.lien_personnel" %}</span></li>
   </ul>
 </aside>

@@ -70,9 +70,9 @@ urlpatterns = [
     path("reservations/annulation-en-masse/confirmer", bulk.bulk_confirm, name="bulk_confirm"),
     path("reservations/annulation-en-masse/<int:pk>/", bulk.bulk_result, name="bulk_result"),
     path("notifications", views.notifications, name="notifications"),
-    # Lien avec Outlook (menu « Mon compte ») : adresse d'abonnement du professeur, invitations, aide pas à pas.
-    path("outlook/", outlook.outlook_link, name="outlook"),
-    path("outlook/changer/", outlook.outlook_renew, name="outlook_renew"),
-    path("outlook/desactiver/", outlook.outlook_revoke, name="outlook_revoke"),
-    path("outlook/aide/", outlook.outlook_help, name="outlook_help"),
+    # Anciennes pages du lien avec Outlook (retiré) : elles mènent à l'agenda avec un message, sans rien écrire.
+    path("outlook/", outlook.retired_page, name="outlook"),
+    path("outlook/changer/", outlook.retired_page, name="outlook_renew"),
+    path("outlook/desactiver/", outlook.retired_page, name="outlook_revoke"),
+    path("outlook/aide/", outlook.retired_page, name="outlook_help"),
 ]

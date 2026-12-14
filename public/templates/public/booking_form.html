@@ -10,8 +10,12 @@
   <div class="page-heading">
     <div>
       <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span> {{ site.service_name }}</div>
-      <h1>Réserver ce créneau</h1>
-      <p>Renseignez les informations de l'élève, vérifiez le récapitulatif puis confirmez la réservation.</p>
+      <h1>{% texte "formulaire.titre" %}</h1>
+      {% if email_step %}
+        <p>Renseignez les informations de l'élève et vérifiez le récapitulatif. Vous recevrez ensuite un e-mail pour confirmer la réservation.</p>
+      {% else %}
+        <p>Renseignez les informations de l'élève, vérifiez le récapitulatif puis confirmez la réservation.</p>
+      {% endif %}
     </div>
   </div>
   {% include "public/_steps.html" %}
@@ -23,7 +27,7 @@
         <h2 id="notice-title">{{ notice.title }}</h2>
         <p>{{ notice.text }}</p>
         {% if notice.link %}<p><a class="button secondary" href="{{ notice.link.url }}">{{ notice.link.label }}</a></p>{% endif %}
-        {% if notice.contact %}{% include "public/_contact.html" %}{% endif %}
+        {% if notice.contact %}{% include "resco/_contact.html" with contact_lead=notice.contact %}{% endif %}
       </div>
     {% endif %}
     {% if error_list %}
@@ -43,7 +47,7 @@
           <span class="overline">Votre créneau</span>
           <div class="teacher-name">{{ teacher.display_name }}</div>
           <div class="summary-date">{{ slot.starts_at|local_day|capfirst_fr }}</div>
-          <div class="summary-time">{{ slot.start_label }} – {{ slot.end_label }} <span class="small">· {{ slot.duration }} min</span></div>
+          <div class="summary-time">{{ slot.start_label }} – {{ slot.end_label }} <span class="small">· {{ slot.short_duration_label }}</span></div>
           {% if slot.priority %}<div class="summary-flag"><span class="priority-badge">{% icon "star" %}Prioritaire</span>{% if slot.is_replaceable %} <span class="replaceable-badge">Déjà réservé</span>{% endif %}</div>{% endif %}
         </div>
       {% endif %}
@@ -88,8 +92,8 @@
                 <button class="button" type="submit" name="choisir_creneau" value="1" formnovalidate>Continuer avec ce créneau {% icon "right" %}</button>
               </div>
             {% else %}
-              <p>Aucun autre créneau n'est libre prochainement pour ce professeur. Contactez le conservatoire pour organiser votre rendez-vous.</p>
-              {% include "public/_contact.html" %}
+              <p>Aucun autre créneau n'est libre prochainement pour ce professeur.</p>
+              {% include "resco/_contact.html" with contact_lead="Pour organiser votre rendez-vous" %}
               <p><a href="{{ back_url }}">Voir les disponibilités du professeur</a></p>
             {% endif %}
           </section>
@@ -97,7 +101,7 @@
 
         {% comment %}Sans créneau ni solution de repli, il n'y a rien à envoyer : on n'affiche pas de champs.{% endcomment %}
         {% if slot or alternatives %}
-          <h2>Les informations de l'élève</h2>
+          <h2>{% texte "formulaire.titre_eleve" %}</h2>
           <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires. Le créneau sera revérifié à la confirmation.</p>
           <div class="form-grid">
             {% include "public/_field.html" with field=form.student_last_name %}
@@ -126,7 +130,7 @@
           <strong>Vos données personnelles.</strong>
           Responsable du traitement&nbsp;: {{ site.organization_name }}.
           Les informations saisies servent uniquement à organiser ce rendez-vous et à vous envoyer sa confirmation.
-          Elles sont consultées par les agents habilités du conservatoire, et le professeur peut recevoir par e-mail le nom, le prénom et l'instrument de l'élève{% if slot.priority %}, ainsi que la réponse à la question du créneau prioritaire{% endif %}.
+          Elles sont consultées par les agents autorisés du conservatoire, et le professeur peut recevoir par e-mail le nom, le prénom et l'instrument de l'élève{% if slot.priority %}, ainsi que la réponse à la question du créneau prioritaire{% endif %}.
           Elles sont conservées {{ site.retention_months }} mois après le rendez-vous.
           Vous pouvez demander à les consulter, les corriger ou les supprimer depuis le lien personnel qui vous sera envoyé par e-mail, ou en contactant le conservatoire{% if site.dpo_contact %} ou le délégué à la protection des données ({{ site.dpo_contact|email_links }}){% endif %}.
           <a href="{% url 'privacy' %}"{% if is_embed %} target="_blank" rel="noopener"{% endif %}>Lire la page Confidentialité{% if is_embed %}<span class="sr-only"> (s'ouvre dans un nouvel onglet)</span>{% endif %}</a>
@@ -138,20 +142,26 @@
             <span>Professeur&nbsp;: {{ teacher.display_name }}</span>
             <span>Date&nbsp;: {{ slot.starts_at|local_day }}</span>
             <span>Horaire&nbsp;: {{ slot.start_label }} – {{ slot.end_label }}</span>
-            <span>Durée&nbsp;: {{ slot.duration }} minutes</span>
+            <span>Durée&nbsp;: {{ slot.duration_label }}</span>
             {% if slot.priority %}<span>Créneau prioritaire&nbsp;: répondez à la question ci-dessus</span>{% endif %}
           </section>
+          {% if email_step %}
+            {% comment %}Confirmation par e-mail exigée : dit AVANT l'envoi ce qui se passera, et en combien de temps (SiteSettings.confirmation_minutes), ou jusqu'à quand si le rendez-vous commence avant la fin de ce délai (confirmation_until). Le bouton annonce l'e-mail, pas une réservation déjà confirmée.{% endcomment %}
+            <div class="inline-notice email-step-note" id="email-step-note">
+              {% icon "mail" %}<p><strong>Encore une étape après ce formulaire.</strong> Vous recevrez à l'adresse indiquée un e-mail avec un lien. La réservation ne sera définitive qu'une fois confirmée depuis ce lien, {% if confirmation_until %}avant le {{ confirmation_until|local_day }} à {{ confirmation_until|local_time }}{% else %}dans un délai de {{ confirmation_delay }}{% endif %}&nbsp;; sans confirmation, elle est annulée.</p>
+            </div>
+          {% endif %}
           <p class="subtle small" data-antirobot-status role="status"></p>
           <noscript>
             <div class="inline-warning">
               <strong>JavaScript est nécessaire pour confirmer en ligne.</strong>
-              Il permet de vérifier, sans rien vous demander, que vous n'êtes pas un robot. Vous pouvez aussi contacter le conservatoire pour organiser votre rendez-vous.
-              {% include "public/_contact.html" %}
+              Il permet de vérifier, sans rien vous demander, que vous n'êtes pas un robot.
+              {% include "resco/_contact.html" with contact_lead="Pour réserver sans JavaScript" %}
             </div>
           </noscript>
           <div class="button-row">
             <a class="button quiet" href="{{ back_url }}">{% icon "left" %} Changer de créneau</a>
-            <button class="button" type="submit">Confirmer la réservation {% icon "check" %}</button>
+            <button class="button" type="submit"{% if email_step %} aria-describedby="email-step-note"{% endif %}>{{ submit_label }} {% if email_step %}{% icon "mail" %}{% else %}{% icon "check" %}{% endif %}</button>
           </div>
         {% endif %}
 

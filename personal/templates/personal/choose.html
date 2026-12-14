@@ -11,7 +11,7 @@ puis le créneau choisi avec la question d'un créneau prioritaire. Les liens po
     <div>
       <div class="eyebrow">{% icon "lock" %} Accès personnel</div>
       <h1>Choisir un autre créneau</h1>
-      <p>Un créneau de {{ summary.duration }}&nbsp;minutes avec {{ summary.teacher_name }}, pour {{ summary.student_name }}. Vos informations sont déjà enregistrées&nbsp;: rien à ressaisir.</p>
+      <p>Un créneau avec {{ summary.teacher_name }}, pour {{ summary.student_name }}. Vos informations sont déjà enregistrées&nbsp;: rien à ressaisir.</p>
     </div>
   </div>
 
@@ -94,14 +94,11 @@ puis le créneau choisi avec la question d'un créneau prioritaire. Les liens po
       <button type="submit" class="button secondary">Afficher</button>
     </form>
 
-    <div class="availability-caption">
-      <span>{% icon "check" %} Uniquement les créneaux disponibles</span>
-      <span>Heure de Paris</span>
-    </div>
+    {% include "public/_availability_caption.html" %}
 
     <h3 id="creneaux" tabindex="-1" class="slots-title">{{ selected_day|local_day|capfirst_fr }}</h3>
     {% if has_slots %}
-      <div class="slot-list">{% include "public/_slot_list.html" with slot_day=selected_day %}</div>
+      <div class="slot-list">{% include "public/_slot_list.html" with slot_day=selected_day contact_lead="Pour organiser un autre rendez-vous" %}</div>
     {% else %}
       <div class="empty-state">
         <div class="empty-icon">{% icon "calendar" %}</div>

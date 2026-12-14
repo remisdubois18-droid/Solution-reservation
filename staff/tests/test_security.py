@@ -101,7 +101,7 @@ class CsrfTests(ActionTestCase):
                 {"student_last_name": "X", "student_first_name": "Y", "instrument": "Z"},
             ),
             ("staff:booking_move", (self.b.pk,), {"prof": self.alice.pk, "creneau": "2035-03-06T10:00:00+01:00"}),
-            ("staff:booking_cancel", (self.b.pk,), {"prevenir": "on"}),
+            ("staff:booking_cancel", (self.b.pk,), {"prevenir": "on", "motif": "Professeur absent"}),
             ("staff:booking_attendance", (self.b.pk,), {"statut": "attended"}),
             ("staff:booking_link", (self.b.pk,), {"nouveau_lien": "on"}),
             ("staff:booking_create", (), {"prof": self.alice.pk, "creneau": "2035-03-06T10:00:00+01:00"}),
@@ -132,7 +132,7 @@ class CsrfTests(ActionTestCase):
         token = self.token_of(page.content.decode())
         response = self.strict.post(
             self.url("staff:booking_cancel", self.b.pk),
-            {"version": self.b.version, "prevenir": "on", "csrfmiddlewaretoken": token},
+            {"version": self.b.version, "prevenir": "on", "motif": "Professeur absent", "csrfmiddlewaretoken": token},
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.refresh(self.b).status, Booking.Status.CANCELLED)
@@ -245,7 +245,7 @@ class RedirectionsTests(ActionTestCase):
                 email=FAMILY_EMAIL,
                 next=nxt,
             ),
-            self.post("staff:booking_cancel", future_b, prevenir="on", next=nxt),
+            self.post("staff:booking_cancel", future_b, motif="Professeur absent", prevenir="on", next=nxt),
             self.post(
                 "staff:booking_move",
                 future_c,

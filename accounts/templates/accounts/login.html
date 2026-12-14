@@ -6,7 +6,7 @@
     <div class="login-header">
       <div class="eyebrow">Espace réservé aux agents</div>
       <h1>Connexion au conservatoire</h1>
-      <p>Consultez les rendez-vous et gérez votre planning selon vos habilitations.</p>
+      <p>Consultez les rendez-vous et gérez votre agenda selon vos droits.</p>
     </div>
     {% include "accounts/_session_expired.html" %}
     {% include "accounts/_error_summary.html" %}
@@ -16,13 +16,11 @@
       {% include "accounts/_field.html" with field=form.email %}
       {% include "accounts/_field.html" with field=form.password %}
       <button class="button full" type="submit">Se connecter {% icon "arrow" %}</button>
+      {% if ldap_enabled %}<p class="form-note">Votre compte est relié à l'annuaire de la collectivité&nbsp;? Saisissez le mot de passe de votre session (celui de votre poste de travail).</p>{% endif %}
       <p class="form-note">Une double authentification vous sera demandée à l'étape suivante. Après plusieurs essais infructueux, la connexion est suspendue quelques minutes.</p>
     </form>
     {% if oidc_enabled %}
       <p class="login-footer">Vous avez un compte Microsoft de la collectivité relié à cet espace&nbsp;? Utilisez la page <a class="link-action" href="{% url 'accounts:oidc_login' %}{% if next_url %}?suite={{ next_url|urlencode }}{% endif %}">Connexion avec le compte Microsoft</a>.</p>
-    {% endif %}
-    {% if ldap_enabled %}
-      <p class="login-footer">Vous avez un compte de l'annuaire de la collectivité&nbsp;? Utilisez la page <a class="link-action" href="{% url 'accounts:ldap_login' %}{% if next_url %}?suite={{ next_url|urlencode }}{% endif %}">Connexion avec l'annuaire</a>.</p>
     {% endif %}
     <p class="login-footer">
       <a class="link-action" href="{% url 'accounts:password_reset_request' %}">Mot de passe oublié&nbsp;?</a><br>

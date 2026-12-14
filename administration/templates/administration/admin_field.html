@@ -2,6 +2,8 @@
 Un champ de formulaire : libellé, aide, erreur, champ. À inclure avec `field=form.nom`.
 Les identifiants aide-… / erreur-… sont repris par aria-describedby (administration/forms_admin.py).
 Trois présentations : groupe de cases ou de boutons radio (fieldset), case à cocher seule, champ simple.
+`more_help` (attribut facultatif du champ, posé par le formulaire) : explications longues derrière « En savoir plus »
+(élément details, sans script) ; la phrase d'aide (`help_text`), reliée au champ, dit seulement quoi faire.
 {% endcomment %}
 {% if field.field.widget.use_fieldset %}
   <fieldset class="field choice-group" id="{{ field.auto_id }}" tabindex="-1"{% if field.help_text or field.errors %} aria-describedby="{% if field.help_text %}aide-{{ field.html_name }}{% endif %}{% if field.errors %} erreur-{{ field.html_name }}{% endif %}"{% endif %}>
@@ -17,6 +19,7 @@ Trois présentations : groupe de cases ou de boutons radio (fieldset), case à c
         <div class="checkbox-row"><label for="{{ choice.id_for_label }}">{{ choice.tag }}<span>{{ choice.choice_label }}</span></label></div>
       {% endfor %}
     </div>
+    {% if field.field.more_help %}<details class="more-help"><summary>En savoir plus<span class="sr-only"> sur «&nbsp;{{ field.label }}&nbsp;»</span></summary><p>{{ field.field.more_help }}</p></details>{% endif %}
   </fieldset>
 {% elif field.field.widget.input_type == "checkbox" %}
   <div class="field">
@@ -27,6 +30,7 @@ Trois présentations : groupe de cases ou de boutons radio (fieldset), case à c
         {% for error in field.errors %}<li><span class="error-prefix">Erreur&nbsp;:</span> {{ error }}</li>{% endfor %}
       </ul>
     {% endif %}
+    {% if field.field.more_help %}<details class="more-help"><summary>En savoir plus<span class="sr-only"> sur «&nbsp;{{ field.label }}&nbsp;»</span></summary><p>{{ field.field.more_help }}</p></details>{% endif %}
   </div>
 {% else %}
   <div class="field">
@@ -38,5 +42,6 @@ Trois présentations : groupe de cases ou de boutons radio (fieldset), case à c
       </ul>
     {% endif %}
     {{ field }}
+    {% if field.field.more_help %}<details class="more-help"><summary>En savoir plus<span class="sr-only"> sur «&nbsp;{{ field.label }}&nbsp;»</span></summary><p>{{ field.field.more_help }}</p></details>{% endif %}
   </div>
 {% endif %}

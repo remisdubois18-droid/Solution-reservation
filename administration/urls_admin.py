@@ -7,10 +7,14 @@ administrateurs. Les actions qui modifient des données n'acceptent que la méth
 from django.urls import path
 
 from administration import views_admin as views
-from administration import views_blocklist, views_oidc, views_rgpd
+from administration import views_blocklist, views_guides, views_oidc, views_rgpd, views_texts
 
 urlpatterns = [
+    # « À traiter » (adresse de l'ancien accueil, inchangée) et « Que voulez-vous faire ? »
     path("", views.home, name="home"),
+    path("que-voulez-vous-faire", views.tasks, name="tasks"),
+    # Guides d'utilisation (docs/utilisateur), lus depuis « Que voulez-vous faire ? »
+    path("guides/<slug:name>", views_guides.guide, name="guide"),
     # Comptes des agents
     path("comptes", views.users, name="users"),
     path("comptes/nouveau", views.user_create, name="user_create"),
@@ -33,23 +37,34 @@ urlpatterns = [
     # Professeurs
     path("professeurs", views.teachers, name="teachers"),
     path("professeurs/nouveau", views.teacher_create, name="teacher_create"),
+    path("professeurs/ordre", views.teacher_order, name="teacher_order"),
     path("professeurs/<int:pk>", views.teacher_edit, name="teacher_edit"),
     path("professeurs/<int:pk>/activation", views.teacher_toggle, name="teacher_toggle"),
     path("professeurs/<int:pk>/ordre", views.teacher_move, name="teacher_move"),
     path("professeurs/<int:pk>/supprimer", views.teacher_delete, name="teacher_delete"),
-    # Lien avec Outlook : adresse d'abonnement d'agenda du professeur (core/services/outlook.py)
+    # Anciennes adresses du lien avec Outlook (retiré) : retour à la fiche du professeur, sans rien écrire.
     path("professeurs/<int:pk>/outlook", views.teacher_outlook, name="teacher_outlook"),
-    path("professeurs/<int:pk>/outlook/changer", views.teacher_outlook_renew, name="teacher_outlook_renew"),
-    path("professeurs/<int:pk>/outlook/desactiver", views.teacher_outlook_revoke, name="teacher_outlook_revoke"),
-    # Listes : instruments et classes (kind = « instruments » ou « classes »)
+    path("professeurs/<int:pk>/outlook/changer", views.teacher_outlook, name="teacher_outlook_renew"),
+    path("professeurs/<int:pk>/outlook/desactiver", views.teacher_outlook, name="teacher_outlook_revoke"),
+    # « Formulaire de réservation » : listes que les familles remplissent (kind = « instruments » ; « classes » :
+    # ancienne liste, ses adresses ramènent à la page)
     path("listes", views.lists, name="lists"),
+    path("listes/<slug:kind>/ordre", views.list_order, name="list_order"),
     path("listes/<slug:kind>/<int:pk>", views.list_item_edit, name="list_item_edit"),
     path("listes/<slug:kind>/<int:pk>/activation", views.list_item_toggle, name="list_item_toggle"),
     path("listes/<slug:kind>/<int:pk>/ordre", views.list_item_move, name="list_item_move"),
     path("listes/<slug:kind>/<int:pk>/supprimer", views.list_item_delete, name="list_item_delete"),
-    # Paramètres du site et intégration dans d'autres sites
+    # Réglages : la liste des sujets (adresse inchangée), une page par sujet, l'intégration (code et sites autorisés)
     path("parametres", views.site_settings, name="settings"),
+    path("parametres/<slug:subject>", views.settings_subject, name="settings_subject"),
     path("integration", views.embed, name="embed"),
+    # Textes du site : administrateurs qui ont le droit « Modifier les textes du site » (fiche de leur compte)
+    path("textes-du-site", views_texts.site_texts_page, name="site_texts"),
+    path("textes-du-site/<str:key>", views_texts.site_text_edit, name="site_text_edit"),
+    path("textes-du-site/<str:key>/texte-d-origine", views_texts.site_text_reset, name="site_text_reset"),
+    # Données et sécurité : la liste des pages, et ses trois sujets de réglages
+    path("donnees-et-securite", views.data_security, name="data_security"),
+    path("donnees-et-securite/<slug:subject>", views.data_settings, name="data_settings"),
     # File des e-mails
     path("courriels", views.mail_queue, name="mail"),
     path("courriels/tout-renvoyer", views.mail_retry_all, name="mail_retry_all"),

@@ -215,7 +215,7 @@ class SecurityPageTests(AdminTestCase):
                 self.assertIn(f'value="{code}"', menu)  # la valeur technique reste celle du formulaire…
                 self.assertNotIn(f">{code}<", menu)  # … mais jamais le texte affiché
         self.assertIn("Purge automatique des anciennes données", menu)
-        self.assertIn("Échec d'envoi d'un e-mail", menu)
+        self.assertIn("E-mail en échec (abandonné après plusieurs essais)", menu)
 
     def test_valeurs_de_detail_traduites(self):
         security.log_event("login_failed", None, user=self.agent, reason="bad_password", email_fp="abcd1234")
@@ -253,3 +253,55 @@ class SecurityPageTests(AdminTestCase):
         self.assertIn(f"Rendez-vous anonymisés{NBSP}: 2", page)
         self.assertIn(f"Entrées du journal de sécurité supprimées{NBSP}: 7", page)
         self.assertNotIn("security_events", page)
+
+
+class NomsRetenusDuJournalTests(AdminTestCase):
+    """Le journal nomme les choses comme les écrans : le champ de la page Intégration, et des créneaux prioritaires
+    (nom 1) ou ponctuels (nom 2) selon leur type."""
+
+    def security_page(self):
+        response = self.client.get(url("security"))
+        self.assertEqual(response.status_code, 200)
+        return html.unescape(response.content.decode())
+
+    def test_sites_autorises_meme_libelle_que_la_page_integration(self):
+        from administration.forms_admin import SiteSettingsForm
+        from administration.views_journal import FIELD_LABELS
+
+        form_label = str(SiteSettingsForm(subject="integration").fields["embed_allowed_origins"].label)
+        self.assertTrue(form_label.startswith(FIELD_LABELS["embed_allowed_origins"]), form_label)
+        response = self.client.post(url("embed"), {"embed_allowed_origins": "https://www.montlucon.example"})
+        self.assertEqual(response.status_code, 302)
+        page = self.security_page()
+        self.assertIn(f"Sites autorisés à afficher la réservation{NBSP}: aucun → https://www.montlucon.example", page)
+        self.assertNotIn("Sites autorisés à intégrer", page)
+
+    def test_numero_des_creneaux_selon_leur_type(self):
+        log = security.log_event
+        log("availability_open_added", None, user=self.admin, teacher=1, opening=2, priority=True)
+        log("availability_open_added", None, user=self.admin, teacher=1, opening=3, priority=False)
+        log("availability_open_updated", None, user=self.admin, teacher=1, opening=4, after={"priority": True})
+        log("availability_open_deleted", None, user=self.admin, teacher=1, opening=5)
+        page = self.security_page()
+        self.assertIn(f"Créneaux prioritaires n°{NBSP}: 2", page)
+        self.assertIn(f"Créneaux ponctuels n°{NBSP}: 3", page)
+        self.assertIn(f"Créneaux prioritaires n°{NBSP}: 4", page)
+        self.assertIn(f"Créneaux n°{NBSP}: 5", page)  # détail qui ne dit pas le type : rien de faux n'est écrit
+        self.assertNotIn(f"Créneaux ponctuels n°{NBSP}: 2", page)
+
+    def test_champ_active_selon_l_evenement(self):
+        # « active » dans les changements d'une fiche : « Proposé dans le formulaire » pour un instrument ou une
+        # classe ; « Réservation ouverte » reste celui d'un professeur (entrées écrites avant que sa fiche ne l'ait
+        # plus, et bouton « Retirer de la réservation »).
+        from administration.views_journal import detail_lines
+
+        changes = {"changes": {"active": {"old": True, "new": False}}}
+        self.assertEqual(
+            detail_lines(changes, {}, kind="admin_list_item_updated"), [f"Proposé dans le formulaire{NBSP}: oui → non"]
+        )
+        self.assertEqual(
+            detail_lines(changes, {}, kind="admin_teacher_updated"), [f"Réservation ouverte{NBSP}: oui → non"]
+        )
+        self.assertEqual(
+            detail_lines({"active": False}, {}, kind="admin_teacher_activation"), [f"Réservation ouverte{NBSP}: non"]
+        )

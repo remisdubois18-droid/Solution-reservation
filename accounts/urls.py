@@ -5,9 +5,9 @@ et par les autres modules : ne pas les renommer. Les préfixes des pages ouverte
 visiteurs non connectés sont déclarés dans core.middleware.STAFF_PUBLIC_PREFIXES ;
 « mot-de-passe » (changement du mot de passe) n'en fait volontairement pas partie.
 
-Les deux pages de l'annuaire (ldap_login, ldap_activation) commencent par « connexion » :
-elles sont donc publiques et soumises aux limites de nginx sans rien changer ailleurs. Elles
-répondent 404 tant que la connexion par l'annuaire est désactivée (RESCO_LDAP_URI vide).
+Les adresses de l'annuaire (ldap_activation, et les anciennes ldap_login et ldap_recovery renvoyées vers la page
+de connexion commune) commencent par « connexion » : elles sont donc publiques et soumises aux limites de nginx
+sans rien changer ailleurs. Elles répondent 404 tant que la connexion par l'annuaire est désactivée.
 Les trois pages du compte Microsoft (oidc_login, oidc_callback, oidc_activation, accounts/views_oidc.py) suivent
 la même règle, avec RESCO_OIDC_ISSUER.
 """

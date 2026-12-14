@@ -21,7 +21,8 @@ urlpatterns = [
     path("anti-robot/defi", core_views.antirobot_challenge, name="antirobot_challenge"),
     # Couleurs des professeurs en feuille de style (aucun attribut « style » dans les pages : CSP).
     path("couleurs-professeurs.css", core_views.teacher_colors_css, name="teacher_colors"),
-    # Abonnement d'agenda d'un professeur pour Outlook (adresse secrète ; jeton masqué dans les journaux).
+    # Ancienne adresse d'abonnement d'agenda d'un professeur pour Outlook (lien retiré) : « introuvable » pour tout
+    # jeton, gardée pour les agendas déjà abonnés (jeton toujours masqué dans les journaux).
     path("calendrier/<str:token>.ics", views_outlook.calendar_feed, name="calendar_feed"),
     path("confidentialite", core_views.privacy, name="privacy"),
     path("accessibilite", core_views.accessibility, name="accessibility"),

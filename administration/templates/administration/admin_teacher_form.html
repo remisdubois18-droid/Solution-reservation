@@ -1,8 +1,39 @@
 {% extends "administration/admin_base.html" %}
+{% comment %}
+Ajout (teacher=None) et fiche d'un professeur (views_teachers.teacher_create, teacher_edit).
+Fiche : en tête, l'état et le lien « Disponibilités », puis « Retirer de la réservation » / « Remettre dans la
+réservation » (POST + jeton CSRF, sans confirmation, bouton qui n'est pas rouge) et la durée habituelle d'un
+rendez-vous, qui se règle dans les Disponibilités (lien « Changer » vers la section #duree) ; si des horaires ou des
+créneaux ont leur propre durée, une phrase le dit dessous (views_teachers.own_durations_note), sans les énumérer. L'ordre se change sur la page « Changer
+l'ordre » de la liste : le champ numérique a quitté la fiche. À l'ajout, la durée et « Réservation ouverte aux familles »
+restent demandés (TeacherCreateForm). L'état s'écrit sans accord (« Réservation ouverte », « Hors réservation ») : le
+genre du professeur n'est pas connu.
+{% endcomment %}
 {% block extra_head %}{{ block.super }}{% teacher_colors_stylesheet %}{% endblock %}
 {% block admin_content %}
   <p><a class="back-link" href="{% url 'administration:teachers' %}">&larr; Retour à la liste des professeurs</a></p>
   <div class="section-stack">
+    {% if teacher %}
+      <section class="panel panel-padded teacher-head" aria-labelledby="teacher-head-title">
+        <h2 id="teacher-head-title" class="sr-only">Disponibilités et réservation</h2>
+        <div class="teacher-head-state">
+          {% if teacher.active %}<span class="status-badge active">Réservation ouverte</span>{% else %}<span class="status-badge inactive">Hors réservation</span>{% endif %}
+          <dl class="detail-list">
+            <div><dt>Durée habituelle</dt><dd>{{ teacher.default_duration }}&nbsp;minutes · <a href="{{ duration_url }}">Changer<span class="sr-only"> la durée habituelle d'un rendez-vous {{ teacher.display_name|de }}</span></a>{% if own_durations_note %}<span class="detail-note">{{ own_durations_note }}</span>{% endif %}</dd></div>
+            <div><dt>Rendez-vous à venir</dt><dd>{{ bookings_upcoming }}</dd></div>
+          </dl>
+        </div>
+        <div class="button-row">
+          <a class="button" href="{{ availability_url }}">{% icon "calendar" %} Disponibilités</a>
+          <a class="button secondary" href="{{ priority_url }}">{% icon "star" %} Ajouter des créneaux prioritaires</a>
+          <form method="post" action="{% url 'administration:teacher_toggle' pk=teacher.pk %}">
+            {% csrf_token %}<input type="hidden" name="next" value="{{ here }}"><input type="hidden" name="active" value="{{ teacher.active|yesno:'0,1' }}">
+            <button class="button secondary" type="submit">{% if teacher.active %}Retirer de la réservation{% else %}Remettre dans la réservation{% endif %}</button>
+          </form>
+        </div>
+      </section>
+    {% endif %}
+
     <form class="panel panel-padded admin-form" method="post" novalidate>
       {% csrf_token %}
       {% include "administration/admin_errors.html" %}
@@ -16,23 +47,21 @@
       </section>
 
       <section class="form-section" aria-labelledby="teacher-booking-title">
-        <h2 id="teacher-booking-title">Rendez-vous et affichage</h2>
-        <div class="form-grid">
-          {% include "administration/admin_field.html" with field=form.default_duration %}
-          {% include "administration/admin_field.html" with field=form.position %}
-        </div>
+        <h2 id="teacher-booking-title">{% if teacher %}Couleur dans l'agenda{% else %}Rendez-vous et affichage{% endif %}</h2>
+        {% if not teacher %}{% include "administration/admin_field.html" with field=form.default_duration %}{% endif %}
         {% include "administration/admin_field.html" with field=form.color %}
         <p class="color-check" data-contrast-output data-contrast-source="{{ form.color.id_for_label }}">
           <span class="swatch swatch-large{% if teacher %} {{ teacher.pk|teacher_color_class }}{% endif %}" aria-hidden="true" data-swatch></span>
         </p>
-        {% include "administration/admin_field.html" with field=form.active %}
+        {% if not teacher %}{% include "administration/admin_field.html" with field=form.active %}{% endif %}
       </section>
 
       {% if not teacher %}
         <section class="form-section" aria-labelledby="teacher-account-title">
           <h2 id="teacher-account-title">Compte de l'espace agents</h2>
-          <p>Le professeur reçoit un compte pour voir et gérer ses rendez-vous (confirmer, déplacer, annuler). Il est créé en même temps que le professeur.</p>
+          <p>Le professeur reçoit un compte pour voir et gérer ses rendez-vous (confirmer, déplacer, annuler). Il est créé en même temps que le professeur. Si la personne a déjà un compte (même adresse e-mail), la page propose de lui relier ce professeur.</p>
           {% include "administration/admin_field.html" with field=form.account_email %}
+          {% if form.existing_account %}{% include "administration/admin_field.html" with field=form.link_account %}{% endif %}
           {% include "administration/admin_field.html" with field=form.account_all_teachers %}
           {% include "administration/admin_field.html" with field=form.account_contacts %}
         </section>
@@ -54,15 +83,7 @@
     </form>
 
     {% if teacher %}
-      <section class="panel panel-padded" aria-labelledby="teacher-availability-title">
-        <h2 id="teacher-availability-title">Disponibilités</h2>
-        <p>Les créneaux proposés aux familles viennent des horaires hebdomadaires, des ouvertures ponctuelles et des fermetures de ce professeur.</p>
-        <div class="button-row">
-          <a class="button secondary" href="{% url 'administration:availability' %}?prof={{ teacher.pk }}">Gérer ses disponibilités</a>
-        </div>
-      </section>
-
-      <section class="panel panel-padded" aria-labelledby="teacher-account-title">
+      <section class="panel panel-padded" id="compte" aria-labelledby="teacher-account-title">
         <h2 id="teacher-account-title">Compte de l'espace agents</h2>
         {% if linked_accounts %}
           <ul class="action-list">
@@ -70,62 +91,22 @@
               <li>
                 <div>
                   <strong>{{ item.account.full_name }}</strong>
-                  <p>{{ item.account.email }} · {% if not item.account.is_active %}compte désactivé{% elif item.invited %}invitation envoyée, mot de passe pas encore choisi{% else %}compte actif{% endif %}</p>
+                  <p>{{ item.account.email }} · {% if not item.account.is_active %}compte désactivé{% elif item.invited %}invitation en attente{% else %}compte actif{% endif %}</p>
                 </div>
-                <a class="button secondary" href="{% url 'administration:user_edit' pk=item.account.pk %}">Voir le compte<span class="sr-only"> {{ item.account.full_name|de }}</span></a>
+                <a class="button secondary" href="{% url 'administration:user_edit' pk=item.account.pk %}">Ouvrir le compte<span class="sr-only"> {{ item.account.full_name|de }}</span></a>
               </li>
             {% endfor %}
           </ul>
         {% else %}
           <p><strong>Ce professeur n'a pas de compte</strong>&nbsp;: il ne peut ni voir ni gérer ses rendez-vous (confirmer, déplacer, annuler).</p>
           <div class="button-row">
-            <a class="button" href="{{ new_account_url }}">Créer son compte</a>
+            <a class="button" href="{{ new_account_url }}">Créer un compte<span class="sr-only"> pour {{ teacher.display_name }}</span></a>
           </div>
         {% endif %}
       </section>
 
-      {% if outlook %}
-        <section class="panel panel-padded" id="lien-outlook" aria-labelledby="teacher-outlook-title">
-          <h2 id="teacher-outlook-title">Lien avec Outlook</h2>
-          {% if outlook.feed_enabled %}
-            {% if outlook.feed %}
-              <div class="field">
-                <label for="outlook-address">Adresse d'abonnement d'agenda</label>
-                <div class="field-help" id="outlook-address-help">À transmettre au professeur seulement&nbsp;: toute personne qui la connaît voit ses rendez-vous. Le professeur la retrouve aussi dans «&nbsp;Mon compte&nbsp;», «&nbsp;Lien avec Outlook&nbsp;».</div>
-                <input id="outlook-address" class="code-box" type="text" value="{{ outlook.feed_url }}" readonly spellcheck="false" autocomplete="off" aria-describedby="outlook-address-help">
-              </div>
-              <p class="subtle">{% if outlook.feed.last_used_at %}Dernière lecture par un agenda&nbsp;: {{ outlook.feed.last_used_at|local_day }} vers {{ outlook.feed.last_used_at|local_time }}.{% else %}Aucun agenda n'a encore lu cette adresse.{% endif %}</p>
-              <form method="post" action="{% url 'administration:teacher_outlook' pk=teacher.pk %}">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="personnels">
-                <div class="field">
-                  <div class="checkbox-row"><label for="id_outlook_personal"><input type="checkbox" name="include_personal" id="id_outlook_personal"{% if outlook.feed.include_personal %} checked{% endif %} aria-describedby="aide-outlook-personal"><span>Ajouter aussi ses créneaux personnels</span></label></div>
-                  <div class="field-help" id="aide-outlook-personal">Seuls leur titre, leur catégorie et leur horaire apparaissent, jamais leur note.</div>
-                </div>
-                <div class="button-row"><button class="button secondary" type="submit">Enregistrer ce choix</button></div>
-              </form>
-              <div class="button-row">
-                <a class="button secondary" href="{% url 'administration:teacher_outlook_renew' pk=teacher.pk %}">Changer l'adresse&hellip;</a>
-                <a class="button danger-quiet" href="{% url 'administration:teacher_outlook_revoke' pk=teacher.pk %}">Désactiver l'adresse&hellip;</a>
-              </div>
-            {% else %}
-              <p>Ce professeur n'a pas d'adresse d'abonnement. Il peut la créer lui-même («&nbsp;Mon compte&nbsp;», «&nbsp;Lien avec Outlook&nbsp;»), ou vous pouvez la créer ici et la lui transmettre.</p>
-              <form method="post" action="{% url 'administration:teacher_outlook' pk=teacher.pk %}">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="creer">
-                <div class="button-row"><button class="button secondary" type="submit">Créer son adresse d'abonnement</button></div>
-              </form>
-            {% endif %}
-          {% endif %}
-          {% if outlook.invitations_enabled %}
-            <p>{% if outlook.receives_invitations %}Invitations&nbsp;: une invitation est jointe à chaque e-mail qui lui annonce un nouveau rendez-vous, un déplacement ou une annulation.{% else %}Invitations&nbsp;: ce professeur n'en reçoit pas, car il ne reçoit pas d'e-mail à chaque événement (section «&nbsp;Notifications&nbsp;» ci-dessus).{% endif %}</p>
-          {% endif %}
-          <p><a href="{% url 'staff:outlook_help' %}">Aide pas à pas pour le professeur</a></p>
-        </section>
-      {% endif %}
-
-      <section class="panel panel-padded" aria-labelledby="teacher-links-title">
-        <h2 id="teacher-links-title">Rendez-vous et comptes associés</h2>
+      <section class="panel panel-padded" id="supprimer" aria-labelledby="teacher-links-title">
+        <h2 id="teacher-links-title">Supprimer ce professeur</h2>
         <dl class="detail-list">
           <div><dt>Rendez-vous à venir</dt><dd>{{ bookings_upcoming }}</dd></div>
           <div><dt>Rendez-vous au total (annulés compris)</dt><dd>{{ bookings_total }}</dd></div>
@@ -133,14 +114,14 @@
         </dl>
         {% comment %}Audit ux-agents#12 : un professeur ajouté par erreur (compte jamais utilisé) se supprime avec son compte ; sinon la note dit comment faire (version 0.4.1 : le compte qui a servi peut être désactivé puis supprimé depuis sa fiche).{% endcomment %}
         {% if bookings_total %}
-          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'il a des rendez-vous. Pour ne plus le proposer, décochez «&nbsp;Proposé aux familles&nbsp;» ci-dessus&nbsp;: ses rendez-vous et leur historique restent intacts.</p>
+          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'il a des rendez-vous. Pour que les familles ne puissent plus réserver avec ce professeur, choisissez «&nbsp;Retirer de la réservation&nbsp;» en haut de la fiche&nbsp;: ses rendez-vous et leur historique restent intacts.</p>
         {% elif unused_accounts %}
           <p>Ce professeur n'a aucun rendez-vous et son compte n'a jamais été utilisé (invitation en attente)&nbsp;: s'il a été ajouté par erreur, vous pouvez le supprimer définitivement, avec son compte.</p>
           <div class="button-row">
             <a class="button danger-quiet" href="{% url 'administration:teacher_delete' pk=teacher.pk %}">Supprimer ce professeur et son compte&hellip;</a>
           </div>
         {% elif accounts_total %}
-          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'{% if account_blocker == "role" %}un compte associé n'est pas un compte Professeur (seul un compte Professeur jamais utilisé se supprime avec le professeur){% else %}un compte associé a déjà servi{% endif %}. Pour ne plus le proposer, décochez «&nbsp;Proposé aux familles&nbsp;» ci-dessus. Si la personne est partie, désactivez son compte (bouton «&nbsp;Voir le compte&nbsp;»), puis supprimez-le définitivement depuis sa fiche. Si ce compte doit servir à autre chose, changez son rôle ou retirez-lui ce professeur associé. Dans les deux cas, le bouton «&nbsp;Supprimer ce professeur&nbsp;» apparaîtra ensuite ici.</p>
+          <p class="form-note">Ce professeur ne peut pas être supprimé parce qu'{% if account_blocker == "role" %}un compte associé n'est pas un compte Professeur (seul un compte Professeur jamais utilisé se supprime avec le professeur){% else %}un compte associé a déjà servi{% endif %}. Pour que les familles ne puissent plus réserver avec ce professeur, choisissez «&nbsp;Retirer de la réservation&nbsp;» en haut de la fiche. Si la personne est partie, désactivez son compte (bouton «&nbsp;Ouvrir le compte&nbsp;»), puis supprimez-le définitivement depuis sa fiche. Si ce compte doit servir à autre chose, changez son rôle ou retirez-lui ce professeur associé. Dans les deux cas, le bouton «&nbsp;Supprimer ce professeur&nbsp;» apparaîtra ensuite ici.</p>
         {% else %}
           <p>Ce professeur n'a ni rendez-vous ni compte associé&nbsp;: il peut être supprimé définitivement.</p>
           <div class="button-row">

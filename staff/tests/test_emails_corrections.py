@@ -147,13 +147,13 @@ class PastCancelTests(ActionTestCase):
         self.assertEqual(self.refresh(self.past).status, Booking.Status.ABSENT)
 
     def test_annulation_sans_prevenir_par_defaut(self):
-        response = self.post("staff:booking_cancel", self.past)
+        response = self.post("staff:booking_cancel", self.past, motif="Professeur absent")
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.refresh(self.past).status, Booking.Status.CANCELLED)
         self.assertFalse(OutboundEmail.objects.filter(kind="family_cancelled").exists())
 
     def test_l_agent_peut_encore_choisir_de_prevenir(self):
-        self.post("staff:booking_cancel", self.past, prevenir="on")
+        self.post("staff:booking_cancel", self.past, motif="Professeur absent", prevenir="on")
         self.assertTrue(OutboundEmail.objects.filter(kind="family_cancelled").exists())
 
     def test_rendez_vous_a_venir_case_toujours_cochee(self):

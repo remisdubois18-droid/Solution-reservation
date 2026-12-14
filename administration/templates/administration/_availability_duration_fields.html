@@ -1,0 +1,44 @@
+{% comment %}
+Durée d'un rendez-vous d'horaires habituels ou de créneaux ponctuels (administration.forms_availability,
+SlotDurationFieldsMixin) : « Durée habituelle du professeur (30 minutes) » ou « Autre durée : [__] minutes ».
+Un seul groupe (fieldset, cible du résumé d'erreurs) : le champ des minutes est sur la ligne de « Autre durée », avec
+le mot « minutes » après lui ; son nom complet (« Autre durée (minutes) ») est dans son libellé, lu par les lecteurs
+d'écran. Mêmes identifiants aide-… / erreur-… que administration/admin_field.html (core.forms.AccessibleFormMixin).
+Le script de la page (availability.js) coche « Autre durée » quand l'agent écrit un nombre de minutes ; sans script,
+l'agent coche lui-même « Autre durée ».
+{% endcomment %}
+{% with choice=form.duration_choice minutes=form.duration %}
+  <div class="duration-fields" data-duration-fields>
+    <fieldset class="field choice-group" id="{{ choice.auto_id }}" tabindex="-1"{% if choice.help_text or choice.errors %} aria-describedby="{% if choice.help_text %}aide-{{ choice.html_name }}{% endif %}{% if choice.errors %} erreur-{{ choice.html_name }}{% endif %}"{% endif %}>
+      <legend>{{ choice.label }}</legend>
+      {% if choice.help_text %}<div class="field-help" id="aide-{{ choice.html_name }}">{{ choice.help_text }}</div>{% endif %}
+      {% if choice.errors %}
+        <ul class="errorlist" id="erreur-{{ choice.html_name }}">
+          {% for error in choice.errors %}<li><span class="error-prefix">Erreur&nbsp;:</span> {{ error }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+      <div class="choice-list">
+        {% for option in choice %}
+          {% if option.data.value == "autre" %}
+            <div class="checkbox-row duration-other">
+              <label for="{{ option.id_for_label }}">{{ option.tag }}<span>{{ option.choice_label }}</span></label>
+              <span class="duration-minutes">
+                <label class="sr-only" for="{{ minutes.id_for_label }}">{{ minutes.label }}</label>
+                {{ minutes }}
+                <span aria-hidden="true">minutes</span>
+              </span>
+            </div>
+          {% else %}
+            <div class="checkbox-row"><label for="{{ option.id_for_label }}">{{ option.tag }}<span>{{ option.choice_label }}</span></label></div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% if minutes.help_text %}<div class="field-help" id="aide-{{ minutes.html_name }}">{{ minutes.help_text }}</div>{% endif %}
+      {% if minutes.errors %}
+        <ul class="errorlist" id="erreur-{{ minutes.html_name }}">
+          {% for error in minutes.errors %}<li><span class="error-prefix">Erreur&nbsp;:</span> {{ error }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+    </fieldset>
+  </div>
+{% endwith %}

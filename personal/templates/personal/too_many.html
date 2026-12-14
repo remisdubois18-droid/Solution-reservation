@@ -6,11 +6,8 @@
     <div class="empty-state">
       <div class="empty-icon">{% icon "clock" %}</div>
       <h1>Trop de tentatives</h1>
-      <p>
-        Pour la sécurité de vos données, veuillez patienter une dizaine de minutes avant de réessayer.
-        Si le problème persiste, contactez le conservatoire.
-      </p>
-      {% include "personal/_contact.html" %}
+      <p>Pour la sécurité de vos données, veuillez patienter une dizaine de minutes avant de réessayer.</p>
+      {% include "resco/_contact.html" with contact_lead="Si le problème persiste" %}
     </div>
   </section>
 </div>

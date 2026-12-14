@@ -135,7 +135,7 @@ class AccountTests(OldSessionTestCase):
 
     def test_lien_de_mot_de_passe(self):
         response = self.client.post(url("user_password_link", pk=self.agent.pk), {"next": url("users")})
-        self.assertContains(response, "Confirmer et envoyer le lien")
+        self.assertContains(response, '<button class="button" type="submit">Réinitialiser le mot de passe</button>')
         self.assertContains(response, f'name="next" value="{url("users")}"')
         self.assertFalse(OutboundEmail.objects.filter(to_address=self.agent.email).exists())
         with clock_at():

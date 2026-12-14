@@ -3,8 +3,8 @@
 # Rendevo — mise à jour vers une nouvelle version, avec retour automatique en cas d'échec.
 #
 # À lancer en root, depuis le dossier de la NOUVELLE archive décompressée :
-#     tar xzf resco-0.6.2.tar.gz && cd resco-0.6.2
-#     sudo ./deploy/upgrade.sh
+#     tar xzf resco-0.7.0-rc10.tar.gz && cd resco-0.7.0-rc10
+#     ./deploy/upgrade.sh
 #
 # Déroulement :
 #   1. contrôles (archive intacte et, si une clé de confiance est installée, signée ; espace disque, application actuelle en bonne santé) ;
@@ -95,8 +95,16 @@ OLD_VERSION="$(release_version "$OLD")"
 NEW_VERSION="$(release_version "$SRC_DIR")"
 validate_version "$NEW_VERSION"
 NEW="$RESCO_PREFIX/releases/$NEW_VERSION"
-[[ "$NEW_VERSION" != "$OLD_VERSION" ]] || die "La version $NEW_VERSION est déjà en service."
-if [[ "$(printf '%s\n%s\n' "$OLD_VERSION" "$NEW_VERSION" | sort -V | head -n 1)" != "$OLD_VERSION" ]]; then
+if [[ "$NEW_VERSION" == "$OLD_VERSION" ]]; then
+    # Même numéro, mais fabriquée à partir d'un autre code (repère « commit= » de BUILD-INFO) : la version en service
+    # ne peut pas être remplacée par une autre du même numéro (dossier releases/<version>). Le dire clairement.
+    if [[ -r "$SRC_DIR/BUILD-INFO" && -r "$OLD/BUILD-INFO" ]] &&
+        [[ "$(sed -n 's/^commit=//p' "$SRC_DIR/BUILD-INFO")" != "$(sed -n 's/^commit=//p' "$OLD/BUILD-INFO")" ]]; then
+        die "Cette archive porte le même numéro que la version en service ($OLD_VERSION), mais son contenu est différent : elle ne peut pas la remplacer. Il faut une archive avec un nouveau numéro de version."
+    fi
+    die "La version $NEW_VERSION est déjà en service."
+fi
+if version_older_than "$NEW_VERSION" "$OLD_VERSION"; then
     log_warn "La version $NEW_VERSION est plus ANCIENNE que la version en service ($OLD_VERSION)."
     ask_yes_no "Continuer quand même (pour un simple retour en arrière, préférez rollback.sh) ?" n || die "Opération annulée."
 fi
@@ -203,7 +211,7 @@ rollback_upgrade() {
         log_error "INTERVENTION NÉCESSAIRE : la base contient des migrations de la version $NEW_VERSION qui"
         log_error "ne peuvent pas être annulées. Le site est ARRÊTÉ. Aucune donnée n'a été supprimée."
         log_error "Pour revenir à l'état d'avant la mise à jour, restaurez la sauvegarde préalable :"
-        log_error "    sudo resco-restore --remplacer $BACKUP_FILE"
+        log_error "    resco-restore --remplacer $BACKUP_FILE"
         log_error "Pour garder la nouvelle base et corriger la version $NEW_VERSION, contactez le développeur."
         exit 2
     fi
@@ -287,5 +295,5 @@ log_info "Mise à jour terminée : la version $NEW_VERSION est en service (préc
 # Première version qui lit RESCO_TOTP_KEY (la clé a pu être générée par une tentative précédente, en échec) : rappel,
 # en plus de celui de la sortie du script si la clé vient d'être générée.
 if [[ "$KEY_GENERATED" != "1" && ! -e "$OLD/core/totp_key.py" ]]; then log_warn "$REMINDER"; fi
-log_info "Pour revenir en arrière : sudo $NEW/deploy/rollback.sh"
+log_info "Pour revenir en arrière : $NEW/deploy/rollback.sh"
 log_info "Sauvegarde préalable conservée : $BACKUP_FILE"

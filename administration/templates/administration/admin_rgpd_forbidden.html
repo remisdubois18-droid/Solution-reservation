@@ -1,12 +1,16 @@
-{% extends "resco/staff_base.html" %}
-{% block title %}Accès refusé{% endblock %}
-{% block staff_title %}Accès refusé{% endblock %}
-{% block staff_content %}
+{% extends "administration/admin_base.html" %}
+{% comment %}
+« Demandes des familles » sans le droit « Toutes les coordonnées » (views_rgpd.privacy_officer_required, réponse 403) :
+l'entrée reste dans « Données et sécurité » pour tout administrateur, et la page dit à qui s'adresser.
+{% endcomment %}
+{% block title %}Accès refusé · {{ page_title }} · Administration{% endblock %}
+{% block admin_content %}
   <section class="panel panel-padded" aria-labelledby="forbidden-title">
-    <h2 id="forbidden-title">Cette page demande l'habilitation «&nbsp;toutes les coordonnées&nbsp;»</h2>
-    <p>Les demandes d'effacement et d'accès des familles montrent leurs coordonnées&nbsp;: elles sont réservées aux administrateurs qui ont accès à toutes les coordonnées. Un autre administrateur peut accorder cette habilitation à votre compte.</p>
+    <h2 id="forbidden-title">Cette page demande le droit «&nbsp;Toutes les coordonnées&nbsp;»</h2>
+    <p>Les demandes d'effacement et de copie des données des familles montrent leurs coordonnées&nbsp;: elles sont réservées aux administrateurs qui ont le droit «&nbsp;Toutes les coordonnées&nbsp;».</p>
+    <p>Transmettez la demande à un administrateur qui a ce droit, ou demandez-lui de vous l'accorder depuis votre compte («&nbsp;Comptes&nbsp;»).</p>
     <div class="button-row">
-      <a class="button" href="{% url 'administration:home' %}">Retourner à l'administration</a>
+      <a class="button" href="{% url 'administration:data_security' %}">Retour à «&nbsp;Données et sécurité&nbsp;»</a>
     </div>
   </section>
 {% endblock %}

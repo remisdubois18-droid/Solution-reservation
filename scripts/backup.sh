@@ -224,7 +224,7 @@ if [[ "$BACKUP_TYPE" == "quotidienne" ]]; then
               AND (shobj_description(d.oid, 'pg_database') LIKE 'Rendevo : %' OR d.datname LIKE current_database() || '\_avant\_restauration\_%')
         ) b WHERE mis_de_cote < current_date - 7" 2>/dev/null || true)"
     if [[ -n "$SET_ASIDE" ]]; then
-        log_warn "Base(s) mise(s) de côté par une restauration depuis plus de 7 jours : $SET_ASIDE. Elles contiennent des données personnelles : une fois la restauration vérifiée, supprimez-les avec  sudo resco-restore --nettoyer"
+        log_warn "Base(s) mise(s) de côté par une restauration depuis plus de 7 jours : $SET_ASIDE. Elles contiennent des données personnelles : une fois la restauration vérifiée, supprimez-les avec  resco-restore --nettoyer"
     fi
 fi
 

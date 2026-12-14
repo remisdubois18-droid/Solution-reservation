@@ -1,4 +1,9 @@
-"""Vues de la gestion des disponibilités : horaires, ouvertures ponctuelles, fermetures (EF-14, EF-15).
+"""Vues de la page « Disponibilités » : durée d'un rendez-vous, horaires habituels, créneaux ponctuels et prioritaires,
+fermetures (EF-14, EF-15).
+
+Dans le code, une « ouverture » (AvailabilityException de sorte OPEN) est ce que les écrans appellent des « créneaux
+ponctuels » (ou « créneaux prioritaires » quand la case est cochée), et un « horaire hebdomadaire »
+(WeeklyAvailability) des « horaires habituels » (version 0.7.0-rc2 : un seul nom par fonction, partout).
 
 Règles communes à toutes les vues de ce fichier :
 - les pages sont réservées aux agents qui GÈRENT le planning du professeur concerné
@@ -32,11 +37,16 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods, require_safe
 
 from administration.forms_availability import (
+    MAX_DURATION,
+    MIN_DURATION,
     ClosureForm,
     DurationForm,
     OpeningForm,
     TeacherChoiceForm,
     WeeklyAvailabilityForm,
+    clash_warning,
+    duration_change_warning,
+    grid_warning,
     minutes_between,
     plural,
     range_warning,
@@ -76,6 +86,23 @@ def has_schedule(teacher, now=None):
     rows = Teacher.objects.filter(pk=teacher.pk).annotate(**schedule_annotations(now))
     row = rows.values("has_weekly", "has_opening").first()
     return bool(row and (row["has_weekly"] or row["has_opening"]))
+
+
+def own_durations(teacher, now=None):
+    """Durées propres d'un professeur, différentes de sa durée habituelle (version 0.7.0-rc2) : celles de ses horaires
+    habituels en cours ou à venir et de ses créneaux ponctuels ou prioritaires à venir, en minutes, triées et sans
+    doublon ; liste vide si toutes ses plages suivent la durée habituelle. La fiche du professeur le dit sous « Durée
+    habituelle », pour ne pas laisser croire que tous ses rendez-vous durent ce temps."""
+    now = now or timeutils.now()
+    today = timeutils.local_today(now)
+    weekly = WeeklyAvailability.objects.filter(teacher=teacher, duration__isnull=False).filter(
+        Q(valid_until__isnull=True) | Q(valid_until__gte=today)
+    )
+    opening = AvailabilityException.objects.filter(
+        teacher=teacher, kind=Kind.OPEN, ends_at__gt=now, duration__isnull=False
+    )
+    found = set(weekly.values_list("duration", flat=True)) | set(opening.values_list("duration", flat=True))
+    return sorted(minutes for minutes in found if minutes != teacher.default_duration)
 
 NBSP = "\u00a0"
 
@@ -171,8 +198,8 @@ def get_managed_teacher(request, teacher_id):
     if not permissions.can_manage_availability(request.user, teacher.pk):
         refuse(
             request,
-            "Vous n'avez pas le droit de modifier les disponibilités de ce professeur. Un professeur gère son "
-            "propre planning\u00a0; pour en gérer d'autres, demandez une habilitation à un administrateur.",
+            "Vous n'avez pas le droit de modifier les disponibilités de ce professeur. Un professeur gère ses "
+            "propres disponibilités\u00a0; pour en gérer d'autres, demandez ce droit à un administrateur.",
             teacher=teacher.pk,
         )
     return teacher
@@ -237,6 +264,16 @@ def parse_hour(value):
         return dt.time(int(value[:2]), int(value[3:]))
     except ValueError:
         return None
+
+
+def parse_minutes(value):
+    """Durée d'un rendez-vous en minutes lue dans une adresse (pré-remplissage depuis l'agenda) ; None si elle n'est
+    pas un nombre entier entre MIN_DURATION et MAX_DURATION."""
+    value = (value or "")[:3]
+    if not value.isdigit():
+        return None
+    minutes = int(value)
+    return minutes if MIN_DURATION <= minutes <= MAX_DURATION else None
 
 
 def capitalize(text):
@@ -330,12 +367,16 @@ def future_affected(teacher_id, starts_at, ends_at, now):
 @dataclass
 class WeeklyRow:
     label: str  # « 14:00 – 17:00 »
-    description: str  # « mardi, de 14:00 à 17:00 » (pour les lecteurs d'écran)
+    description: str  # « mardi de 14:00 à 17:00 » (pour les lecteurs d'écran)
     validity: str
     state: str
     warning: str
     edit_url: str
     delete_url: str
+    # « Rendez-vous de 15 minutes » ; « (durée habituelle) » quand la plage suit la durée du professeur.
+    duration_text: str = ""
+    # Chevauchement avec d'autres horaires habituels d'une autre durée (données anciennes) : quoi faire.
+    conflict: str = ""
 
 
 @dataclass
@@ -350,13 +391,17 @@ class WeekdayGroup:
 class ExceptionRow:
     period: str
     reason: str
-    warning: str  # plage trop courte ou non multiple de la durée (ouvertures)
+    warning: str  # plage trop courte ou non multiple de la durée, découpage, durée qui en chevauche une autre
     remaining: int  # rendez-vous confirmés encore prévus pendant une fermeture
     delete_url: str
-    edit_url: str = ""  # ouvertures seulement
-    # Ouverture prioritaire : « Proposée en priorité aux … » et règle de remplacement (texte), sinon "".
+    edit_url: str = ""  # créneaux ponctuels ou prioritaires seulement
+    # Créneaux prioritaires : « Proposés en priorité aux … » et règle de remplacement (texte), sinon "".
     priority_text: str = ""
     replace_text: str = ""
+    duration_text: str = ""  # « Rendez-vous de 15 minutes » (créneaux ponctuels ou prioritaires)
+    # Conflit de durée avec des horaires habituels : lien vers ceux du jour (« #horaires-mardi ») et son texte.
+    weekly_anchor: str = ""
+    weekly_link_text: str = ""
 
 
 @dataclass
@@ -393,9 +438,43 @@ class CalendarWeek:
     days: list  # 7 éléments : un CalendarDay, ou None pour un jour hors de la période
 
 
-def weekly_groups(teacher, today):
-    """Les horaires hebdomadaires du professeur, regroupés par jour de la semaine (lundi → dimanche)."""
-    duration = teacher.default_duration
+def duration_line(minutes, own):
+    """« Rendez-vous de 15 minutes », ou « Rendez-vous de 30 minutes (durée habituelle) » pour une plage qui suit la
+    durée du professeur (`own` faux)."""
+    text = f"Rendez-vous {availability.of_duration(minutes)}"
+    return text if own else f"{text} (durée habituelle)"
+
+
+def weekly_conflict_text(rule, clashes, teacher):
+    """Horaires habituels qui en chevauchent d'autres avec une autre durée (données anciennes) : ce qui se passe et quoi
+    faire. "" sans chevauchement."""
+    if not clashes:
+        return ""
+    others = []
+    winners = []
+    for clash in clashes:
+        other = clash.cut if clash.kept.pk == rule.pk else clash.kept
+        label = (
+            f"ceux de {other.start_time:%H:%M} à {other.end_time:%H:%M} "
+            f"({availability.duration_text(other.slot_minutes(teacher))})"
+        )
+        others.append(label)
+        # Celui qui garde ses heures (WeeklyClash.kept, même règle que les créneaux proposés) : nommé, car « ceux qui
+        # commencent les premiers » ne dit rien quand les deux commencent à la même heure.
+        winners.append("ces horaires-ci" if clash.kept.pk == rule.pk else label.split(" (")[0])
+    joined = others[0] if len(others) == 1 else f"{', '.join(others[:-1])} et {others[-1]}"
+    winners = list(dict.fromkeys(winners))
+    shown = winners[0] if len(winners) == 1 else f"{', '.join(winners[:-1])} et {winners[-1]}"
+    return (
+        f"Ces horaires chevauchent {joined}, avec une autre durée{NBSP}: sur les heures communes, ce sont {shown} qui "
+        "sont proposés aux familles. Modifiez les uns ou les autres pour qu'ils ne se chevauchent plus."
+    )
+
+
+def weekly_groups(teacher, today, conflicts=None):
+    """Les horaires habituels du professeur, regroupés par jour de la semaine (lundi → dimanche), chacun avec sa durée
+    d'un rendez-vous. `conflicts` : availability.DurationConflicts déjà calculés (chevauchements signalés)."""
+    weekly_clashes = conflicts.weekly if conflicts is not None else {}
     groups = [
         WeekdayGroup(
             weekday=number,
@@ -408,52 +487,81 @@ def weekly_groups(teacher, today):
     rules = WeeklyAvailability.objects.filter(teacher=teacher).order_by("weekday", "start_time", "valid_from")
     for rule in rules:
         group = groups[rule.weekday]
+        minutes = rule.slot_minutes(teacher)
         group.rows.append(
             WeeklyRow(
                 label=f"{rule.start_time:%H:%M}{NBSP}–{NBSP}{rule.end_time:%H:%M}",
                 description=f"{group.name.lower()} de {rule.start_time:%H:%M} à {rule.end_time:%H:%M}",
                 validity=validity_text(rule),
                 state=rule_state(rule, today),
-                warning=range_warning(minutes_between(rule.start_time, rule.end_time), duration),
+                warning=range_warning(minutes_between(rule.start_time, rule.end_time), minutes),
                 edit_url=reverse("administration:availability_weekly_edit", args=[rule.pk]),
                 delete_url=reverse("administration:availability_weekly_delete", args=[rule.pk]),
+                duration_text=duration_line(minutes, rule.duration is not None),
+                conflict=weekly_conflict_text(rule, weekly_clashes.get(rule.pk), teacher),
             )
         )
     return groups
 
 
 def replace_rule_text(opening):
-    """Règle de remplacement d'une ouverture prioritaire, en français (liste, confirmation, journal lisible)."""
+    """Règle de remplacement de créneaux prioritaires, en français (liste, confirmation, journal lisible)."""
     if opening.replace_hours is None:
-        return "Pas de remplacement d'un élève qui a répondu « Non »."
+        return "Pas de remplacement d'un élève qui a répondu «\u00a0Non\u00a0»."
     return (
-        "Un élève prioritaire peut prendre la place d'un élève qui a répondu « Non » jusqu'à "
+        "Un élève prioritaire peut prendre la place d'un élève qui a répondu «\u00a0Non\u00a0» jusqu'à "
         f"{priority.hours_text(opening.replace_hours)} avant le rendez-vous."
     )
 
 
-def opening_rows(teacher, now):
-    """Ouvertures ponctuelles à venir (celles qui ne sont pas terminées)."""
+def opening_rows(teacher, now, conflicts=None):
+    """Créneaux ponctuels et prioritaires à venir (ceux qui ne sont pas terminés), dans l'ordre.
+
+    Avertissement d'une ligne, du plus grave au plus léger : heures qui chevauchent des heures d'une autre durée
+    (clash_warning, données anciennes ou durée habituelle changée depuis), heures qui ne tombent pas sur le découpage
+    de la journée (grid_warning, avec des heures proposées), plage qui ne se découpe pas en rendez-vous entiers
+    (range_warning). `conflicts` : availability.DurationConflicts déjà calculés.
+    """
+    conflicts = conflicts if conflicts is not None else availability.duration_conflicts(teacher, now)
     openings = AvailabilityException.objects.filter(teacher=teacher, kind=Kind.OPEN, ends_at__gt=now)
-    return [
-        ExceptionRow(
-            period=describe_period(item.starts_at, item.ends_at),
-            reason=item.reason,
-            warning=range_warning(minutes_of(item.starts_at, item.ends_at), teacher.default_duration),
-            remaining=0,
-            delete_url=reverse("administration:availability_open_delete", args=[item.pk]),
-            edit_url=reverse("administration:availability_open_edit", args=[item.pk]),
-            priority_text=f"Proposée en priorité aux {priority.reason_text(item.priority_reason)}."
-            if item.priority
-            else "",
-            replace_text=replace_rule_text(item) if item.priority else "",
+    shifted = {item.pk: problem for item, problem in availability.misaligned_openings(teacher, now)}
+    rows = []
+    for item in openings.order_by("starts_at"):
+        minutes = item.slot_minutes(teacher)
+        weekly_anchor = weekly_link_text = ""
+        if item.pk in conflicts.openings:
+            clash = conflicts.openings[item.pk]
+            warning = clash_warning(clash)
+            if clash.weekly:
+                weekday = timeutils.WEEKDAY_NAMES[clash.day.weekday()].lower()
+                weekly_anchor, weekly_link_text = f"#horaires-{weekday}", f"Horaires habituels du {weekday}"
+        elif item.pk in shifted:
+            warning = grid_warning(shifted[item.pk])
+        else:
+            warning = range_warning(minutes_of(item.starts_at, item.ends_at), minutes)
+        rows.append(
+            ExceptionRow(
+                period=describe_period(item.starts_at, item.ends_at),
+                reason=item.reason,
+                warning=warning,
+                remaining=0,
+                delete_url=reverse("administration:availability_open_delete", args=[item.pk]),
+                edit_url=reverse("administration:availability_open_edit", args=[item.pk]),
+                priority_text=f"Proposés en priorité aux {priority.reason_text(item.priority_reason)}."
+                if item.priority
+                else "",
+                replace_text=replace_rule_text(item) if item.priority else "",
+                duration_text=duration_line(minutes, item.duration is not None),
+                weekly_anchor=weekly_anchor,
+                weekly_link_text=weekly_link_text,
+            )
         )
-        for item in openings.order_by("starts_at")
-    ]
+    return rows
 
 
 def closure_rows(teacher, closures, now):
-    """Fermetures en cours ou à venir, avec le nombre de rendez-vous qui y restent (confirmés ou en attente)."""
+    """Fermetures en cours ou à venir, avec le nombre de rendez-vous qui y restent (confirmés ou en attente).
+    « Rouvrir » mène à la confirmation (closure_delete)."""
     upcoming = list(
         Booking.objects.filter(teacher=teacher, status__in=Booking.UPCOMING_STATUSES, starts_at__gt=now).values_list(
             "starts_at", "ends_at"
@@ -500,8 +608,8 @@ def days_touched(blocks):
 def personal_block_rows(teacher, day, blocks):
     """Créneaux personnels qui bloquent des heures du jour `day` (PersonalBlockRow), dans l'ordre.
 
-    Seuls les agents qui gèrent ce planning ouvrent cette page : ils voient aussi l'agenda de ce professeur, donc ses
-    créneaux personnels (core.permissions : les agendas gérés font partie des agendas vus).
+    Seuls les agents qui gèrent ces disponibilités ouvrent cette page : ils voient aussi l'agenda de ce professeur,
+    donc ses créneaux personnels (core.permissions : les agendas gérés font partie des agendas vus).
     """
     day_start, day_end = timeutils.day_bounds(day)
     back = urlencode({"next": main_url(teacher.pk, jour=day.isoformat())})
@@ -566,6 +674,20 @@ def build_calendar(teacher, today, selected_day, closures, blocks):
     return weeks, free
 
 
+def add_links(teacher):
+    """Rangée de boutons en haut de la page Disponibilités : (libellé, aide, adresse, icône)."""
+    open_add = reverse("administration:availability_open_add", args=[teacher.pk])
+    return [
+        ("Ajouter des horaires habituels", "Des heures qui reviennent chaque semaine.",
+         reverse("administration:availability_weekly_add", args=[teacher.pk]), "calendar"),
+        ("Ajouter des créneaux ponctuels", "Un jour précis, en plus des horaires habituels.", open_add, "plus"),
+        ("Ajouter des créneaux prioritaires", "Par exemple pour les élèves qui préparent un examen.",
+         f"{open_add}?prioritaire=1", "star"),
+        ("Fermer une période", "Absence, vacances, jour férié.",
+         reverse("administration:availability_closure_add", args=[teacher.pk]), "block"),
+    ]
+
+
 def render_main(request, teacher, teachers, duration_form=None, status=200):
     """Construit et affiche la page principale pour `teacher`."""
     now = timeutils.now()
@@ -587,12 +709,19 @@ def render_main(request, teacher, teachers, duration_form=None, status=200):
     weeks, free = build_calendar(teacher, today, selected_day, closures, blocks)
 
     current_closures = AvailabilityException.objects.filter(teacher=teacher, kind=Kind.CLOSED, ends_at__gt=now)
+    conflicts = availability.duration_conflicts(teacher, now)
+    openings = opening_rows(teacher, now, conflicts)
     context = {
         "teachers": teachers,
         "teacher": teacher,
+        "usual_duration": availability.duration_text(teacher.default_duration),
         "duration_form": duration_form or DurationForm(initial={"default_duration": teacher.default_duration}),
-        "weekly_groups": weekly_groups(teacher, today),
-        "openings": opening_rows(teacher, now),
+        # Formulaire de la durée ouvert : erreur à corriger, ou arrivée par « Changer » (?changer=duree).
+        "duration_open": duration_form is not None or request.GET.get("changer") == "duree",
+        "weekly_groups": weekly_groups(teacher, today, conflicts),
+        "openings": [row for row in openings if not row.priority_text],
+        "priority_openings": [row for row in openings if row.priority_text],
+        "conflict_count": conflicts.count,
         "closures": closure_rows(teacher, list(current_closures.order_by("starts_at")), now),
         "weeks": weeks,
         "weekday_heads": [f"{name[:3]}." for name in timeutils.WEEKDAY_NAMES],
@@ -601,6 +730,7 @@ def render_main(request, teacher, teachers, duration_form=None, status=200):
         "selected_day_label": timeutils.format_day(selected_day) if selected_day else "",
         "selected_slots": free[selected_day] if selected_day else [],
         "selected_blocks": personal_block_rows(teacher, selected_day, blocks) if selected_day else [],
+        "add_links": add_links(teacher),
         "add_weekly_url": reverse("administration:availability_weekly_add", args=[teacher.pk]),
         "add_opening_url": reverse("administration:availability_open_add", args=[teacher.pk]),
         "add_closure_url": reverse("administration:availability_closure_add", args=[teacher.pk]),
@@ -615,7 +745,7 @@ def render_main(request, teacher, teachers, duration_form=None, status=200):
         request,
         "administration/availability_page.html",
         "Disponibilités",
-        "Horaires habituels, ouvertures ponctuelles et fermetures de chaque professeur.",
+        "Horaires habituels, créneaux ponctuels et prioritaires, fermetures et durée d'un rendez-vous.",
         status=status,
         **context,
     )
@@ -630,7 +760,7 @@ def index(request):
     if not managed_ids:
         if user.role == Role.READER:
             refuse(request, "Votre compte permet de consulter l'agenda, pas de modifier les disponibilités.")
-        # Professeur sans planning associé, gestionnaire sans professeur dans son périmètre : rien à gérer.
+        # Professeur sans agenda associé, gestionnaire sans professeur dans son périmètre : rien à gérer.
         return page(request, "administration/availability_page.html", "Disponibilités", teacher=None, teachers=[])
 
     # Le sélecteur n'affiche QUE les professeurs gérés par l'agent.
@@ -644,6 +774,77 @@ def index(request):
     return render_main(request, teacher, teachers)
 
 
+def shifted_opening_ids(teacher, now):
+    """Créneaux ponctuels à venir déjà signalés avant un changement (découpage ou durée) : {pk}."""
+    shifted = {item.pk for item, _problem in availability.misaligned_openings(teacher, now)}
+    return shifted | set(availability.duration_conflicts(teacher, now).openings)
+
+
+def _periods_text(items):
+    periods = " ; ".join(period_in_sentence(item.starts_at, item.ends_at) for item in items[:3])
+    if len(items) > 3:
+        periods += f" et {plural(len(items) - 3, 'autre', 'autres')}"
+    return periods
+
+
+def openings_noun(items):
+    """« créneaux prioritaires », « créneaux ponctuels », ou « créneaux ponctuels ou prioritaires » (noms retenus :
+    des créneaux prioritaires ne s'appellent jamais « créneaux ponctuels »)."""
+    kinds = {bool(item.priority) for item in items}
+    if kinds == {True}:
+        return "créneaux prioritaires"
+    if kinds == {False}:
+        return "créneaux ponctuels"
+    return "créneaux ponctuels ou prioritaires"
+
+
+def warn_shifted_openings(request, teacher, before, now):
+    """Après un changement d'horaires habituels ou de durée : avertit si des créneaux ponctuels à venir ne tombent PLUS
+    sur le découpage de leur journée, ou chevauchent maintenant des heures d'une autre durée (ceux de `before` étaient
+    déjà signalés : la liste de la page les signale toujours). Rien ne se chevauche pour les familles (règle de
+    core.services.availability) ; l'agent ajuste ces créneaux depuis la liste."""
+    clashing = availability.duration_conflicts(teacher, now).openings
+    found = [item for item, _problem in availability.misaligned_openings(teacher, now) if item.pk not in before]
+    if clashing:
+        items = list(
+            AvailabilityException.objects.filter(pk__in=[pk for pk in clashing if pk not in before]).order_by(
+                "starts_at", "pk"
+            )
+        )
+        if len(items) == 1:
+            messages.warning(
+                request,
+                f"Attention : les {openings_noun(items)} du "
+                f"{period_in_sentence(items[0].starts_at, items[0].ends_at)}, chevauchent maintenant des heures d'une "
+                "autre durée. Ils sont signalés dans la liste ci-dessous, "
+                "avec quoi faire : modifiez-les.",
+            )
+        elif items:
+            messages.warning(
+                request,
+                f"Attention : {len(items)} dates de {openings_noun(items)} chevauchent maintenant des heures "
+                f"d'une autre durée ({_periods_text(items)}). Elles sont signalées dans la liste ci-dessous, avec "
+                "quoi faire : modifiez-les.",
+            )
+    if not found:
+        return
+    if len(found) == 1:
+        item = found[0]
+        messages.warning(
+            request,
+            f"Attention : les {openings_noun(found)} du {period_in_sentence(item.starts_at, item.ends_at)}, ne "
+            "tombent plus sur le découpage des rendez-vous de ce jour-là. Ils sont signalés dans la liste ci-dessous, "
+            "avec des heures proposées : modifiez-les.",
+        )
+        return
+    messages.warning(
+        request,
+        f"Attention : {len(found)} dates de {openings_noun(found)} ne tombent plus sur le découpage des "
+        f"rendez-vous de leur journée ({_periods_text(found)}). Elles sont signalées dans la liste ci-dessous, avec "
+        "des heures proposées : modifiez-les.",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Durée d'un rendez-vous
 # ---------------------------------------------------------------------------
@@ -652,7 +853,8 @@ def index(request):
 @require_http_methods(["POST"])
 @guarded
 def duration_update(request, teacher_id):
-    """Change la durée par défaut d'un rendez-vous (les rendez-vous déjà pris ne changent pas)."""
+    """Change la durée habituelle d'un rendez-vous (les rendez-vous déjà pris ne changent pas). Les horaires et les
+    créneaux qui ont leur propre durée la gardent ; les autres suivent la nouvelle durée habituelle."""
     teacher = get_managed_teacher(request, teacher_id)
     check_rate(request)
     form = DurationForm(request.POST)
@@ -661,6 +863,9 @@ def duration_update(request, teacher_id):
         return render_main(request, teacher, teachers, duration_form=form)
 
     before = teacher.default_duration
+    now = timeutils.now()
+    shifted_before = shifted_opening_ids(teacher, now)
+    conflicts_before = availability.duration_conflicts(teacher, now).weekly
     teacher.default_duration = form.cleaned_data["default_duration"]
     # update_fields : on ne touche à rien d'autre (un administrateur peut modifier la fiche au même moment).
     teacher.save(update_fields=["default_duration"])
@@ -671,18 +876,30 @@ def duration_update(request, teacher_id):
         before=before,
         after=teacher.default_duration,
     )
-    messages.success(request, f"La durée d'un rendez-vous est maintenant de {teacher.default_duration}{NBSP}minutes.")
+    messages.success(
+        request,
+        f"La durée habituelle d'un rendez-vous est maintenant de {teacher.default_duration}{NBSP}minutes. Les "
+        "horaires et les créneaux qui ont leur propre durée la gardent.",
+    )
     uneven = sum(
         1
-        for rule in WeeklyAvailability.objects.filter(teacher=teacher)
+        for rule in WeeklyAvailability.objects.filter(teacher=teacher, duration__isnull=True)
         if range_warning(minutes_between(rule.start_time, rule.end_time), teacher.default_duration)
     )
     if uneven:
         messages.warning(
             request,
-            f"Attention\u00a0: {plural(uneven, 'horaire ne se découpe', 'horaires ne se découpent')} plus en "
-            "rendez-vous entiers. Ils sont signalés dans la liste ci-dessous.",
+            f"Attention\u00a0: {plural(uneven, 'horaire habituel ne se découpe', 'horaires habituels ne se découpent')}"
+            " plus en rendez-vous entiers. Ils sont signalés dans la liste ci-dessous.",
         )
+    clashing = set(availability.duration_conflicts(teacher, now).weekly) - set(conflicts_before)
+    if clashing:
+        messages.warning(
+            request,
+            f"Attention\u00a0: {plural(len(clashing), 'horaire habituel chevauche', 'horaires habituels chevauchent')}"
+            " maintenant des horaires d'une autre durée. Ils sont signalés dans la liste ci-dessous, avec quoi faire.",
+        )
+    warn_shifted_openings(request, teacher, shifted_before, now)
     return redirect(main_url(teacher.pk))
 
 
@@ -692,31 +909,84 @@ def duration_update(request, teacher_id):
 
 
 def weekly_snapshot(rule):
-    """Valeurs d'une plage pour le journal de sécurité."""
+    """Valeurs d'horaires habituels pour le journal de sécurité (durée vide : durée habituelle du professeur)."""
     return {
         "weekday": rule.weekday,
         "start": f"{rule.start_time:%H:%M}",
         "end": f"{rule.end_time:%H:%M}",
         "valid_from": rule.valid_from.isoformat() if rule.valid_from else None,
         "valid_until": rule.valid_until.isoformat() if rule.valid_until else None,
+        "duration": rule.duration,
     }
 
 
+# Champ envoyé par le bouton « Enregistrer quand même » du formulaire des horaires habituels : l'empreinte de la liste
+# des créneaux qui changeraient de durée, telle que l'agent l'a lue (forms_availability.duration_change_warning).
+CONFIRM_FIELD = "confirmer"
+
+
+def weekly_duration_warning(request, teacher, form, instance, now):
+    """Avertissement à montrer avant d'enregistrer des horaires habituels (formulaire valide), ou None pour enregistrer.
+
+    None quand le professeur est hors réservation (`teacher.active` faux : les familles ne voient aucun de ses
+    créneaux, rien ne change pour elles), quand ces horaires ne changent la durée d'aucun créneau libre à venir, ou
+    quand l'agent a cliqué sur « Enregistrer quand même » en lisant exactement la liste recalculée ici (même
+    empreinte). Sinon DurationChangeWarning, `changed` vrai si l'agent avait confirmé une autre liste (heures
+    corrigées, ou planning changé entre-temps : réservation, fermeture, créneaux ajoutés…). `teacher` : la ligne relue
+    sous le verrou (lock_teacher), pour son état du moment."""
+    if not teacher.active:
+        return None
+    changes = availability.weekly_duration_changes(
+        teacher, form.proposed_rule(), replaced=instance.pk if instance is not None else None, now=now
+    )
+    accepted = request.POST.get(CONFIRM_FIELD, "")
+    if not changes or accepted == availability.duration_changes_key(changes):
+        return None
+    return duration_change_warning(changes, changed=bool(accepted))
+
+
 def weekly_form_page(request, teacher, instance=None):
-    """Formulaire d'une plage hebdomadaire : ajout (instance=None) ou modification."""
+    """Formulaire d'horaires habituels : ajout (instance=None) ou modification. Depuis l'agenda (`next`), l'agent y
+    revient après l'enregistrement (agenda_return).
+
+    Avant d'enregistrer (choix du propriétaire du 1er décembre 2026) : si ces horaires changeraient la durée de
+    créneaux libres à venir que les familles voient (horizon de réservation ; aucun pour un professeur hors
+    réservation, enregistré directement), rien n'est enregistré au premier envoi.
+    Le formulaire revient avec les valeurs saisies, la liste des dates et heures concernées (ancienne et nouvelle
+    durée) et le bouton « Enregistrer quand même », qui renvoie l'empreinte de cette liste. Au second envoi, la liste
+    est recalculée sous le verrou du professeur : enregistrée seulement si elle est restée la même (sinon elle est
+    montrée de nouveau, à jour). Sans changement de durée : enregistrement direct. Le message après l'enregistrement
+    et les signalements de la page Disponibilités restent (warn_shifted_openings).
+    """
     adding = instance is None
     before = None if adding else weekly_snapshot(instance)
+    next_url = agenda_return(request)
+    duration_warning = None
     if request.method == "POST":
         check_rate(request)
+        now = timeutils.now()
+        shifted_before = shifted_opening_ids(teacher, now)
         with transaction.atomic():
-            lock_teacher(teacher)
+            locked = lock_teacher(teacher)
             if not adding:
                 # Relue après le verrou : si un collègue l'a supprimée entre-temps, on ne la ressuscite pas.
                 instance = WeeklyAvailability.objects.filter(pk=instance.pk).first()
                 if instance is None:
                     raise Http404("Horaire introuvable.")
             form = WeeklyAvailabilityForm(request.POST, instance=instance, teacher=teacher)
+            if form.is_valid() and form.duplicate is not None:
+                # Même formulaire envoyé deux fois (double appui sur « Enregistrer quand même », retour arrière puis
+                # renvoi) : rien de plus, et l'agent lit pourquoi au lieu d'une erreur de chevauchement.
+                same = form.duplicate
+                messages.info(
+                    request,
+                    f"Ces horaires habituels sont déjà enregistrés ({same.get_weekday_display().lower()} de "
+                    f"{same.start_time:%H:%M} à {same.end_time:%H:%M}){NBSP}: rien n'a été ajouté une seconde fois.",
+                )
+                return redirect(next_url or main_url(teacher.pk))
             if form.is_valid():
+                duration_warning = weekly_duration_warning(request, locked, form, instance, now)
+            if form.is_valid() and duration_warning is None:
                 rule = form.save()
                 log(
                     request,
@@ -726,15 +996,18 @@ def weekly_form_page(request, teacher, instance=None):
                     before=before,
                     after=weekly_snapshot(rule),
                 )
+                minutes = rule.slot_minutes(teacher)
                 messages.success(
                     request,
-                    f"Horaire {'ajouté' if adding else 'modifié'}\u00a0: {rule.get_weekday_display().lower()} de "
-                    f"{rule.start_time:%H:%M} à {rule.end_time:%H:%M}.",
+                    f"Horaires habituels {'ajoutés' if adding else 'modifiés'}\u00a0: "
+                    f"{rule.get_weekday_display().lower()} de {rule.start_time:%H:%M} à {rule.end_time:%H:%M}, "
+                    f"rendez-vous {availability.of_duration(minutes)}.",
                 )
-                warning = range_warning(minutes_between(rule.start_time, rule.end_time), teacher.default_duration)
+                warning = range_warning(minutes_between(rule.start_time, rule.end_time), minutes)
                 if warning:
                     messages.warning(request, warning)
-                return redirect(main_url(teacher.pk))
+                warn_shifted_openings(request, teacher, shifted_before, now)
+                return redirect(next_url or main_url(teacher.pk))
     else:
         initial = {}
         weekday = parse_int(request.GET.get("jour"))
@@ -744,11 +1017,14 @@ def weekly_form_page(request, teacher, instance=None):
     return page(
         request,
         "administration/availability_weekly_form.html",
-        "Ajouter un horaire hebdomadaire" if adding else "Modifier un horaire hebdomadaire",
+        "Ajouter des horaires habituels" if adding else "Modifier ces horaires habituels",
         form=form,
         teacher=teacher,
-        back_url=main_url(teacher.pk),
+        next_url=next_url,
+        back_url=next_url or main_url(teacher.pk) + "#horaires-habituels",
         adding=adding,
+        duration_warning=duration_warning,
+        confirm_field=CONFIRM_FIELD,
     )
 
 
@@ -783,20 +1059,6 @@ def bookings_under_rule(rule, now):
     return count
 
 
-def confirmation_page(request, teacher, title, lead, points, submit_label, cancel_url):
-    """Page « Êtes-vous sûr ? » : un formulaire POST (avec jeton CSRF) et un lien pour renoncer."""
-    return page(
-        request,
-        "administration/availability_delete.html",
-        title,
-        teacher=teacher,
-        lead=lead,
-        points=points,
-        submit_label=submit_label,
-        cancel_url=cancel_url,
-    )
-
-
 @require_http_methods(ALLOWED_METHODS)
 @guarded
 def weekly_delete(request, pk):
@@ -804,34 +1066,40 @@ def weekly_delete(request, pk):
     teacher = rule.teacher
     if request.method == "POST":
         check_rate(request)
+        now = timeutils.now()
+        shifted_before = shifted_opening_ids(teacher, now)
         snapshot = weekly_snapshot(rule)
         description = f"{rule.get_weekday_display().lower()} de {rule.start_time:%H:%M} à {rule.end_time:%H:%M}"
         rule.delete()
         log(request, "availability_weekly_deleted", teacher=teacher.pk, rule=pk, before=snapshot)
         messages.success(
             request,
-            f"Horaire supprimé\u00a0: {description}. Les rendez-vous déjà pris ne sont pas modifiés.",
+            f"Horaires habituels supprimés\u00a0: {description}. Les rendez-vous déjà pris ne sont pas modifiés.",
         )
-        return redirect(main_url(teacher.pk))
+        warn_shifted_openings(request, teacher, shifted_before, now)
+        return redirect(agenda_return(request) or main_url(teacher.pk))
 
     booked = bookings_under_rule(rule, timeutils.now())
-    points = ["Cette plage ne proposera plus de nouveaux créneaux aux familles."]
+    points = ["Ces horaires ne proposeront plus de nouveaux créneaux aux familles."]
     if booked:
         points.append(
-            f"{plural(booked, 'rendez-vous confirmé tombe', 'rendez-vous confirmés tombent')} dans cette plage\u00a0: "
-            "ils sont conservés, personne n'est prévenu."
+            f"{plural(booked, 'rendez-vous confirmé tombe', 'rendez-vous confirmés tombent')} dans ces horaires"
+            "\u00a0: ils sont conservés, personne n'est prévenu."
         )
     else:
-        points.append("Aucun rendez-vous à venir ne tombe dans cette plage.")
-    return confirmation_page(
+        points.append("Aucun rendez-vous à venir ne tombe dans ces horaires.")
+    next_url = agenda_return(request)
+    return page(
         request,
-        teacher,
-        "Supprimer cet horaire\u00a0?",
-        f"Horaire du {rule.get_weekday_display().lower()} de {rule.start_time:%H:%M} à {rule.end_time:%H:%M}, "
-        f"pour {teacher.display_name}.",
-        points,
-        "Supprimer cet horaire",
-        main_url(teacher.pk),
+        "administration/availability_delete.html",
+        "Supprimer ces horaires habituels\u00a0?",
+        teacher=teacher,
+        lead=f"Horaires habituels du {rule.get_weekday_display().lower()} de {rule.start_time:%H:%M} à "
+        f"{rule.end_time:%H:%M}, pour {teacher.display_name}.",
+        points=points,
+        submit_label="Supprimer ces horaires",
+        cancel_url=next_url or main_url(teacher.pk) + "#horaires-habituels",
+        next_url=next_url,
     )
 
 
@@ -870,12 +1138,14 @@ def journal_moment(moment):
 def opening_snapshot(item):
     """Valeurs d'une ouverture pour le journal de sécurité (heures de Paris ; libellés : views_journal).
 
-    Motif et délai de remplacement seulement pour une ouverture prioritaire (sans objet sinon).
+    Motif et délai de remplacement seulement pour une ouverture prioritaire (sans objet sinon). Durée vide : durée
+    habituelle du professeur.
     """
     snapshot = {
         "starts_at": journal_moment(item.starts_at),
         "ends_at": journal_moment(item.ends_at),
         "priority": item.priority,
+        "duration": item.duration,
     }
     if item.priority:
         snapshot["priority_reason"] = item.priority_reason
@@ -884,8 +1154,9 @@ def opening_snapshot(item):
 
 
 def opening_warnings(request, teacher, item):
-    """Avertissements après l'enregistrement d'une ouverture : plage mal découpée, fermeture qui la recouvre."""
-    warning = range_warning(minutes_of(item.starts_at, item.ends_at), teacher.default_duration)
+    """Avertissements après l'enregistrement de créneaux ponctuels : heures mal découpées, fermeture qui les
+    recouvre."""
+    warning = range_warning(minutes_of(item.starts_at, item.ends_at), item.slot_minutes(teacher))
     if warning:
         messages.warning(request, warning)
     covered = AvailabilityException.objects.filter(
@@ -894,9 +1165,26 @@ def opening_warnings(request, teacher, item):
     if covered:
         messages.warning(
             request,
-            "Attention\u00a0: une fermeture recouvre cette ouverture, au moins en partie. Les fermetures "
-            "sont prioritaires\u00a0: les créneaux concernés ne seront pas proposés.",
+            "Attention\u00a0: une fermeture recouvre ces créneaux, au moins en partie. Les fermetures sont "
+            "prioritaires\u00a0: les créneaux concernés ne seront pas proposés.",
         )
+
+
+def opening_section(item):
+    """Ancre de la section de la page Disponibilités qui liste ces créneaux."""
+    return "#creneaux-prioritaires" if item is not None and item.priority else "#creneaux-ponctuels"
+
+
+def opening_title(adding, form, instance):
+    """Titre de la page : « Ajouter des créneaux prioritaires », « Modifier des créneaux ponctuels »…"""
+    if form.is_bound:
+        prioritized = bool(form.data.get("priority"))
+    elif instance is not None:
+        prioritized = instance.priority
+    else:
+        prioritized = bool(form.initial.get("priority"))
+    noun = "des créneaux prioritaires" if prioritized else "des créneaux ponctuels"
+    return f"{'Ajouter' if adding else 'Modifier'} {noun}"
 
 
 def opening_form_page(request, teacher, form, instance=None):
@@ -905,19 +1193,19 @@ def opening_form_page(request, teacher, form, instance=None):
     return page(
         request,
         "administration/availability_open_form.html",
-        "Ajouter une ouverture ponctuelle" if adding else "Modifier une ouverture ponctuelle",
+        opening_title(adding, form, instance),
         form=form,
         teacher=teacher,
         adding=adding,
         next_url=next_url,
-        back_url=next_url or main_url(teacher.pk),
+        back_url=next_url or main_url(teacher.pk) + opening_section(instance),
     )
 
 
 @require_http_methods(ALLOWED_METHODS)
 @guarded
 def open_add(request, teacher_id):
-    """Ajouter une ouverture ponctuelle, prioritaire ou non (depuis la page Disponibilités ou depuis l'agenda)."""
+    """Ajouter des créneaux ponctuels, prioritaires ou non (depuis la page Disponibilités ou depuis l'agenda)."""
     teacher = get_managed_teacher(request, teacher_id)
     if request.method != "POST":
         initial = OpeningForm.initial_for(SiteSettings.load())
@@ -931,6 +1219,12 @@ def open_add(request, teacher_id):
             hour = parse_hour(request.GET.get(key))
             if hour is not None:
                 initial[name] = hour
+        # … et la durée des rendez-vous à cette heure-là (« duree », en minutes) : sans elle, des créneaux posés sur
+        # des horaires d'une heure partaient avec la durée habituelle et le premier envoi était refusé. Valeur hors
+        # bornes ou illisible : ignorée (le formulaire revérifie tout à l'envoi).
+        minutes = parse_minutes(request.GET.get("duree"))
+        if minutes is not None:
+            initial.update(OpeningForm.duration_initial(None if minutes == teacher.default_duration else minutes))
         return opening_form_page(request, teacher, OpeningForm(initial=initial, teacher=teacher, adding=True))
     check_rate(request)
     form = OpeningForm(request.POST, teacher=teacher, adding=True)
@@ -961,12 +1255,27 @@ def open_add(request, teacher_id):
             color=color,
             user=request.user,
             series_id=series.new_id() if len(ranges) > 1 else None,
+            duration=form.chosen_duration(),
             now=now,
+            skip_existing=True,
         )
     except categories.CategoryError as error:
         form.add_error("category", error.message)
         return opening_form_page(request, teacher, form)
     items, notified = outcome.items, outcome.notified
+    noun = "créneaux prioritaires" if is_priority else "créneaux ponctuels"
+    if not items:
+        # Second envoi du même formulaire (double appui sur une tablette lente, retour arrière) ou créneaux déjà
+        # ajoutés : rien n'est enregistré une seconde fois, et l'agent le lit au lieu d'une erreur.
+        first = outcome.already[0]
+        others = len(outcome.already) - 1
+        more = f", et {plural(others, 'autre date', 'autres dates')}" if others else ""
+        messages.info(
+            request,
+            f"Ces {noun} sont déjà enregistrés ({period_in_sentence(*first)}{more}) : rien n'a été ajouté une "
+            "seconde fois.",
+        )
+        return redirect(agenda_return(request) or main_url(teacher.pk))
     item = items[0]
     # Rappel propre à l'agent qui ajoute l'ouverture (dans son navigateur, quand son agenda est ouvert).
     for each in items:
@@ -978,16 +1287,17 @@ def open_add(request, teacher_id):
     if len(items) > 1:
         detail["series_count"] = len(items)
     log(request, "availability_open_added", teacher=teacher.pk, opening=item.pk, **detail)
-    kind = "Ouverture prioritaire ajoutée" if item.priority else "Ouverture ajoutée"
+    kind = "Créneaux prioritaires ajoutés" if item.priority else "Créneaux ponctuels ajoutés"
+    length = f"rendez-vous {availability.of_duration(item.slot_minutes(teacher))}"
     if len(items) > 1:
         last = timeutils.to_local(items[-1].starts_at).date()
         messages.success(
             request,
             f"{kind} chaque semaine\u00a0: {describe_period(item.starts_at, item.ends_at)}, puis chaque semaine "
-            f"jusqu'au {timeutils.format_day(last)} ({len(items)}\u00a0dates).",
+            f"jusqu'au {timeutils.format_day(last)} ({len(items)}\u00a0dates), {length}.",
         )
     else:
-        messages.success(request, f"{kind}\u00a0: {describe_period(item.starts_at, item.ends_at)}.")
+        messages.success(request, f"{kind}\u00a0: {describe_period(item.starts_at, item.ends_at)}, {length}.")
     if skipped:
         days = ", ".join(timeutils.format_day(day) for day in skipped)
         messages.warning(
@@ -995,10 +1305,17 @@ def open_add(request, teacher_id):
             f"Rien n'a été ajouté le {days}\u00a0: cette nuit-là, l'heure change et l'heure choisie n'existe pas ou "
             "existe deux fois. Ajoutez cette date à la main avec une autre heure si besoin.",
         )
+    if outcome.already:
+        days = ", ".join(timeutils.format_day(timeutils.to_local(start).date()) for start, _end in outcome.already)
+        messages.info(
+            request,
+            f"Déjà enregistrés avec les mêmes heures et la même durée, ces {noun} n'ont pas été ajoutés une seconde "
+            f"fois le {days}.",
+        )
     if notified:
         messages.info(
             request,
-            "Des rendez-vous déjà pris sur cette plage avec la réponse «\u00a0Non\u00a0» peuvent maintenant être "
+            "Des rendez-vous déjà pris sur ces heures avec la réponse «\u00a0Non\u00a0» peuvent maintenant être "
             "remplacés par un élève prioritaire\u00a0: "
             f"{plural(notified, 'famille concernée est prévenue', 'familles concernées sont prévenues')} par "
             "e-mail, avec la date limite.",
@@ -1007,45 +1324,118 @@ def open_add(request, teacher_id):
     return redirect(agenda_return(request) or main_url(teacher.pk))
 
 
+@dataclass(frozen=True)
+class Target:
+    """Ce que l'agent veut faire après avoir choisi le professeur (page « Pour quel professeur ? »).
+
+    `route` : page d'arrivée ; `section` : ancre de la page Disponibilités (« Modifier… ») ; `keeps_next` : la page
+    d'arrivée sait revenir à l'agenda (`next`) ; `day` : comment elle lit le jour choisi dans l'agenda (« date » :
+    AAAA-MM-JJ, « weekday » : numéro du jour de la semaine, 0 = lundi).
+    """
+
+    title: str
+    route: str
+    section: str = ""
+    keeps_next: bool = True
+    day: str = "date"
+    extra: tuple = ()
+
+
+# Valeurs du paramètre « cible » (agenda : menus « Ajouter » et « Modifier » ; administration : « Que voulez-vous
+# faire ? »). Sans « cible », la page garde son fonctionnement d'avant : ajouter des créneaux ponctuels, prioritaires
+# avec « prioritaire=1 ».
+CHOOSE_TARGETS = {
+    "ajouter-creneaux-ponctuels": Target("Ajouter des créneaux ponctuels", "administration:availability_open_add"),
+    "ajouter-creneaux-prioritaires": Target(
+        "Ajouter des créneaux prioritaires", "administration:availability_open_add", extra=(("prioritaire", "1"),)
+    ),
+    "ajouter-horaires-habituels": Target(
+        "Ajouter des horaires habituels", "administration:availability_weekly_add", day="weekday"
+    ),
+    "fermer-une-periode": Target("Fermer une période", "administration:availability_closure_add"),
+    "horaires-habituels": Target(
+        "Modifier les horaires habituels", "administration:availability", "horaires-habituels", False, ""
+    ),
+    "creneaux-ponctuels": Target(
+        "Modifier les créneaux ponctuels", "administration:availability", "creneaux-ponctuels", False, ""
+    ),
+    "creneaux-prioritaires": Target(
+        "Modifier les créneaux prioritaires", "administration:availability", "creneaux-prioritaires", False, ""
+    ),
+    "fermetures": Target("Rouvrir une période fermée", "administration:availability", "fermetures", False, ""),
+    "duree": Target("Changer la durée d'un rendez-vous", "administration:availability", "duree", False, ""),
+}
+
+
+def choose_target(request):
+    """(clé, Target) demandés par « cible » ; sans cible (ou cible inconnue), l'ajout de créneaux ponctuels ou, avec
+    « prioritaire=1 », prioritaires (fonctionnement d'avant)."""
+    key = request.GET.get("cible", "")
+    if key not in CHOOSE_TARGETS:
+        key = "ajouter-creneaux-prioritaires" if request.GET.get("prioritaire") == "1" else "ajouter-creneaux-ponctuels"
+    return key, CHOOSE_TARGETS[key]
+
+
+def target_url(target, teacher, day, next_url):
+    """Adresse de la page d'arrivée pour ce professeur : formulaire d'ajout (jour et retour à l'agenda gardés) ou
+    section de la page Disponibilités."""
+    if target.route == "administration:availability":
+        params = {"prof": teacher.pk}
+        if target.section == "duree":
+            params["changer"] = "duree"  # formulaire de la durée ouvert
+        return f"{reverse(target.route)}?{urlencode(params)}#{target.section}"
+    params = dict(target.extra)
+    if day is not None and target.day == "date":
+        params["jour"] = day.isoformat()
+    elif day is not None and target.day == "weekday":
+        params["jour"] = str(day.weekday())
+    if next_url and target.keeps_next:
+        params["next"] = next_url
+    url = reverse(target.route, args=[teacher.pk])
+    return f"{url}?{urlencode(params)}" if params else url
+
+
 @require_safe
 @guarded
 def open_add_choose(request):
-    """« Ajouter une ouverture prioritaire » depuis l'agenda en vue « Tous les professeurs » : choisir le professeur.
+    """« Pour quel professeur ? » : choisir le professeur avant d'ajouter ou de modifier ses disponibilités, quand
+    l'agent en gère plusieurs et n'en a choisi aucun (agenda en vue « Tous les professeurs », administration).
 
-    Formulaire GET (rien n'est modifié ici) : le professeur choisi mène au formulaire habituel (open_add), avec le
-    jour, la case « prioritaire » et le retour à l'agenda conservés. Seuls les professeurs dont l'agent gère le
-    planning sont proposés ; un professeur demandé hors de ses droits donne 404 ou 403 (get_managed_teacher). Un
-    agent qui ne gère qu'un professeur va directement au formulaire.
+    Adresse et fonctionnement d'avant gardés (ajouter des créneaux ponctuels, prioritaires avec « prioritaire=1 ») ;
+    « cible » choisit une autre page d'arrivée (CHOOSE_TARGETS) : ajouter des horaires habituels, fermer une période, ou
+    une section de la page Disponibilités (« Modifier… »). Formulaire GET (rien n'est modifié ici) : le jour choisi
+    dans l'agenda et le retour à l'agenda (`next`) sont transmis à la page d'arrivée quand elle sait s'en servir.
+    Seuls les professeurs dont l'agent gère les disponibilités sont proposés ; un professeur demandé hors de ses
+    droits donne 404 ou 403 (get_managed_teacher). Un agent qui ne gère qu'un professeur va directement à la page.
     """
     managed_ids = permissions.managed_teacher_ids(request.user)
     if not managed_ids:
         refuse(request, "Votre compte permet de consulter l'agenda, pas de modifier les disponibilités.")
     teachers = list(Teacher.objects.filter(pk__in=managed_ids))
     next_url = agenda_return(request)
-    params = {}
-    if request.GET.get("prioritaire") == "1":
-        params["prioritaire"] = "1"
+    key, target = choose_target(request)
     day = timeutils.parse_iso_date(request.GET.get("jour"))
+    # Valeurs renvoyées avec le choix du professeur (champs cachés du formulaire GET).
+    params = {}
+    if "cible" in request.GET:
+        params["cible"] = key
+    elif key == "ajouter-creneaux-prioritaires":
+        params["prioritaire"] = "1"
     if day is not None:
         params["jour"] = day.isoformat()
     if next_url:
         params["next"] = next_url
 
-    def form_url(teacher):
-        url = reverse("administration:availability_open_add", args=[teacher.pk])
-        return f"{url}?{urlencode(params)}" if params else url
-
     form = TeacherChoiceForm(request.GET if "prof" in request.GET else None, teachers=teachers)
     if form.is_bound and form.is_valid():
-        return redirect(form_url(get_managed_teacher(request, form.cleaned_data["prof"])))
+        return redirect(target_url(target, get_managed_teacher(request, form.cleaned_data["prof"]), day, next_url))
     if len(teachers) == 1 and not form.is_bound:
-        return redirect(form_url(teachers[0]))
-    priority_wanted = params.get("prioritaire") == "1"
+        return redirect(target_url(target, teachers[0], day, next_url))
     return page(
         request,
         "administration/availability_open_choose.html",
-        "Ajouter une ouverture prioritaire" if priority_wanted else "Ajouter une ouverture ponctuelle",
-        "Choisissez d'abord le professeur dont le planning reçoit l'ouverture.",
+        target.title,
+        "Choisissez d'abord le professeur.",
         form=form,
         params=params,
         next_url=next_url,
@@ -1069,10 +1459,11 @@ def series_edited(request, item, form, now):
             replace_hours=hours,
             category_id=category_id,
             color=color,
+            duration=form.chosen_duration(),
             now=now,
         )
     except openings.ItemGone as error:
-        raise Http404("Ouverture introuvable.") from error
+        raise Http404("Créneaux introuvables.") from error
     except categories.CategoryError as error:
         form.add_error("category", error.message)
         return opening_form_page(request, teacher, form, item)
@@ -1114,7 +1505,7 @@ def series_edited(request, item, form, now):
 @require_http_methods(ALLOWED_METHODS)
 @guarded
 def open_edit(request, pk):
-    """Modifier une ouverture : horaire, motif, créneaux prioritaires, date limite de remplacement.
+    """Modifier des créneaux ponctuels : horaire, durée, motif, créneaux prioritaires, date limite de remplacement.
 
     La nouvelle date limite vaut aussi pour les rendez-vous « Non » déjà pris sur cette tranche : leur famille la voit
     sur la page de son lien personnel. Si elle est repoussée (ou si le remplacement devient possible), chaque famille
@@ -1126,10 +1517,10 @@ def open_edit(request, pk):
     if request.method != "POST":
         initial = OpeningForm.initial_for(SiteSettings.load(), item)
         initial["reminder"] = categories.reminder_of(request.user, categories.OPENING, item.pk)
-        form = OpeningForm(initial=initial, teacher=teacher, series_count=count)
+        form = OpeningForm(initial=initial, teacher=teacher, series_count=count, instance=item)
         return opening_form_page(request, teacher, form, item)
     check_rate(request)
-    form = OpeningForm(request.POST, teacher=teacher, series_count=count)
+    form = OpeningForm(request.POST, teacher=teacher, series_count=count, instance=item)
     if not form.is_valid():
         return opening_form_page(request, teacher, form, item)
     is_priority, reason, hours = form.priority_values()
@@ -1142,7 +1533,7 @@ def open_edit(request, pk):
         # Relue après le verrou : si un collègue l'a supprimée entre-temps, on ne la ressuscite pas.
         item = AvailabilityException.objects.filter(pk=item.pk, kind=Kind.OPEN).first()
         if item is None:
-            raise Http404("Ouverture introuvable.")
+            raise Http404("Créneaux introuvables.")
         before = opening_snapshot(item)
         # Ancienne et nouvelle plage : un rendez-vous « Non » peut sortir de l'une et entrer dans l'autre. Les dates
         # limites sont celles qui s'appliquent vraiment (ouvertures qui se chevauchent comprises).
@@ -1152,9 +1543,11 @@ def open_edit(request, pk):
         item.reason = form.cleaned_data["reason"]
         item.priority, item.priority_reason, item.replace_hours = is_priority, reason, hours
         item.category_id, item.color = category_id, color
+        item.duration = form.chosen_duration()
         item.save(
             update_fields=[
                 "starts_at", "ends_at", "reason", "priority", "priority_reason", "replace_hours", "category", "color",
+                "duration",
             ]
         )
         notified = notify_postponed_deadlines(deadlines_before, current_deadlines(teacher.pk, ranges, now))
@@ -1168,7 +1561,12 @@ def open_edit(request, pk):
         after=opening_snapshot(item),
         families_notified=notified,
     )
-    messages.success(request, f"Ouverture modifiée\u00a0: {describe_period(item.starts_at, item.ends_at)}.")
+    noun = "Créneaux prioritaires modifiés" if item.priority else "Créneaux ponctuels modifiés"
+    messages.success(
+        request,
+        f"{noun}\u00a0: {describe_period(item.starts_at, item.ends_at)}, rendez-vous "
+        f"{availability.of_duration(item.slot_minutes(teacher))}.",
+    )
     if notified:
         messages.info(
             request,
@@ -1204,18 +1602,19 @@ def open_delete(request, pk):
         if notified:
             detail["families_notified"] = notified
         log(request, "availability_open_deleted", teacher=teacher.pk, opening=pk, **detail)
-        messages.success(request, f"Ouverture supprimée\u00a0: {description}.")
+        noun = "Créneaux prioritaires supprimés" if item.priority else "Créneaux ponctuels supprimés"
+        messages.success(request, f"{noun}\u00a0: {description}.")
         if notified:
             families = plural(notified, "famille concernée est prévenue", "familles concernées sont prévenues")
             messages.info(
                 request,
-                "Une autre ouverture prioritaire couvre ces horaires, avec une date limite de remplacement plus "
+                "D'autres créneaux prioritaires couvrent ces heures, avec une date limite de remplacement plus "
                 f"tardive\u00a0: {families} par e-mail.",
             )
         return redirect(next_url or main_url(teacher.pk))
     points = [
-        "Les créneaux de cette ouverture ne seront plus proposés aux familles.",
-        "Les rendez-vous déjà pris pendant cette ouverture ne sont pas modifiés.",
+        "Ces créneaux ne seront plus proposés aux familles.",
+        "Les rendez-vous déjà pris sur ces créneaux ne sont pas modifiés.",
     ]
     if item.priority:
         covered = (
@@ -1227,19 +1626,18 @@ def open_delete(request, pk):
         )
         if covered:
             points.append(
-                "Ses créneaux ne seront plus prioritaires, sauf aux horaires couverts par une autre ouverture "
-                "prioritaire\u00a0: là, ce sont les réglages de cette autre ouverture qui s'appliquent."
+                "Ils ne seront plus prioritaires, sauf aux heures couvertes par d'autres créneaux prioritaires\u00a0: "
+                "là, ce sont les réglages de ces autres créneaux qui s'appliquent."
             )
         else:
             points.append(
-                "Ses créneaux ne seront plus prioritaires\u00a0: aucun rendez-vous déjà pris ne pourra plus être "
-                "remplacé."
+                "Ils ne seront plus prioritaires\u00a0: aucun rendez-vous déjà pris ne pourra plus être remplacé."
             )
     scope_choices = []
     if count:
         others = count - 1
         scope_choices = [
-            ("one", "Seulement cette ouverture"),
+            ("one", "Seulement cette date"),
             (
                 "series",
                 "Toute la série"
@@ -1251,15 +1649,16 @@ def open_delete(request, pk):
             ),
         ]
         points.append("Les dates déjà passées de la série ne changent jamais.")
+    noun = "ces créneaux prioritaires" if item.priority else "ces créneaux ponctuels"
     return page(
         request,
         "administration/availability_delete.html",
-        "Supprimer cette ouverture\u00a0?",
+        f"Supprimer {noun}\u00a0?",
         teacher=teacher,
         lead=f"{description}, pour {teacher.display_name}.",
         points=points,
-        submit_label="Supprimer" if count else "Supprimer cette ouverture",
-        cancel_url=next_url or main_url(teacher.pk),
+        submit_label="Supprimer" if count else f"Supprimer {noun}",
+        cancel_url=next_url or main_url(teacher.pk) + opening_section(item),
         next_url=next_url,
         scope_choices=scope_choices,
     )
@@ -1271,7 +1670,7 @@ def series_deleted(request, item, now):
     try:
         outcome = openings.delete_series(item.pk, now=now)
     except openings.ItemGone as error:
-        raise Http404("Ouverture introuvable.") from error
+        raise Http404("Créneaux introuvables.") from error
     detail = dict(opening_snapshot(item), series_count=len(outcome.items))
     if outcome.notified:
         detail["families_notified"] = outcome.notified
@@ -1284,7 +1683,7 @@ def series_deleted(request, item, now):
         families = plural(outcome.notified, "famille concernée est prévenue", "familles concernées sont prévenues")
         messages.info(
             request,
-            "Une autre ouverture prioritaire couvre ces horaires, avec une date limite de remplacement plus "
+            "D'autres créneaux prioritaires couvrent ces heures, avec une date limite de remplacement plus "
             f"tardive\u00a0: {families} par e-mail.",
         )
     return redirect(agenda_return(request) or main_url(teacher.pk))
@@ -1300,7 +1699,7 @@ def closure_form_page(request, teacher, form):
     return page(
         request,
         "administration/availability_closure_form.html",
-        "Ajouter une fermeture",
+        "Fermer une période",
         "Absence, vacances, jour férié… Vous verrez les rendez-vous concernés avant de valider.",
         form=form,
         teacher=teacher,
@@ -1354,7 +1753,7 @@ def closure_preview_page(request, teacher, form, affected, changed=False):
         hidden_values=form.hidden_values(),
         changed=changed,
         next_url=agenda_return(request),
-        back_url=agenda_return(request) or main_url(teacher.pk),
+        back_url=agenda_return(request) or main_url(teacher.pk) + "#fermetures",
         form_url=reverse("administration:availability_closure_add", args=[teacher.pk]),
     )
 
@@ -1451,7 +1850,7 @@ def closure_add(request, teacher_id):
 @require_http_methods(ALLOWED_METHODS)
 @guarded
 def closure_delete(request, pk):
-    """Supprimer une fermeture (« Rouvrir » dans l'agenda) : toute sa période peut de nouveau être réservée."""
+    """« Rouvrir » une fermeture : elle est supprimée, toute sa période peut de nouveau être réservée."""
     item = get_managed_object(request, AvailabilityException, pk, kind=Kind.CLOSED)
     teacher = item.teacher
     description = describe_period(item.starts_at, item.ends_at)
@@ -1463,23 +1862,24 @@ def closure_delete(request, pk):
         log(request, "availability_closure_deleted", teacher=teacher.pk, closure=pk, **detail)
         messages.success(
             request,
-            f"Fermeture supprimée\u00a0: {description}. Les créneaux de cette période peuvent de nouveau être "
+            f"Période rouverte\u00a0: {description}. Les créneaux de cette période peuvent de nouveau être "
             "réservés. Les rendez-vous déjà annulés ne sont pas rétablis.",
         )
         return redirect(next_url or main_url(teacher.pk))
     return page(
         request,
         "administration/availability_delete.html",
-        "Supprimer cette fermeture\u00a0?",
+        "Rouvrir cette période\u00a0?",
         teacher=teacher,
         lead=f"{description}, pour {teacher.display_name}.",
         points=[
             deleted_closure_text(item),
-            "Cette suppression ne rétablit PAS les rendez-vous qui ont été annulés lors de la création de la "
-            "fermeture\u00a0: les familles ne sont pas prévenues et devront réserver à nouveau.",
+            "Rouvrir ne rétablit PAS les rendez-vous qui ont été annulés lors de la fermeture\u00a0: les familles ne "
+            "sont pas prévenues et devront réserver à nouveau.",
         ],
-        submit_label="Supprimer cette fermeture",
-        cancel_url=next_url or main_url(teacher.pk),
+        submit_label="Rouvrir",
+        submit_safe=True,
+        cancel_url=next_url or main_url(teacher.pk) + "#fermetures",
         next_url=next_url,
     )
 
@@ -1596,7 +1996,7 @@ def closure_reopen(request, pk):
 
 
 def deleted_closure_text(item):
-    """Ce que deviennent les créneaux d'une fermeture supprimée : de nouveau réservables, sauf ceux qu'occupent encore
+    """Ce que deviennent les créneaux d'une fermeture rouverte : de nouveau réservables, sauf ceux qu'occupent encore
     des rendez-vous gardés ou des créneaux personnels qui bloquent les réservations, ou que couvrent d'autres
     fermetures (même calcul que reopened_text, sur toute la période)."""
     obstacles = availability.reopen_obstacles(item.teacher_id, item.starts_at, item.ends_at, closure_pk=item.pk)
@@ -1606,11 +2006,11 @@ def deleted_closure_text(item):
         if len(others) == 1:
             return (
                 f"Une autre fermeture couvre aussi toute cette période ({other})\u00a0: ses créneaux resteront fermés "
-                "tant qu'elle n'est pas supprimée aussi."
+                "tant qu'elle n'est pas rouverte aussi."
             )
         return (
             "D'autres fermetures couvrent aussi toute cette période\u00a0: ses créneaux resteront fermés tant "
-            "qu'elles ne sont pas supprimées aussi."
+            "qu'elles ne sont pas rouvertes aussi."
         )
     kept = []
     if obstacles.bookings == 1:

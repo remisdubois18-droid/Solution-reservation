@@ -1,1 +1,1 @@
-À confirmer : votre réservation du {{ day_label }} à {{ start_label }}
+{% if claim_lost %}Créneau plus disponible : votre demande du {{ day_label }} à {{ start_label }}{% else %}{% texte "emails.a_confirmer.objet" date=day_label heure=start_label %}{% endif %}

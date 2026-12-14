@@ -8,8 +8,15 @@
   <section class="panel success-layout" aria-labelledby="success-title" data-booking-done>
     <div class="success-banner">
       <div class="success-icon" aria-hidden="true">{% icon "check" %}</div>
-      <h1 id="success-title">Votre réservation est enregistrée</h1>
-      <p>Un e-mail de confirmation contenant votre lien personnel vous a été envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>.</p>
+      <h1 id="success-title">{% texte "enregistree.titre" %}</h1>
+      {% comment %}L'e-mail part par la file d'envoi (une minute environ) : il n'est annoncé comme envoyé que s'il l'est vraiment (public.views.email_state).{% endcomment %}
+      {% if email_state == "sent" %}
+        <p>Un e-mail de confirmation avec votre lien personnel a été envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>.</p>
+      {% elif email_state == "failed" %}
+        <p>L'e-mail de confirmation n'a pas pu être envoyé à <strong class="break-anywhere">{{ booking.email }}</strong>&nbsp;: vérifiez cette adresse et corrigez-la ci-dessous si besoin.</p>
+      {% else %}
+        <p>Vous allez recevoir un e-mail de confirmation avec votre lien personnel à l'adresse <strong class="break-anywhere">{{ booking.email }}</strong>. Il arrive en général en quelques minutes.</p>
+      {% endif %}
     </div>
     <div class="success-body">
       <p class="reference">Référence <strong>{{ booking.reference }}</strong></p>
@@ -23,16 +30,16 @@
         {% if priority.for_family %}<div><dt>Créneau prioritaire</dt><dd>{% if priority.has_answer %}{{ priority.question }} {{ priority.answer_label }}{% else %}{{ priority.offered_to }}{% endif %}</dd></div>{% endif %}
       </dl>
       {% if priority.replaceable %}
-        <p class="inline-warning" role="note">Comme la réponse est «&nbsp;Non&nbsp;», {{ priority.someone }} peut prendre la place de ce rendez-vous jusqu'au {{ priority.deadline_label }}. Si cela arrive, vous serez prévenu par e-mail et pourrez choisir un autre créneau.</p>
+        <p class="inline-warning" role="note">Réponse «&nbsp;Non&nbsp;»&nbsp;: votre place peut revenir à {{ priority.someone }} jusqu'au {{ priority.deadline_label }}. Vous seriez alors prévenu par e-mail pour choisir un autre créneau.</p>
       {% endif %}
       <hr class="summary-divider">
       <p class="subtle">Conservez cet e-mail&nbsp;: votre lien personnel permet de consulter, déplacer ou annuler ce rendez-vous{% if site.family_cutoff_hours %}, jusqu'à {{ site.family_cutoff_hours }} heure{{ site.family_cutoff_hours|pluralize }} avant le début{% endif %}.</p>
-      <p class="subtle">Vous ne le trouvez pas&nbsp;? Regardez dans vos courriers indésirables, vérifiez l'adresse ci-dessus, ou contactez le conservatoire.</p>
+      <p class="subtle">{% texte "enregistree.rien_recu" %}</p>
       {% include "public/_correct_email.html" %}
-      {% include "public/_contact.html" %}
+      {% include "resco/_contact.html" with contact_lead="Si vous n'avez toujours rien reçu, ou pour toute question" %}
       <div class="button-row">
         <a class="button secondary" href="{{ new_booking_url }}" data-prefill-email="{{ prefill.email }}" data-prefill-phone="{{ prefill.phone }}">Réserver pour un autre élève</a>
-        {% if multiple_teachers %}<a class="text-button" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}
+        {% if multiple_teachers %}<a class="button secondary" href="{% url 'public:home' %}">Choisir un autre professeur</a>{% endif %}
       </div>
     </div>
   </section>

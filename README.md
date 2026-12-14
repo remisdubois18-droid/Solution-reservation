@@ -1,8 +1,8 @@
 # Rendevo — réservation de rendez-vous en ligne
 
 Application web de **prise de rendez-vous en ligne**, utilisable pour tout service qui reçoit sur rendez-vous.
-Première utilisation : les rendez-vous d'accompagnement musical du Conservatoire de Montluçon. Les familles réservent en ligne, sans compte ; les agents (professeurs, gestionnaires,
-administrateur) gèrent les plannings et les rendez-vous depuis un espace protégé par double
+Première utilisation : la réservation de créneaux du Conservatoire de Montluçon. Les familles réservent en ligne, sans compte ; les agents (professeurs, gestionnaires,
+administrateur) gèrent les disponibilités des professeurs et les rendez-vous depuis un espace protégé par double
 authentification.
 
 > **Données de mineurs, service exposé sur Internet.** Lisez [`docs/securite/mesures.md`](docs/securite/mesures.md)
@@ -15,7 +15,7 @@ Version courante : voir [`VERSION`](VERSION) · Historique : [`CHANGELOG.md`](CH
 | | |
 |---|---|
 | Pour les familles | Choisir un professeur, un créneau, saisir les informations de l'élève, confirmer. Un lien personnel reçu par e-mail permet de consulter, déplacer ou annuler le rendez-vous. Page autonome ou intégrable dans n'importe quel site. |
-| Pour les agents | Agenda hebdomadaire, liste des réservations, plannings (horaires, ouvertures, fermetures), notifications, rapports et exports, administration (comptes, professeurs, listes, paramètres). Connexion facultative par l'annuaire de la collectivité (LDAP / Active Directory) ou par le compte Microsoft de la collectivité (OpenID Connect, Entra ID), choisie compte par compte, toujours avec double authentification par défaut : guides d'exploitation [annuaire](docs/exploitation/annuaire-ldap.md) et [compte Microsoft](docs/exploitation/connexion-oidc.md). |
+| Pour les agents | Agenda hebdomadaire, liste des réservations, disponibilités des professeurs (horaires habituels, créneaux ponctuels et prioritaires, fermetures), notifications, rapports et exports, administration (comptes, professeurs, formulaire de réservation, réglages). Connexion facultative par l'annuaire de la collectivité (LDAP / Active Directory) ou par le compte Microsoft de la collectivité (OpenID Connect, Entra ID), choisie compte par compte, toujours avec double authentification par défaut : guides d'exploitation [annuaire](docs/exploitation/annuaire-ldap.md) et [compte Microsoft](docs/exploitation/connexion-oidc.md). |
 | Technique | Python 3.13 · Django 5.2 LTS · PostgreSQL · gunicorn · nginx · timers systemd. Cible : Debian 13. Sans outil de compilation JavaScript, sans service tiers. |
 | Exigences | [`docs/cadrage/01-exigences.md`](docs/cadrage/01-exigences.md) (identifiants EF-xx et ENF-xx repris dans les tests) |
 
@@ -93,7 +93,8 @@ personal/            lien personnel des familles (consulter, déplacer, annuler)
 accounts/            connexion des agents, double authentification, mots de passe ; connexion facultative
                      par l'annuaire (directory.py, seul fichier qui connaît LDAP ; commande ldap_check)
 staff/               espace agents : agenda, réservations, notifications
-administration/      comptes, professeurs, listes, paramètres, plannings, intégration, journal de sécurité
+administration/      comptes, professeurs, formulaire de réservation, réglages, disponibilités, intégration,
+                     données et sécurité (journal de sécurité, adresses bloquées, demandes des familles)
 notifications/       file d'e-mails, rappels, récapitulatifs, purge RGPD (commandes planifiées)
 reports/             rapports standard, générateur de rapports, exports
 deploy/              installation et exploitation : assistant.sh (installe tout, en posant les questions),
@@ -118,11 +119,11 @@ statiques (`static/<application>/`).
 
 | Pour qui | Document |
 |---|---|
-| Mise en service, sans être développeur | [**Guide d'installation simple**](docs/exploitation/guide-installation-simple.md) (de la clé USB à la première connexion, à suivre ligne par ligne) · [Installation pas à pas](docs/exploitation/installation-pas-a-pas.md) (toutes les options de l'assistant) |
-| Exploitation (DSI) | [Installation](docs/exploitation/installation.md) · [Mise à jour](docs/exploitation/mise-a-jour.md) · [Sauvegarde et restauration](docs/exploitation/sauvegarde-restauration.md) · [Supervision](docs/exploitation/supervision.md) · [Configuration](docs/exploitation/configuration.md) · [Incidents](docs/exploitation/incident.md) · [Signature des livraisons](docs/exploitation/signature.md) · [Connexion par l'annuaire (facultative)](docs/exploitation/annuaire-ldap.md) · [Connexion par le compte Microsoft (facultative)](docs/exploitation/connexion-oidc.md) |
+| Mise en service, sans être développeur | [**Guide d'installation simple**](docs/exploitation/guide-installation-simple.md) (de la clé USB à la première connexion, à suivre ligne par ligne) · [Installation pas à pas](docs/exploitation/installation-pas-a-pas.md) (toutes les options de l'assistant) · [Tout effacer et réinstaller](docs/exploitation/repartir-de-zero.md) (repartir de zéro sur le même serveur) |
+| Exploitation (DSI) | [Installation](docs/exploitation/installation.md) · [Mise à jour](docs/exploitation/mise-a-jour.md) · [Sauvegarde et restauration](docs/exploitation/sauvegarde-restauration.md) · [Supervision](docs/exploitation/supervision.md) · [Configuration](docs/exploitation/configuration.md) · [Incidents](docs/exploitation/incident.md) · [Désinstallation](docs/exploitation/desinstallation.md) · [Signature des livraisons](docs/exploitation/signature.md) · [Connexion par l'annuaire (facultative)](docs/exploitation/annuaire-ldap.md) · [Connexion par le compte Microsoft (facultative)](docs/exploitation/connexion-oidc.md) |
 | Développeur qui reprend le projet | [Guide de reprise](docs/reprise-developpeur.md) |
 | Utilisateurs | [Familles](docs/utilisateur/guide-famille.md) · [Professeurs](docs/utilisateur/guide-professeur.md) · [Gestionnaires](docs/utilisateur/guide-gestionnaire.md) · [Administrateur](docs/utilisateur/guide-administrateur.md) |
-| RSSI, DPO | [Mesures de sécurité](docs/securite/mesures.md) · [Registre RGPD (modèle)](docs/securite/registre-rgpd.md) |
+| RSSI, délégué à la protection des données (DPO) | [Mesures de sécurité](docs/securite/mesures.md) · [Registre RGPD (modèle)](docs/securite/registre-rgpd.md) |
 | Cadrage | [Exigences](docs/cadrage/01-exigences.md) · [Étude des options](docs/cadrage/02-etude-options.md) · [Architecture](docs/cadrage/03-architecture.md) · [Demande à la DSI](docs/cadrage/04-demande-dsi.md) · [Connexion par l'annuaire (conception)](docs/cadrage/05-connexion-annuaire.md) |
 
 ## Livrer une version
@@ -134,9 +135,9 @@ scripts/build_release.sh --cle-signature ~/.ssh/resco-livraison
 # 2. dist/ contient resco-<version>.tar.gz (à installer), resco-<version>-source.tar.gz (code source complet),
 #    SHA256SUMS et sa signature SHA256SUMS.sig. L'installation se fait sur le serveur avec deploy/install.sh
 #    ou deploy/upgrade.sh.
-# 3. Sans clé de signature (kit fabriqué dans un environnement éphémère) : le script affiche à la fin, bien en vue,
-#    l'empreinte de l'archive d'installation. Donnez-la à l'installateur par un autre canal que le kit (SMS,
-#    téléphone) : il la compare avant d'installer.
+# 3. Sans clé de signature (kit fabriqué dans un environnement éphémère) : le kit dist/kit-rendevo-<version>.zip
+#    contient tout et se vérifie tout seul sur le serveur (sha256sum -c SHA256SUMS répond OK) : rien à remettre
+#    à part.
 ```
 
 Le script passe aussi les bibliothèques livrées à `pip-audit` et s'arrête si une faille connue est signalée

@@ -35,11 +35,17 @@ function totp() {
 
 // Deux rappels pour Alice : rendez-vous dans 15 minutes (rappel « 15 minutes avant », dû tout de suite) et créneau
 // personnel dans 61 minutes (rappel « 1 heure avant », dû dans une minute).
+// Le rendez-vous « Léa Rappel » doit commencer dans 15 minutes pour que son rappel soit dû tout de suite. Si un autre
+// rendez-vous d'Alice occupe déjà ces heures (celui que run.cjs vient de réserver, par exemple, quand les scénarios
+// tournent l'un après l'autre sur la même base), il est d'abord annulé par core.services.booking, sans e-mail à la
+// famille : sinon la contrainte booking_no_overlap arrêterait le scénario sur une erreur qui ne vient pas de
+// l'application. Base de démonstration seulement (données fictives).
 function prepare() {
-  return shell(`
+  const out = shell(`
 import datetime as dt
 from core import timeutils
 from core.models import AgendaReminder, AgendaReminderState, AgendaDisplay, Booking, PersonalSlot, StaffUser
+from core.services.booking import Actor, cancel_booking
 user = StaffUser.objects.get(email="alice@demo.invalid")
 teacher = user.teacher
 now = timeutils.now()
@@ -49,7 +55,15 @@ AgendaDisplay.objects.filter(user=user).update(reminder_sound=False)
 PersonalSlot.objects.filter(teacher=teacher, title="Réunion pédagogique").delete()
 Booking.objects.filter(teacher=teacher, student_last_name="Rappel").delete()
 start = now + dt.timedelta(minutes=14, seconds=30)
-booking = Booking.objects.create(teacher=teacher, starts_at=start, ends_at=start + dt.timedelta(minutes=30),
+end = start + dt.timedelta(minutes=30)
+freed = []
+for other in Booking.objects.filter(teacher=teacher, starts_at__lt=end, ends_at__gt=start).exclude(
+        status__in=Booking.FREEING_STATUSES):
+    cancel_booking(booking_id=other.pk, expected_version=other.version, notify_family=False, now=now,
+        actor=Actor.system("Préparation du scénario des rappels"), reason="Préparation du scénario des rappels")
+    freed.append(str(other.pk))
+print("libere:" + ",".join(freed))
+booking = Booking.objects.create(teacher=teacher, starts_at=start, ends_at=end,
     student_last_name="Rappel", student_first_name="Léa", instrument="Piano", email="lea.rappel@example.invalid")
 AgendaReminder.objects.create(user=user, booking=booking, minutes=15)
 later = now + dt.timedelta(minutes=61)
@@ -58,6 +72,10 @@ slot = PersonalSlot.objects.create(teacher=teacher, starts_at=later, ends_at=lat
 AgendaReminder.objects.create(user=user, personal_slot=slot, minutes=60)
 print(booking.pk)
 `);
+  const [freedLine, bookingId] = out.split('\n').map((line) => line.trim());
+  const freed = freedLine.replace('libere:', '');
+  if (freed) note(`Préparation : rendez-vous d'Alice annulés pour libérer l'heure du rappel (n° ${freed}).`);
+  return bookingId;
 }
 
 function states() {

@@ -2,12 +2,12 @@
 {% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Réservations{% endblock %}
 {% block page_scripts %}<script src="{% static 'staff/agenda.js' %}" defer></script>{% endblock %}
 {% block staff_title %}Réservations{% endblock %}
-{% block staff_intro %}<p>Tous les rendez-vous de votre périmètre. Heure de Paris.</p>{% endblock %}
+{% block staff_intro %}<p>Tous les rendez-vous de vos agendas. Heure de Paris.</p>{% endblock %}
 {% block staff_content %}
   <div class="view-title">
     <div>
       <h2>Les réservations</h2>
-      <p>Un planning partagé, avec des droits adaptés à chaque agent.</p>
+      <p>Les agendas partagés, avec des droits adaptés à chaque agent.</p>
     </div>
     {% if can_create or can_bulk_cancel %}
       <div class="button-row">
@@ -46,10 +46,10 @@
       <label for="{{ form.prioritaire.id_for_label }}">Créneaux prioritaires</label>
       {{ form.prioritaire }}
     </div>
-    <div class="field">
+    <div class="field wide">
       <label for="{{ form.q.id_for_label }}">Rechercher un élève</label>
-      {{ form.q }}
       <span class="field-help" id="{{ form.q.auto_id }}_helptext">{{ form.q.help_text }}</span>
+      {{ form.q }}
     </div>
     <div class="field">
       <label for="{{ form.tri.id_for_label }}">Tri par date</label>
@@ -111,7 +111,7 @@
       {% if show_contacts_column %}<p class="print-only">Coordonnées des familles non imprimées&nbsp;: consultez-les dans l'application.</p>{% endif %}
       <div class="table-footer">
         <span>{{ page.paginator.count }} rendez-vous trouvé{{ page.paginator.count|pluralize }}, affichés de {{ page.start_index }} à {{ page.end_index }}</span>
-        <span>Les coordonnées ne sont affichées qu'aux agents habilités.</span>
+        <span>Les coordonnées ne sont affichées qu'aux agents qui ont le droit de les voir.</span>
       </div>
     </section>
     {% if page.has_other_pages %}

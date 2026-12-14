@@ -80,7 +80,7 @@ Aperçu d'une demande RGPD (administration/views_rgpd.py) : ce qui sera effacé 
         {% csrf_token %}
         {% include "administration/admin_errors.html" with form=access_form %}
         <h2 id="titre-extrait">Produire l'extrait des données (droit d'accès)</h2>
-        <p>Toutes les données que l'application détient sur ces rendez-vous&nbsp;: informations saisies, historique, e-mails, liens personnels, liste de blocage. Rien n'est modifié&nbsp;; un reçu est gardé.</p>
+        <p>Toutes les données que l'application détient sur ces rendez-vous&nbsp;: informations saisies, historique, e-mails, liens personnels, adresses bloquées. Rien n'est modifié&nbsp;; un reçu est gardé.</p>
         {{ access_form.reference }}{{ access_form.email }}
         {% include "administration/admin_field.html" with field=access_form.request_number %}
         {% include "administration/admin_field.html" with field=access_form.output %}

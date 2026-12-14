@@ -30,7 +30,7 @@ class UserListTests(AdminTestCase):
         response = self.client.get(url("users"))
         self.assertContains(response, self.agent.email)
         self.assertContains(response, self.admin.email)
-        self.assertContains(response, "<caption")
+        self.assertContains(response, '<ul class="panel item-rows" aria-label="Comptes des agents">')
 
     def test_recherche_par_nom_et_par_email(self):
         other = self.make_agent()
@@ -151,7 +151,7 @@ class UserCreationTests(AdminTestCase):
         for role in ("reader", "manager"):
             with self.subTest(role=role):
                 response = self.create(role=role, all_teachers=None)
-                self.assertContains(response, "Choisissez au moins un professeur")
+                self.assertContains(response, "Cochez au moins un agenda")
                 self.assertFalse(StaffUser.objects.filter(email="nouvel.agent@example.fr").exists())
 
     def test_lecteur_ne_peut_pas_gerer_ses_eleves(self):
@@ -202,7 +202,9 @@ class UserCreationTests(AdminTestCase):
 
     def test_la_page_de_creation_s_affiche(self):
         response = self.client.get(url("user_create"))
-        self.assertContains(response, "Créer le compte et envoyer l'invitation")
+        # Nom 17 : « Créer un compte », titre et bouton.
+        self.assertContains(response, "<h1>Créer un compte</h1>", html=False)
+        self.assertContains(response, '<button class="button" type="submit">Créer un compte</button>')
 
 
 class UserEditTests(AdminTestCase):
@@ -223,7 +225,7 @@ class UserEditTests(AdminTestCase):
         self.assertEqual(event.detail["changes"]["role"], {"old": "Lecteur", "new": "Gestionnaire"})
         self.assertEqual(
             event.detail["changes"]["contacts_scope"],
-            {"old": "Aucune coordonnée", "new": "Toutes les coordonnées de son périmètre"},
+            {"old": "Aucune coordonnée", "new": "Toutes les coordonnées"},
         )
         self.assertNotIn("full_name", event.detail["changes"])
 
@@ -525,7 +527,7 @@ class UserActionTests(AdminTestCase):
     def test_deblocage_d_un_compte_non_verrouille(self):
         response = self.client.post(url("user_unlock", pk=self.agent.pk))
         self.assertFalse(self.events("account_unlocked").exists())
-        self.assertTrue(any("n'est pas verrouillé" in text for text in messages_of(response)))
+        self.assertTrue(any("n'est pas bloqué" in text for text in messages_of(response)))
 
 
 class RedirectTests(AdminTestCase):

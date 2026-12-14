@@ -3,9 +3,9 @@
 # Rendevo — retour manuel à une version précédente.
 #
 # À lancer en root sur le serveur :
-#     sudo /opt/resco/current/deploy/rollback.sh            # revient à la version « previous »
-#     sudo /opt/resco/current/deploy/rollback.sh 0.3.0      # revient à une version précise
-#     sudo /opt/resco/current/deploy/rollback.sh --liste    # liste les versions installées
+#     /opt/resco/current/deploy/rollback.sh            # revient à la version « previous »
+#     /opt/resco/current/deploy/rollback.sh 0.3.0      # revient à une version précise
+#     /opt/resco/current/deploy/rollback.sh --liste    # liste les versions installées
 #
 # (upgrade.sh fait ce retour tout seul si la mise à jour échoue ; ce script sert quand un problème
 # apparaît APRÈS une mise à jour réussie, par exemple un défaut constaté en utilisation.)
@@ -15,7 +15,12 @@
 #
 # ATTENTION — MIGRATIONS : annuler une migration peut SUPPRIMER des données (une colonne ajoutée
 # par la nouvelle version, par exemple, est supprimée avec son contenu). La sauvegarde faite au
-# début permet de les retrouver. Si une migration n'est pas réversible, ou si les DONNÉES de la base
+# début permet de les retrouver. Exemple : le retour de la 0.7.0-rc2 vers la 0.7.0-rc1 annule
+# core 0028, puis 0027, puis 0026 et perd la durée propre des horaires habituels et des créneaux
+# ponctuels ou prioritaires (ils reprennent la durée habituelle du professeur ; les rendez-vous
+# gardent leurs heures) ; la hauteur « Normale, sans agrandissement » de l'agenda redevient
+# « Normale ». Notez ces durées avant, avec un export complet (guide de mise à jour, « Version
+# 0.7.0-rc2 »). Si une migration n'est pas réversible, ou si les DONNÉES de la base
 # empêchent de la défaire (un compte en mode « Compte Microsoft » pour la migration core 0005, un
 # secret de double authentification illisible pour core 0004 : vérifié par un essai à blanc qui ne
 # modifie rien), le script s'arrête AVANT de modifier quoi que ce soit, le site restant en service ;
@@ -131,9 +136,9 @@ if [[ -n "$PENDING_TARGET" ]]; then
         log_error "Retour REFUSÉ : rien n'a été modifié et le site continue de fonctionner."
         log_error "La version $TARGET_VERSION a besoin de $(wc -l <<<"$PENDING_TARGET") migration(s) que la base n'a pas encore : ce script ne les applique pas."
         log_error "Pour passer à la version $TARGET_VERSION, relancez sa mise à jour, depuis le dossier de son archive décompressée"
-        log_error "(dossier resco-$TARGET_VERSION, à côté de resco-$TARGET_VERSION.tar.gz ; avec le guide d'installation : /root/resco-$TARGET_VERSION) :"
-        log_error "    cd /root/resco-$TARGET_VERSION && sudo ./deploy/upgrade.sh"
-        log_error "Dossier effacé : reprenez resco-$TARGET_VERSION.tar.gz dans le kit, puis  tar xzf resco-$TARGET_VERSION.tar.gz && cd resco-$TARGET_VERSION"
+        log_error "(dossier resco-$TARGET_VERSION, à côté de resco-$TARGET_VERSION.tar.gz, dans le kit décompressé dans /root) :"
+        log_error "    cd /root/kit-rendevo-$TARGET_VERSION/resco-$TARGET_VERSION && ./deploy/upgrade.sh"
+        log_error "Dossier effacé :  cd /root/kit-rendevo-$TARGET_VERSION && tar xzf resco-$TARGET_VERSION.tar.gz && cd resco-$TARGET_VERSION"
         exit 1
     fi
 fi
@@ -163,7 +168,7 @@ if [[ "$NEED_REVERSE" == "1" && "$IGNORE_MIGRATIONS" != "1" ]]; then
     if ! check_reversible "$CURRENT" "$LEAVES_TARGET"; then
         log_error "Retour en arrière REFUSÉ : rien n'a été modifié et le site continue de fonctionner."
         log_error "Choisissez : garder la version $CURRENT_VERSION et demander un correctif au développeur ;"
-        log_error "ou restaurer une sauvegarde d'avant la mise à jour :  sudo resco-restore --remplacer <fichier> ;"
+        log_error "ou restaurer une sauvegarde d'avant la mise à jour :  resco-restore --remplacer <fichier> ;"
         log_error "ou forcer avec --ignorer-migrations (l'ancien code tournera sur une base plus récente : risqué)."
         exit 2
     fi
@@ -195,8 +200,8 @@ if [[ "$NEED_REVERSE" == "1" && "$IGNORE_MIGRATIONS" != "1" ]]; then
     if ! reverse_migrations "$CURRENT" "$LEAVES_TARGET"; then
         log_error "L'annulation des migrations a échoué en cours de route (le lien « current » est inchangé)."
         log_error "Le site est arrêté. Vérifiez l'état avec : resco-manage showmigrations. Pour remettre la version $CURRENT_VERSION en service :"
-        log_error "    sudo systemctl start resco.service resco-scheduler.timer resco-purge.timer resco-backup.timer"
-        log_error "ou restaurer une sauvegarde d'avant la mise à jour :  sudo resco-restore --remplacer <fichier>"
+        log_error "    systemctl start resco.service resco-scheduler.timer resco-purge.timer resco-backup.timer"
+        log_error "ou restaurer une sauvegarde d'avant la mise à jour :  resco-restore --remplacer <fichier>"
         log_error "(sauvegarde faite à l'instant : $BACKUP_FILE)"
         exit 2
     fi
@@ -219,10 +224,10 @@ if wait_health 30 2; then
         # ne sait pas les appliquer (il refuserait, voir l'étape 0) ; c'est le travail de upgrade.sh, depuis l'archive
         # de cette version.
         log_info "Pour revenir à la version $CURRENT_VERSION : relancez sa mise à jour depuis le dossier de son archive décompressée"
-        log_info "(dossier resco-$CURRENT_VERSION ; avec le guide d'installation : /root/resco-$CURRENT_VERSION) :"
-        log_info "    cd /root/resco-$CURRENT_VERSION && sudo ./deploy/upgrade.sh"
+        log_info "(dossier resco-$CURRENT_VERSION, dans le kit décompressé dans /root) :"
+        log_info "    cd /root/kit-rendevo-$CURRENT_VERSION/resco-$CURRENT_VERSION && ./deploy/upgrade.sh"
     else
-        log_info "Pour revenir à la version $CURRENT_VERSION : sudo $TARGET/deploy/rollback.sh $CURRENT_VERSION"
+        log_info "Pour revenir à la version $CURRENT_VERSION : $TARGET/deploy/rollback.sh $CURRENT_VERSION"
     fi
 else
     log_error "La version $TARGET_VERSION ne répond pas à /sante. Consultez : journalctl -u resco.service -n 100"

@@ -52,13 +52,13 @@ class DirectoryEnrollRaceTests(ActivationTestCase):
         other = new_external_id()
         with racing_enroll(lambda: services.switch_auth_source(self.agent, "ldap", external_id=other, reset_mfa=True)):
             response = self.client.post(reverse("accounts:mfa_setup"), {"code": code_for(secret)})
-        self.assertRedirects(response, reverse("accounts:ldap_login"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
         fresh = self.fresh()
         self.assertEqual(fresh.external_id, other)
         self.assertFalse(fresh.has_mfa)  # personne n'a enregistré son téléphone sur le compte relié ailleurs
         self.assertFalse(recovery.has_codes(fresh))
         self.assertNotIn("_auth_user_id", self.client.session)
-        self.assertContains(self.client.get(reverse("accounts:ldap_login")), "Votre activation a expiré")
+        self.assertContains(self.client.get(reverse("accounts:login")), "Votre activation a expiré")
 
     def test_repasse_en_local_pendant_l_envoi_du_code(self):
         secret = self.open_setup()

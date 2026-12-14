@@ -45,6 +45,7 @@ from accounts.tests.ldap_helpers import (
     FakeDirectory,
     LdapTestCase,
     fake_ldap,
+    ldap_login,
     ldap_settings,
     make_ldap_agent,
     new_external_id,
@@ -156,13 +157,10 @@ class ActivationEndToEndTests(ActivationTestCase):
         self.assertInvalidLink(self.activate(client=Client()))
         self.assertEqual(self.authenticate.call_count, 1)
 
-        # 5. Les fois suivantes : la page « Connexion avec l'annuaire », avec le code du nouveau téléphone.
+        # 5. Les fois suivantes : la page de connexion commune, avec le code du nouveau téléphone.
         later = FIXED_TIME + 120
         with clock_at(later):
-            response = Client().post(
-                reverse("accounts:ldap_login"),
-                {"email": user.email, "password": AGENT_PASSWORD, "code": code_for(user, later)},
-            )
+            response = ldap_login(Client(), user, AGENT_PASSWORD, code_for(user, later))
         self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
         self.assertEqual(self.authenticate.call_count, 2)
 
@@ -295,9 +293,7 @@ class InvalidLinkTests(ActivationTestCase):
         uid = urlsafe_base64_encode(force_bytes(self.agent.pk))
         token = default_token_generator.make_token(self.agent)
         self.assertInvalidLink(self.client.get(reverse("accounts:invitation", args=[uid, token])))
-        response = self.client.post(
-            reverse("accounts:ldap_login"), {"email": self.agent.email, "password": AGENT_PASSWORD, "code": "123456"}
-        )
+        response = ldap_login(self.client, self.agent, AGENT_PASSWORD, "123456")
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("pre_mfa_user_id", self.client.session)
         self.assertEqual(self.authenticate.call_count, 0)
@@ -335,7 +331,7 @@ class ActivationPasswordTests(ActivationTestCase):
         self.assertEqual(self.events("account_locked").get().detail, {"minutes": 35, "failures": 3, "source": "ldap"})
         self.authenticate.return_value = ACCEPTED
         response = self.activate()
-        self.assertContains(response, "L&#x27;accès par l&#x27;annuaire est suspendu")
+        self.assertContains(response, "Votre connexion par l&#x27;annuaire est bloquée")
         self.assertEqual(self.authenticate.call_count, 3)
         self.assertNotIn("pre_mfa_user_id", self.client.session)
 
@@ -484,14 +480,7 @@ class BancActivationTests(BancMixin, TestCase):
         later = FIXED_TIME + 120
         client = Client()
         with clock_at(later):
-            response = client.post(
-                reverse("accounts:ldap_login"),
-                {
-                    "email": user.email,
-                    "password": PASSWORDS["elefevre"],
-                    "code": totp.current_code(user.totp_secret, later),
-                },
-            )
+            response = ldap_login(client, user, PASSWORDS["elefevre"], totp.current_code(user.totp_secret, later))
         self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
         self.assertIs(client.session["mfa_verified"], True)
         self.assertEqual(SecurityEvent.objects.filter(kind="login_failed").count(), 0)

@@ -1,12 +1,12 @@
-# Réserver un accompagnement musical au conservatoire
+# Réserver un créneau au conservatoire
 
 > **Texte d'aide destiné au site de la ville** (à copier dans la page d'information du service de réservation).
 > Les éléments entre crochets sont à compléter par le conservatoire. Vouvoiement, phrases courtes, aucun terme
-> technique. Ce guide correspond à la réservation en ligne du conservatoire (exigences EF-01 à EF-09).
+> technique. Ce guide correspond à la réservation en ligne du conservatoire.
 
 ## En deux minutes
 
-Vous souhaitez réserver un rendez-vous d'accompagnement musical pour votre enfant (ou pour vous) ?
+Vous souhaitez réserver un rendez-vous avec un professeur pour votre enfant (ou pour vous) ?
 **Vous n'avez pas de compte à créer.** Il suffit de :
 
 1. choisir un professeur ;
@@ -23,7 +23,7 @@ Les heures affichées sont celles de Paris.
 
 ### 1. Choisir un professeur
 
-Sur la page **« Réserver un accompagnement »**, la liste des professeurs s'affiche. Choisissez-en un, puis
+Sur la page **« Réserver un créneau »**, la liste des professeurs s'affiche. Choisissez-en un, puis
 **« Voir les disponibilités »**. À ce stade, on ne vous demande aucune information personnelle.
 
 ### 2. Choisir un créneau
@@ -33,6 +33,9 @@ Vous voyez la semaine en cours.
 - Les boutons **« Semaine précédente »** et **« Semaine suivante »** vous font naviguer.
 - Vous pouvez aussi saisir une date dans **« Aller à une date »**.
 - Seuls les créneaux libres sont proposés. Cliquez sur un jour, puis sur l'horaire qui vous convient.
+- La durée d'un rendez-vous est écrite au-dessus des horaires du jour choisi (par exemple « 30 min »). Elle peut
+  changer selon l'heure : un professeur peut proposer des rendez-vous de 15 minutes le matin et d'une heure
+  l'après-midi. Le jour l'indique alors (« 15 min ou 1 h ») et chaque horaire porte sa durée.
 
 **Choisir un créneau ne réserve rien.** Vous confirmerez à l'étape suivante, en toute tranquillité.
 
@@ -56,7 +59,8 @@ les deux réponses permettent de réserver.
   une **demande** : rien n'est réservé pour vous, et rien n'est retiré à l'autre élève, tant que vous n'avez pas
   cliqué sur « Confirmer ma réservation ». Sans confirmation à temps, la demande est annulée ; si le créneau est
   encore possible, la page propose de le réserver de nouveau, ce qui prend alors la place de l'autre élève (sa
-  famille est prévenue).
+  famille est prévenue). Si l'autre élève ne peut plus être remplacé avant votre confirmation (date limite passée),
+  la page et le lien de l'e-mail le disent et vous proposent tout de suite un autre créneau.
 
 ### 3. Renseigner les informations de l'élève
 
@@ -106,27 +110,29 @@ l'adresse e-mail et le téléphone.
 ### Si le conservatoire demande de confirmer par e-mail
 
 Le conservatoire peut demander que chaque réservation en ligne soit **confirmée depuis votre boîte e-mail** (pour
-éviter les fausses réservations). Dans ce cas, après l'étape 4, la page **« Vérifiez votre boîte e-mail »**
-s'affiche à la place de « Votre réservation est enregistrée » :
+éviter les fausses réservations). Dans ce cas, le bouton du formulaire s'appelle **« Recevoir le lien de
+confirmation »**, et après l'étape 4, la page **« Votre réservation reste à confirmer »** s'affiche à la place de
+« Votre réservation est enregistrée » :
 
 1. Ouvrez l'e-mail **« À confirmer : votre réservation… »** envoyé à l'adresse indiquée.
 2. Cliquez sur le lien qu'il contient.
 3. Sur la page qui s'ouvre, cliquez sur **« Confirmer ma réservation »**.
 
-- Le créneau vous est **réservé dès l'étape 4**, mais seulement jusqu'à l'heure indiquée sur la page et dans
-  l'e-mail (en général 30 minutes). **Sans confirmation avant cette heure, la réservation est annulée** et le créneau
-  est proposé à d'autres familles.
+- Le créneau vous est **réservé dès l'étape 4**, mais seulement jusqu'à l'heure indiquée sur le formulaire, sur la
+  page et dans l'e-mail (en général 30 minutes, jamais au-delà du début du rendez-vous). **Sans confirmation avant
+  cette heure, la réservation est annulée** et le créneau est proposé à d'autres familles.
 - Une fois la réservation confirmée, vous recevez l'e-mail de confirmation habituel. Le **même lien** sert ensuite à
   consulter, déplacer ou annuler le rendez-vous : gardez l'un des deux e-mails.
 - Rien reçu ? Attendez quelques minutes et regardez dans vos courriers indésirables. Le bouton **« Renvoyer
-  l'e-mail »** de la page « Vérifiez votre boîte e-mail » en envoie un nouveau (au plus 3 fois, une fois toutes les
+  l'e-mail »** de la page « Votre réservation reste à confirmer » en envoie un nouveau (au plus 3 fois, une fois toutes les
   2 minutes).
 - Vous avez cliqué trop tard ? La page vous l'indique. Si le créneau est encore libre, le bouton **« Réserver de
   nouveau ce créneau »** le réserve en un clic, sans rien ressaisir : la réservation est confirmée tout de suite et
   vous recevez un e-mail avec un nouveau lien. Sinon, « Choisir un autre créneau » ouvre le calendrier, et le
   formulaire est déjà rempli.
-- Vous vous êtes trompé de créneau ? Ouvrez le lien de l'e-mail et cliquez sur **« Annuler cette réservation »** :
-  le créneau est libéré tout de suite.
+- Vous vous êtes trompé de créneau ? Ouvrez le lien de l'e-mail et cliquez sur **« Annuler cette réservation »**,
+  choisissez le motif (par exemple « Erreur de date ou d'horaire ») et confirmez : le créneau est libéré tout de
+  suite.
 - Vous recevez cet e-mail sans avoir rien réservé ? Ne cliquez pas : la réservation sera annulée automatiquement.
 
 ## Après la réservation : votre lien personnel
@@ -146,7 +152,8 @@ modifie rien**.
 ### Déplacer le rendez-vous
 
 1. Sur la page « Mon rendez-vous », cliquez sur **« Déplacer »**.
-2. Choisissez un nouveau créneau (même durée que le rendez-vous actuel).
+2. Choisissez un nouveau créneau. Le rendez-vous prend la durée de ce créneau : si elle n'est pas la même que celle
+   de votre rendez-vous actuel, le récapitulatif l'indique (par exemple « 15 minutes (au lieu de 30 minutes) »).
 3. Cliquez sur **« Confirmer le déplacement »**.
 
 Le calendrier est le même que pour réserver : un jour marqué « – » n'a aucun créneau libre. Votre rendez-vous actuel
@@ -166,7 +173,10 @@ est confirmé tout de suite et vous recevez un e-mail avec son lien personnel.
 ### Annuler le rendez-vous
 
 1. Cliquez sur **« Annuler le rendez-vous »**.
-2. Vérifiez les informations, puis cliquez sur **« Oui, annuler le rendez-vous »**.
+2. Vérifiez les informations, puis choisissez le **motif de l'annulation** (obligatoire) : « Maladie », « Empêchement »,
+   « Erreur de date ou d'horaire », « Rendez-vous plus nécessaire » ou « Autre ». Pour une maladie, aucun détail
+   n'est demandé. Avec « Autre », écrivez le motif en quelques mots dans le champ en dessous.
+3. Cliquez sur **« Oui, annuler le rendez-vous »**.
 
 L'annulation est **définitive** et libère le créneau pour d'autres familles. Vous recevez un e-mail d'annulation.
 Si vous voulez seulement changer d'horaire, utilisez plutôt **« Déplacer »**. Vous pouvez ensuite **« Reprendre un
@@ -184,7 +194,7 @@ Vous recevez un e-mail de rappel **[24 heures]** avant le rendez-vous.
 ## Questions fréquentes
 
 **Je n'ai pas reçu l'e-mail de confirmation.**
-Si la page « Vérifiez votre boîte e-mail » est encore ouverte, utilisez le bouton « Renvoyer l'e-mail ». Regardez
+Si la page « Votre réservation reste à confirmer » est encore ouverte, utilisez le bouton « Renvoyer l'e-mail ». Regardez
 d'abord dans vos courriers indésirables. Vérifiez que l'adresse saisie est la bonne (la page « Votre
 réservation est enregistrée » la rappelle). Sinon, contactez le conservatoire : on peut vous renvoyer votre lien.
 
@@ -217,7 +227,7 @@ Non, la réservation en ligne est gratuite.
 
 Les informations que vous saisissez (nom et prénom de l'élève, instrument, adresse e-mail, téléphone et, pour un
 créneau prioritaire, votre réponse à la question posée) servent **uniquement** à organiser et à gérer le rendez-vous.
-La classe de l'élève n'est plus demandée. Elles sont réservées aux agents habilités du
+La classe de l'élève n'est plus demandée. Elles sont réservées aux agents autorisés du
 conservatoire, conservées **[12 mois]** après le rendez-vous, puis supprimées ou rendues anonymes. Elles ne sont ni
 vendues ni transmises à des tiers.
 
@@ -235,7 +245,7 @@ s'affiche sur la page, avec l'état de votre demande (« En cours » ou « Trait
 rendez-vous à venir.
 
 Vous pouvez aussi contacter le conservatoire : [adresse e-mail] / [adresse postale], ou le délégué à la protection
-des données de la collectivité : [adresse e-mail du DPO]. En cas de difficulté, vous pouvez saisir la CNIL
+des données de la collectivité : [son adresse e-mail]. En cas de difficulté, vous pouvez saisir la CNIL
 (<https://www.cnil.fr>).
 
 Le texte complet est accessible depuis le formulaire de réservation, sur la page **« Protection de vos données

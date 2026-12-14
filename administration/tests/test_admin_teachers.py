@@ -47,7 +47,8 @@ class TeacherListTests(AdminTestCase):
     def test_liste_dans_l_ordre_d_affichage(self):
         html = self.client.get(url("teachers")).content.decode()
         self.assertLess(html.index("Alice Martin"), html.index("Bruno Petit"))
-        self.assertIn("<caption", html)
+        # Une liste nommée pour les lecteurs d'écran (plus un tableau : sur téléphone, rien ne défile de côté).
+        self.assertIn('aria-label="Professeurs, dans l\'ordre où les familles les voient"', html)
 
     def test_lien_vers_les_disponibilites_du_professeur(self):
         response = self.client.get(url("teachers"))
@@ -90,15 +91,21 @@ class TeacherCreationTests(AdminTestCase):
         response = self.client.post(url("teacher_create"), teacher_data())
         teacher = Teacher.objects.get(display_name="Claire Durand")
         self.assertRedirects(response, url("teacher_edit", pk=teacher.pk))
-        self.assertEqual((teacher.default_duration, teacher.color, teacher.position), (45, "#2d5a87", 5))
+        # La position envoyée (5) est ignorée : « Ordre d'affichage » a quitté la fiche, le nouveau passe en dernier.
+        last = max(Teacher.objects.exclude(pk=teacher.pk).values_list("position", flat=True))
+        self.assertEqual((teacher.default_duration, teacher.color, teacher.position), (45, "#2d5a87", last + 1))
         self.assertTrue(teacher.active)
         self.assertEqual(teacher.notification_email, "claire@example.fr")
-        self.assertTrue(any("disponibilités" in text for text in messages_of(response)))
+        self.assertTrue(any("horaires habituels" in text for text in messages_of(response)))
         self.assertTrue(SecurityEvent.objects.filter(kind="admin_teacher_created", user=self.admin).exists())
 
     def test_le_nouveau_professeur_passe_en_dernier_par_defaut(self):
         response = self.client.get(url("teacher_create"))
-        self.assertEqual(response.context["form"].initial["position"], 3)
+        form = response.context["form"]
+        self.assertNotIn("position", form.fields)  # plus de champ « Ordre d'affichage » (page « Changer l'ordre »)
+        last = max(Teacher.objects.values_list("position", flat=True))
+        self.assertEqual(form.instance.position, last + 1)
+        self.assertNotContains(response, "Ordre d'affichage")
 
     def test_il_apparait_ensuite_au_public(self):
         make_cached = self.client.post(url("teacher_create"), teacher_data())
@@ -171,10 +178,91 @@ class TeacherAccountTests(AdminTestCase):
     def test_adresse_obligatoire_et_unique(self):
         response = self.client.post(url("teacher_create"), teacher_data(account_email=""))
         self.assertContains(response, "elle sert à créer son compte")
+        self.assertNotContains(response, "Relier ce professeur à ce compte")  # case montrée seulement si utile
         StaffUser.objects.create_user(email="claire.durand@example.fr", full_name="Déjà là")
         response = self.client.post(url("teacher_create"), teacher_data(account_email="Claire.Durand@example.fr"))
         self.assertContains(response, "Un compte existe déjà avec cette adresse e-mail.")
+        self.assertContains(response, "celui de Déjà là (Lecteur)")
+        self.assertContains(response, 'name="link_account"')  # la page propose de relier ce compte
         self.assertFalse(Teacher.objects.filter(display_name="Claire Durand").exists())
+
+
+class TeacherLinkedToExistingAccountTests(AdminTestCase):
+    """« Ajouter un professeur » pour une personne qui a déjà un compte : la fiche est reliée à ce compte (case
+    « Relier ce professeur à ce compte »), sans nouveau compte ni invitation. Avant, la page renvoyait vers « Comptes »,
+    où le rôle Professeur demande un professeur qu'on ne pouvait pas créer : impasse."""
+
+    def post_link(self, email, **overrides):
+        return self.client.post(
+            url("teacher_create"), teacher_data(account_email=email, link_account="on", **overrides)
+        )
+
+    def test_un_compte_lecteur_devient_professeur_de_sa_fiche(self):
+        from core.models import OutboundEmail
+
+        account = StaffUser.objects.create_user(email="claire.durand@example.fr", full_name="Claire D.")
+        response = self.post_link("Claire.Durand@example.fr", notification_email="", account_contacts="none")
+        teacher = Teacher.objects.get(display_name="Claire Durand")
+        self.assertRedirects(response, url("teacher_edit", pk=teacher.pk))
+        account.refresh_from_db()
+        self.assertEqual(
+            (account.role, account.teacher, account.contacts_scope, account.all_teachers, account.full_name),
+            (StaffUser.Role.PROFESSOR, teacher, "none", False, "Claire D."),
+        )
+        self.assertEqual(StaffUser.objects.filter(email__iexact="claire.durand@example.fr").count(), 1)
+        self.assertFalse(OutboundEmail.objects.filter(kind="staff_invitation").exists())
+        self.assertEqual(teacher.notification_email, account.email)
+        self.assertTrue(any("reliée au compte existant de Claire D." in text for text in messages_of(response)))
+        self.assertTrue(SecurityEvent.objects.filter(kind="admin_teacher_created").exists())
+        event = SecurityEvent.objects.get(kind="admin_rights_changed", user=account)
+        self.assertEqual(event.detail["changes"]["role"], {"old": "Lecteur", "new": "Professeur"})
+        self.assertEqual(event.detail["changes"]["teacher"], {"old": "aucun", "new": "Claire Durand"})
+
+    def test_l_administrateur_garde_son_role(self):
+        response = self.post_link(self.admin.email)
+        teacher = Teacher.objects.get(display_name="Claire Durand")
+        self.assertRedirects(response, url("teacher_edit", pk=teacher.pk))
+        self.admin.refresh_from_db()
+        self.assertEqual((self.admin.role, self.admin.teacher), (StaffUser.Role.ADMIN, teacher))
+        # Il voit et gère toujours tous les agendas, le sien compris : la grille de son agenda s'affiche.
+        agenda = self.client.get("/gestion/agenda?prof=" + str(teacher.pk))
+        self.assertEqual(agenda.status_code, 200)
+        self.assertContains(agenda, "agenda-surface")
+
+    def test_un_gestionnaire_limite_recoit_cet_agenda(self):
+        manager = StaffUser.objects.create_user(
+            email="g@example.fr", full_name="Gestion", role=StaffUser.Role.MANAGER, all_teachers=False
+        )
+        manager.perimeter.add(self.teacher)
+        self.post_link("g@example.fr")
+        teacher = Teacher.objects.get(display_name="Claire Durand")
+        manager.refresh_from_db()
+        self.assertEqual((manager.role, manager.teacher), (StaffUser.Role.MANAGER, teacher))
+        self.assertEqual(set(manager.perimeter.all()), {self.teacher, teacher})
+
+    def test_un_compte_deja_relie_est_refuse(self):
+        StaffUser.objects.create_user(
+            email="p@example.fr", full_name="Prof", role=StaffUser.Role.PROFESSOR, teacher=self.teacher
+        )
+        response = self.post_link("p@example.fr")
+        self.assertContains(response, "Ce compte est déjà relié au professeur «\u00a0Alice Martin\u00a0»")
+        self.assertNotContains(response, 'name="link_account"')
+        self.assertFalse(Teacher.objects.filter(display_name="Claire Durand").exists())
+
+    def test_sans_la_case_rien_n_est_cree(self):
+        StaffUser.objects.create_user(email="claire.durand@example.fr", full_name="Claire D.")
+        response = self.client.post(url("teacher_create"), teacher_data())
+        self.assertContains(response, "cochez «\u00a0Relier ce professeur à ce compte\u00a0»")
+        self.assertFalse(Teacher.objects.filter(display_name="Claire Durand").exists())
+        self.assertIsNone(StaffUser.objects.get(email="claire.durand@example.fr").teacher)
+
+    def test_case_cochee_avec_une_nouvelle_adresse_cree_le_compte(self):
+        response = self.post_link("nouvelle@example.fr")
+        teacher = Teacher.objects.get(display_name="Claire Durand")
+        self.assertRedirects(response, url("teacher_edit", pk=teacher.pk))
+        account = StaffUser.objects.get(email="nouvelle@example.fr")
+        self.assertEqual((account.role, account.teacher), (StaffUser.Role.PROFESSOR, teacher))
+        self.assertTrue(any("invitation est envoyée" in text for text in messages_of(response)))
 
     def test_tout_ou_rien_si_l_invitation_echoue(self):
         from unittest import mock
@@ -190,7 +278,7 @@ class TeacherAccountTests(AdminTestCase):
         response = self.client.get(url("teacher_edit", pk=teacher.pk))
         self.assertContains(response, "Ce professeur n'a pas de compte")
         create = response.context["new_account_url"]
-        self.assertContains(response, "Créer son compte")
+        self.assertContains(response, "Créer un compte")
         form = self.client.get(create).context["form"]
         self.assertEqual(
             (form.initial["role"], form.initial["teacher"], form.initial["full_name"]),
@@ -203,7 +291,7 @@ class TeacherAccountTests(AdminTestCase):
         teacher = Teacher.objects.get(display_name="Claire Durand")
         response = self.client.get(url("teacher_edit", pk=teacher.pk))
         self.assertContains(response, "claire.durand@example.fr")
-        self.assertContains(response, "invitation envoyée")
+        self.assertContains(response, "invitation en attente")
         self.assertNotContains(response, "Ce professeur n'a pas de compte")
 
     def test_preremplissage_ignore_les_valeurs_invalides(self):
@@ -228,24 +316,50 @@ class TeacherEditTests(AdminTestCase):
         return self.client.post(url("teacher_edit", pk=self.teacher.pk), data)
 
     def test_modification_journalisee(self):
-        response = self.edit(default_duration="60", discipline="Alto")
+        response = self.edit(discipline="Alto", digest_hour="8")
         self.assertRedirects(response, url("teacher_edit", pk=self.teacher.pk))
         self.teacher.refresh_from_db()
-        self.assertEqual((self.teacher.default_duration, self.teacher.discipline), (60, "Alto"))
+        self.assertEqual((self.teacher.discipline, self.teacher.digest_hour), ("Alto", 8))
         event = SecurityEvent.objects.get(kind="admin_teacher_updated")
-        self.assertEqual(event.detail["changes"]["default_duration"], {"old": 30, "new": 60})
         self.assertEqual(event.detail["changes"]["discipline"], {"old": "Violon", "new": "Alto"})
         self.assertNotIn("color", event.detail["changes"])
+
+    def test_la_duree_et_l_ordre_ne_se_reglent_plus_dans_la_fiche(self):
+        # Un seul endroit pour chaque réglage : la durée dans les Disponibilités (#duree), l'ordre sur la page
+        # « Changer l'ordre ». Une valeur envoyée pour eux par un ancien formulaire est ignorée.
+        response = self.edit(default_duration="60", position="9", discipline="Alto")
+        self.assertRedirects(response, url("teacher_edit", pk=self.teacher.pk))
+        self.teacher.refresh_from_db()
+        self.assertEqual((self.teacher.default_duration, self.teacher.discipline), (30, "Alto"))
+        self.assertNotEqual(self.teacher.position, 9)
+        changes = SecurityEvent.objects.get(kind="admin_teacher_updated").detail["changes"]
+        self.assertEqual(set(changes), {"discipline"})
+        page = self.client.get(url("teacher_edit", pk=self.teacher.pk))
+        form = page.context["form"]
+        self.assertFalse({"default_duration", "position", "active"} & set(form.fields))
+        self.assertNotContains(page, "Ordre d'affichage")
+        self.assertNotContains(page, 'name="default_duration"')
+        # La fiche affiche la durée, avec un lien « Changer » vers la section de la page Disponibilités.
+        self.assertContains(page, "<dt>Durée habituelle</dt><dd>30&nbsp;minutes · ", html=False)
+        self.assertContains(page, f'href="{url("availability")}?prof={self.teacher.pk}&amp;changer=duree#duree">Changer<')
 
     def test_aucune_modification(self):
         response = self.edit()
         self.assertTrue(any("Aucune modification" in text for text in messages_of(response)))
         self.assertFalse(SecurityEvent.objects.filter(kind="admin_teacher_updated").exists())
 
-    def test_decocher_actif_desactive(self):
+    def test_la_fiche_ne_retire_plus_de_la_reservation_par_une_case(self):
+        # « Retirer de la réservation » est un bouton à part (teacher_toggle) : enregistrer la fiche sans la case
+        # « active » (absente du formulaire) ne retire pas le professeur.
         self.edit(active=None)
         self.teacher.refresh_from_db()
-        self.assertFalse(self.teacher.active)
+        self.assertTrue(self.teacher.active)
+        page = self.client.get(url("teacher_edit", pk=self.teacher.pk)).content.decode()
+        form = page[page.index(f'action="{url("teacher_toggle", pk=self.teacher.pk)}"') :]
+        form = form[: form.index("</form>")]
+        self.assertIn('name="active" value="0"', form)
+        self.assertIn(f'name="next" value="{url("teacher_edit", pk=self.teacher.pk)}"', form)
+        self.assertIn('<button class="button secondary" type="submit">Retirer de la réservation</button>', form)
 
     def test_formulaire_invalide_ne_modifie_rien(self):
         self.edit(display_name="Nom non enregistré", color="#ffffff")
@@ -285,7 +399,10 @@ class TeacherDeactivationAndDeletionTests(AdminTestCase):
     def test_alerte_quand_plus_aucun_professeur_n_est_propose(self):
         Teacher.objects.filter(pk=self.other_teacher.pk).update(active=False)
         response = self.client.post(url("teacher_toggle", pk=self.teacher.pk))
-        self.assertTrue(any("plus aucun professeur" in text for text in messages_of(response)))
+        self.assertTrue(
+            any("Attention\u00a0: les familles ne peuvent plus réserver avec aucun professeur." in text
+                for text in messages_of(response))
+        )
 
     def test_suppression_d_un_professeur_sans_rendez_vous(self):
         WeeklyAvailability.objects.create(
@@ -305,7 +422,7 @@ class TeacherDeactivationAndDeletionTests(AdminTestCase):
         for method in (self.client.get, self.client.post):
             response = method(url("teacher_delete", pk=self.teacher.pk))
             self.assertRedirects(response, url("teacher_edit", pk=self.teacher.pk))
-            self.assertTrue(any("Désactivez-le" in text for text in messages_of(response)))
+            self.assertTrue(any("Retirer de la réservation" in text for text in messages_of(response)))
         self.assertTrue(Teacher.objects.filter(pk=self.teacher.pk).exists())
         self.assertEqual(self.teacher.bookings.count(), 1)
 

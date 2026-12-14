@@ -2,15 +2,15 @@
 # =============================================================================
 # Rendevo — lance une commande de gestion Django sur le serveur de production.
 #
-# Raccourci installé par deploy/install.sh :  sudo resco-manage <commande> [arguments]
+# Raccourci installé par deploy/install.sh, à lancer en root :  resco-manage <commande> [arguments]
 #
 # Exemples :
-#     sudo resco-manage createadmin --email prenom.nom@exemple.fr --nom "Prénom Nom"
-#     sudo resco-manage resetmfa --email prenom.nom@exemple.fr
+#     resco-manage createadmin --email prenom.nom@exemple.fr --nom "Prénom Nom"
+#     resco-manage resetmfa --email prenom.nom@exemple.fr
 #         (un e-mail d'activation part ; si les e-mails ne partent pas, ajouter --mot-de-passe-suffit :
 #          pendant 3 jours, le mot de passe seul suffit pour enregistrer le nouveau téléphone)
-#     sudo resco-manage purge_data --dry-run
-#     sudo resco-manage showmigrations
+#     resco-manage purge_data --dry-run
+#     resco-manage showmigrations
 #
 # Le script charge /etc/resco/resco.env et lance la commande sous l'utilisateur « resco »
 # avec la version en service (lien /opt/resco/current) : c'est exactement le contexte des

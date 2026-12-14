@@ -22,6 +22,10 @@ RESCO_BACKUP_DIR="${RESCO_BACKUP_DIR:-/var/backups/resco}"
 RESCO_USER="${RESCO_USER:-resco}"                        # utilisateur système de l'application
 RESCO_PORT="${RESCO_PORT:-8000}"                         # port local de gunicorn (voir resco.service)
 RESCO_RELEASES_TO_KEEP="${RESCO_RELEASES_TO_KEEP:-3}"    # nombre de versions conservées sur le disque
+# Réglages SANS secret gardés par deploy/desinstaller.sh, proposés par deploy/assistant.sh à la réinstallation, et copie
+# du certificat de l'autorité de l'annuaire (le dossier /etc/resco, où il était, est supprimé).
+RESCO_REGLAGES_GARDES="${RESCO_REGLAGES_GARDES:-/root/rendevo-reglages-gardes.conf}"
+RESCO_ANNUAIRE_GARDEE="${RESCO_ANNUAIRE_GARDEE:-/root/rendevo-annuaire-ca.pem}"
 
 # Dossier racine du code qui contient CE script (archive décompressée ou version installée).
 COMMON_SH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,7 +53,7 @@ step() { printf '\n%s== %s\n' "$(_prefix 6)" "$*" >&2; }
 
 # --- Contrôles de base ----------------------------------------------------------
 require_root() {
-    [[ "$(id -u)" -eq 0 ]] || die "Ce script doit être lancé en tant que root (par exemple : sudo $0)."
+    [[ "$(id -u)" -eq 0 ]] || die "Ce script doit être lancé en root : su - (mot de passe root), puis relancez-le."
 }
 
 require_command() {
@@ -150,6 +154,77 @@ set_env_value() {
     mv -f -- "$tmp" "$RESCO_ENV_FILE"
 }
 
+# valeurs_env FICHIER CLE… : une ligne « CLE=valeur » par clé, valeur telle que la voient systemd et l'application
+# (load_env_file, dans un sous-shell : rien ne change dans l'environnement du script). Absente et vide se valent.
+valeurs_env() {
+    local file="$1" key
+    shift
+    (
+        set +e
+        for key in "$@"; do unset "$key" 2>/dev/null; done
+        load_env_file "$file" >/dev/null 2>&1
+        for key in "$@"; do printf '%s=%s\n' "$key" "${!key:-}"; done
+    )
+}
+
+# ranger_fichier_env MODELE : remet $RESCO_ENV_FILE dans l'ordre et la présentation du modèle (deploy/env/resco.env.example),
+# comme après une installation neuve, SANS CHANGER AUCUNE VALEUR. Chaque ligne « NOM=… » du modèle reçoit la valeur en
+# place (la dernière ligne NOM du fichier, celle que retiennent systemd et l'application), ou garde celle du modèle si le
+# fichier n'en avait pas (le modèle n'écrit que des valeurs par défaut, ou rien) ; les réglages absents du modèle suivent,
+# à la fin, tels quels ; les commentaires de l'ancien fichier (anciens exemples) sont retirés. Avant de remplacer le
+# fichier, chaque réglage de l'ancien fichier est relu dans le nouveau : s'il ne vaut pas exactement ce qu'il valait,
+# rien n'est changé.
+# Code de retour : 0 fichier remis en ordre ; 2 déjà en ordre ; 1 rien n'a été changé (contrôle ou écriture en échec).
+ranger_fichier_env() {
+    local modele="$1" tmp keys
+    [[ -r "$modele" && -r "$RESCO_ENV_FILE" ]] || return 1
+    tmp="$(mktemp "$(dirname "$RESCO_ENV_FILE")/.resco.env.XXXXXX")" || return 1
+    # Analyse identique à load_env_file : espaces en tête retirés, lignes « # » et « ; » ignorées, nom valide, espaces
+    # avant le « = » retirés ; la valeur est recopiée telle qu'écrite (guillemets compris).
+    if ! awk '
+        function cle(ligne,   k) {
+            sub(/^[ \t]+/, "", ligne)
+            if (ligne == "" || ligne ~ /^[#;]/ || index(ligne, "=") == 0) return ""
+            k = substr(ligne, 1, index(ligne, "=") - 1)
+            sub(/[ \t]+$/, "", k)
+            return (k ~ /^[A-Za-z_][A-Za-z0-9_]*$/) ? k : ""
+        }
+        FNR == NR {
+            k = cle($0)
+            if (k != "") {
+                ligne = $0
+                sub(/^[ \t]+/, "", ligne)
+                if (!(k in valeur)) ordre[++n] = k
+                valeur[k] = substr(ligne, index(ligne, "=") + 1)
+            }
+            next
+        }
+        {
+            k = cle($0)
+            if (k == "") { print; next }
+            if (k in valeur) print k "=" valeur[k]; else print
+            vu[k] = 1
+        }
+        END {
+            for (i = 1; i <= n; i++) if (!(ordre[i] in vu)) print ordre[i] "=" valeur[ordre[i]]
+        }' "$RESCO_ENV_FILE" "$modele" >"$tmp"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+    if cmp -s "$tmp" "$RESCO_ENV_FILE"; then
+        rm -f -- "$tmp"
+        return 2
+    fi
+    keys="$(sed -nE 's/^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=.*/\1/p' "$RESCO_ENV_FILE" | sort -u)"
+    # shellcheck disable=SC2086 # une clé par mot, voulu
+    if [[ "$(valeurs_env "$RESCO_ENV_FILE" $keys)" != "$(valeurs_env "$tmp" $keys)" ]] ||
+        ! chown root:"$RESCO_USER" "$tmp" || ! chmod 0640 "$tmp" || ! mv -f -- "$tmp" "$RESCO_ENV_FILE"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+    return 0
+}
+
 # Prépare les variables PG* de libpq à partir des réglages de l'application, pour que pg_dump,
 # pg_restore et psql se connectent exactement comme Django (socket Unix par défaut).
 export_pg_environment() {
@@ -185,6 +260,25 @@ pg_admin() {
 # est_adresse_ip VALEUR : 0 si VALEUR est une adresse IP (IPv4 en chiffres, ou IPv6) et non un nom de domaine.
 est_adresse_ip() {
     [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ || "$1" == *:* ]]
+}
+
+# reglage_a_reprendre NOM : 0 si le réglage NOM de resco.env peut être gardé à la désinstallation et recopié tel quel à
+# la réinstallation (« réglage supplémentaire »). Jamais : un secret (mot de passe, clé), un réglage repris par une
+# question de l'assistant ou écrit par l'installation (adresse du site, relais d'envoi, annuaire, durée HSTS de l'essai),
+# la base de données (créée de nouveau), le dossier des fichiers statiques (propre à la version installée), le mode de
+# mise au point, ni la connexion par le compte Microsoft (elle ne marche pas sans son secret : à régler de nouveau à
+# la main, connexion-oidc.md).
+reglage_a_reprendre() {
+    [[ "$1" =~ ^RESCO_[A-Z0-9_]+$ ]] || return 1
+    [[ ! "$1" =~ (PASSWORD|SECRET|TOKEN|_KEY$|_KEYS$) ]] || return 1
+    case "$1" in
+        RESCO_ENV | RESCO_DEBUG | RESCO_SITE_URL | RESCO_ALLOWED_HOSTS | RESCO_MAIL_FROM | RESCO_SMTP_HOST | \
+            RESCO_SMTP_PORT | RESCO_SMTP_USER | RESCO_HSTS_SECONDS | RESCO_STATIC_ROOT | RESCO_DB_* | RESCO_LDAP_* | \
+            RESCO_OIDC_*)
+            return 1
+            ;;
+    esac
+    return 0
 }
 
 # Les noms de base et de rôle sont insérés dans des ordres SQL : on n'accepte que des caractères sûrs.
@@ -290,6 +384,25 @@ release_version() {
 # Une version ne doit contenir que des caractères sûrs : elle sert de nom de dossier.
 validate_version() {
     [[ "$1" =~ ^[0-9]+(\.[0-9]+){1,2}([A-Za-z0-9._+-]*)$ ]] || die "Numéro de version invalide : « $1 »."
+}
+
+# version_older_than A B : vrai (0) si A est strictement plus ancienne que B, selon SemVer : une version
+# candidate passe avant la version finale (0.7.0-rc1 < 0.7.0 < 0.7.1), et ce qui suit « + » (version modifiée
+# par la collectivité, par exemple 0.7.0+collectivite.1) ne compte pas dans l'ordre. « sort -V » seul rangeait
+# 0.7.0-rc1 APRÈS 0.7.0.
+version_older_than() {
+    local a="${1%%+*}" b="${2%%+*}" a_base b_base a_pre="" b_pre=""
+    a_base="${a%%-*}"
+    b_base="${b%%-*}"
+    if [[ "$a" == *-* ]]; then a_pre="${a#*-}"; fi
+    if [[ "$b" == *-* ]]; then b_pre="${b#*-}"; fi
+    if [[ "$a_base" != "$b_base" ]]; then
+        [[ "$(printf '%s\n%s\n' "$a_base" "$b_base" | sort -V | head -n 1)" == "$a_base" ]]
+        return
+    fi
+    if [[ -z "$a_pre" ]]; then return 1; fi
+    if [[ -z "$b_pre" ]]; then return 0; fi
+    [[ "$a_pre" != "$b_pre" && "$(printf '%s\n%s\n' "$a_pre" "$b_pre" | sort -V | head -n 1)" == "$a_pre" ]]
 }
 
 # Bascule atomique du lien symbolique : on crée un lien temporaire puis on le renomme

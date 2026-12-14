@@ -45,7 +45,7 @@ class DirectoryAgentIdleTests(IdleMixin, TestCase):
     def test_renvoye_vers_la_page_de_l_annuaire_avec_le_message(self):
         self.idle_session(self.agent)
         response = self.client.get(reverse("staff:agenda"))
-        self.assert_sent_to(response, "accounts:ldap_login")
+        self.assert_sent_to(response, "accounts:login")
         page = self.client.get(response["Location"])
         self.assertContains(page, MESSAGE)
         self.assertNotIn(SESSION_EXPIRED, self.client.session)

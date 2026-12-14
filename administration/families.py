@@ -1,4 +1,4 @@
-"""Fiches des inscrits de la page « Données personnelles (RGPD) » : les rendez-vous regroupés par famille.
+"""Fiches des inscrits de la page « Demandes des familles » : les rendez-vous regroupés par famille.
 
 Une famille, c'est une adresse e-mail de réservation : tous les rendez-vous NON anonymisés pris avec cette adresse,
 quel que soit l'élève (frères et sœurs). C'est exactement l'ensemble que traitent l'extrait et l'effacement « par

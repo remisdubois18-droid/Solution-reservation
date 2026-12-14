@@ -26,10 +26,12 @@ from core.models import OutboundEmail, SecurityEvent
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 
-# Contrat 20.1 : exactement ces neuf réglages, des chaînes brutes (vide si la variable est absente).
+# Contrat 20.1 : exactement ces dix réglages (RESCO_LDAP_TLS depuis la 0.7.0-rc9), des chaînes brutes (vide si la
+# variable est absente).
 LDAP_SETTINGS = (
     "RESCO_LDAP_URI",
     "RESCO_LDAP_CA_FILE",
+    "RESCO_LDAP_TLS",
     "RESCO_LDAP_BIND_DN",
     "RESCO_LDAP_BIND_PASSWORD",
     "RESCO_LDAP_BASE_DN",
@@ -66,7 +68,7 @@ def reloaded_settings(**environ):
 
 
 class LdapSettingsTests(SimpleTestCase):
-    def test_exactement_neuf_reglages(self):
+    def test_exactement_dix_reglages(self):
         names = sorted(name for name in dir(settings) if name.startswith("RESCO_LDAP_"))
         self.assertEqual(names, sorted(LDAP_SETTINGS))
 
@@ -248,13 +250,32 @@ class EnvExampleTests(SimpleTestCase):
     def ldap_lines(self):
         return [line for line in self.lines if re.match(r"^#?RESCO_LDAP_[A-Z_]+=", line)]
 
-    def test_les_neuf_variables_sont_presentes_et_commentees(self):
+    def test_les_dix_variables_sont_presentes_et_vides(self):
+        """Chaque réglage est montré (ligne active, comme dans le fichier d'un serveur) mais vide : fonction désactivée."""
         lines = self.ldap_lines()
-        names = [line.lstrip("#").split("=", 1)[0] for line in lines]
+        names = [line.split("=", 1)[0] for line in lines]
         self.assertEqual(sorted(names), sorted(LDAP_SETTINGS))
         for line in lines:
             with self.subTest(ligne=line):
-                self.assertTrue(line.startswith("#"), "la fonction doit rester désactivée dans le modèle")
+                self.assertTrue(line.endswith("="), "la fonction doit rester désactivée dans le modèle")
+
+    def test_aucune_ligne_de_reglage_en_commentaire(self):
+        """Fichier lisible d'un coup d'œil : les réglages sont des lignes actives, pas des exemples en commentaire."""
+        commented = [line for line in self.lines if re.match(r"^#\s*RESCO_[A-Z0-9_]+=", line)]
+        self.assertEqual(commented, [])
+
+    def test_ligne_vide_vaut_la_valeur_par_defaut(self):
+        """Une ligne « NOM= » du modèle ne change rien : l'application prend la valeur par défaut, comme sans la ligne."""
+        environ = {line.split("=", 1)[0]: "" for line in self.lines if re.match(r"^RESCO_[A-Z0-9_]+=$", line)}
+        self.assertIn("RESCO_SMTP_HOST", environ)
+        environ.update(RESCO_ENV="test", RESCO_SMTP_PORT="", RESCO_TRUSTED_PROXIES="", RESCO_SSL_REDIRECT="")
+        with reloaded_settings(**environ) as module:
+            self.assertEqual(module.EMAIL_HOST, "localhost")
+            self.assertEqual(module.EMAIL_PORT, 587)
+            self.assertTrue(module.EMAIL_USE_TLS)
+            self.assertEqual(module.RESCO_TRUSTED_PROXIES, ["127.0.0.1", "::1"])
+            self.assertEqual(module.RESCO_LDAP_URI, "")
+            self.assertEqual(module.RESCO_OIDC_ISSUER, "")
 
     def test_pas_de_commentaire_en_fin_de_ligne(self):
         for line in self.lines:
@@ -263,11 +284,13 @@ class EnvExampleTests(SimpleTestCase):
                 with self.subTest(ligne=line):
                     self.assertNotIn("#", stripped.split("=", 1)[1])
 
-    def test_aucun_secret_et_consigne_des_32_caracteres(self):
-        self.assertIn("#RESCO_LDAP_BIND_PASSWORD=", self.lines)
+    def test_aucun_secret_et_consigne_du_mot_de_passe(self):
+        self.assertIn("RESCO_LDAP_BIND_PASSWORD=", self.lines)
         text = "\n".join(self.lines)
-        self.assertIn("32 caractères", text)
-        # La commande conseillée donne bien 32 caractères permis (lettres, chiffres, « - » et « _ »).
+        # Depuis la 0.7.0-rc8, « $ » et « # » sont permis ; seuls « " », « ' » et « \ » restent refusés.
+        self.assertIn("« $ » « # »", text)
+        self.assertIn("« \" » « ' » « \\ » sont refusés", text)
+        # La commande conseillée donne bien un mot de passe permis (lettres, chiffres, « - » et « _ »).
         self.assertIn("secrets.token_urlsafe(24)", text)
         for _ in range(20):
             self.assertRegex(secrets.token_urlsafe(24), r"^[A-Za-z0-9_-]{32}$")

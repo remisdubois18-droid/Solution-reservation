@@ -14,12 +14,12 @@ courtes. Le déroulé complet d'une connexion avec un compte LOCAL est :
    core.middleware.StaffAreaMiddleware pour chaque page de /gestion/.
 
 Compte de l'ANNUAIRE de la collectivité (LDAP / Active Directory, voir
-docs/cadrage/05-connexion-annuaire.md, sections 4 et 8) : l'ordre des preuves est inversé.
-La page « Connexion avec l'annuaire » vérifie d'abord le code (aucun mot de passe ne part
-vers l'annuaire sans second facteur), puis appelle `check_ldap_password()`, qui tient le
-budget d'échecs du compte autour de l'appel à accounts/directory.py (le SEUL fichier qui
-parle à l'annuaire). Ensuite seulement : `consume_code()`, `start_pre_mfa()` et
-`complete_login()`, utilisés tels quels. `complete_login()` reste le seul appelant de `login()`.
+docs/cadrage/05-connexion-annuaire.md, sections 4 et 8) : même page de connexion que les comptes
+locaux. Le mot de passe de session est vérifié par `check_ldap_password()`, qui tient le budget
+d'échecs du compte autour de l'appel à accounts/directory.py (le SEUL fichier qui parle à
+l'annuaire), puis `start_pre_mfa()` ; le code est ensuite demandé par la page du code, comme
+pour un compte local (`consume_code()`, `complete_login()`, utilisés tels quels).
+`complete_login()` reste le seul appelant de `login()`.
 
 Ajouter un autre mode de connexion (OIDC par exemple) ne se résume pas à appeler
 `start_pre_mfa()` : source du compte et contraintes de la base, double authentification
@@ -539,8 +539,8 @@ class _LdapLease:
 def check_ldap_password(user, password):
     """Vérifie le mot de passe d'annuaire d'un compte, dans la limite de son budget d'échecs. Renvoie un LdapAttempt.
 
-    À n'appeler qu'après un code de double authentification valable (page « Connexion avec l'annuaire »)
-    ou un lien d'activation valable, et HORS de toute transaction. Deux transactions courtes encadrent
+    Appelée par la page de connexion (compte de l'annuaire déjà activé, non verrouillé) ou après un lien
+    d'activation valable, et HORS de toute transaction. Deux transactions courtes encadrent
     l'appel à l'annuaire, pour qu'aucune requête n'attende un verrou pendant le réseau :
 
     1. transaction 1 (compte verrouillé quelques millisecondes) : relit tout le compte. Refus (refused) s'il

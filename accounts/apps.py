@@ -17,7 +17,7 @@ def check_ldap_configuration(app_configs=None, **kwargs):
     hint = (
         "La connexion par l'annuaire reste fermée tant que ce point n'est pas corrigé "
         "(les comptes locaux ne sont pas concernés). Voir docs/exploitation/annuaire-ldap.md et "
-        "« sudo resco-manage ldap_check »."
+        "« resco-manage ldap_check »."
     )
     return [checks.Warning(problem, hint=hint, id="resco.W101") for problem in directory.config_problems()]
 
@@ -84,12 +84,12 @@ def check_oidc_configuration(app_configs=None, **kwargs):
     # L'indication ne dit pas « ouverte » : avec un secret expiré, Microsoft refuse lui-même toute connexion.
     closed_hint = (
         "La connexion par le compte Microsoft reste fermée tant que ce point n'est pas corrigé (les comptes locaux "
-        "ne sont pas concernés). Voir docs/exploitation/connexion-oidc.md et « sudo resco-manage oidc_check »."
+        "ne sont pas concernés). Voir docs/exploitation/connexion-oidc.md et « resco-manage oidc_check »."
     )
     warning_hint = (
         "Avertissement seulement : l'application ne ferme pas la connexion par le compte Microsoft pour ce point. "
         "Voir docs/exploitation/connexion-oidc.md (§8.1 pour le secret, §6.3 pour RESCO_OIDC_TRUST_MFA) et "
-        "« sudo resco-manage oidc_check »."
+        "« resco-manage oidc_check »."
     )
     warnings = [checks.Warning(problem, hint=closed_hint, id="resco.W104") for problem in oidc.config_problems()]
     warnings += [

@@ -76,8 +76,7 @@ class Command(BaseCommand):
         )
         self.stdout.write(
             "Passé ce délai, la page de connexion enverra un lien d'activation par e-mail ; si les e-mails ne partent "
-            f"pas, lancez sur le serveur : sudo resco-manage resetmfa --email {user.email} --mot-de-passe-suffit "
-            "(déjà connecté en root : la même commande sans « sudo »)"
+            f"pas, lancez sur le serveur, en root : resco-manage resetmfa --email {user.email} --mot-de-passe-suffit"
         )
 
     def read_password(self):

@@ -32,6 +32,7 @@ from django.test import Client, TransactionTestCase
 from accounts import authentication, directory, services
 from accounts.authentication import LDAP_LEASE_SECONDS, check_ldap_password
 from accounts.directory import DirectoryResult
+from accounts.forms import LOGIN_FAILED_MESSAGE
 from accounts.tests.helpers import make_agent
 from accounts.tests.ldap_helpers import (
     AGENT_PASSWORD,
@@ -178,7 +179,7 @@ class SuspensionInAdvanceTests(BudgetTestCase):
 
 
 class DatabaseErrorThroughPageTests(LdapLoginTestCase):
-    """Connexion PostgreSQL coupée pendant le N-ième échange, par la vraie page « Connexion avec l'annuaire »."""
+    """Connexion PostgreSQL coupée pendant le N-ième échange, par la vraie page de connexion."""
 
     def test_erreur_de_base_au_n_ieme_essai(self):
         self.authenticate.return_value = REFUSED
@@ -196,7 +197,7 @@ class DatabaseErrorThroughPageTests(LdapLoginTestCase):
         with clock_moved(seconds=LDAP_LEASE_SECONDS + 1):
             response = self.post(client=Client())
         [message] = response.context["form"].non_field_errors()
-        self.assertIn("suspendu jusqu'à", message)
+        self.assertEqual(message, LOGIN_FAILED_MESSAGE)  # même refus que pour un mauvais mot de passe
         self.assertEqual(self.authenticate.call_count, N)
         self.assertNotLoggedIn()
 

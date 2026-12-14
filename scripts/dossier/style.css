@@ -1,0 +1,240 @@
+/* Dossier d'exploitation de Rendevo : mise en forme de la charte documentaire de la DSI (A4, Calibri, palette).
+   Utilisé par scripts/fabriquer_dossier_pdf.sh. Carlito a les mêmes dimensions que Calibri : il le remplace sur un
+   poste Linux sans que la mise en page change. */
+
+:root {
+    --bleu-fonce: #1F4E79;
+    --bleu-clair: #DDEBF7;
+    --jaune: #FFF2CC;
+    --vert-pale: #E2F0D9;
+    --gris: #777777;
+    --rouge: #C00000;
+    --orange: #F4B183;
+    --vert: #70AD47;
+    --trait: #9DB7D3;
+}
+
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+body {
+    font-family: Calibri, Carlito, "Liberation Sans", Arial, sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.32;
+    color: #000;
+    margin: 0;
+}
+
+p, li { orphans: 2; widows: 2; }
+p { margin: 0 0 5pt; }
+ul, ol { margin: 0 0 6pt; padding-left: 16pt; }
+li { margin: 1.5pt 0; }
+strong { font-weight: bold; }
+a { color: inherit; text-decoration: none; }
+
+code, pre {
+    font-family: "DejaVu Sans Mono", Consolas, "Liberation Mono", monospace;
+}
+code {
+    font-size: 0.84em;
+    background: #F2F2F2;
+    padding: 0 2pt;
+    border-radius: 2pt;
+    overflow-wrap: anywhere;
+}
+
+/* --- Page de garde ---------------------------------------------------------------------------------------------- */
+
+.garde { text-align: center; margin: 1mm 0 4mm; }
+h1.titre {
+    font-size: 24pt;
+    line-height: 1.15;
+    text-transform: uppercase;
+    color: var(--bleu-fonce);
+    margin: 0 0 6pt;
+    letter-spacing: 0.5pt;
+}
+.sous-titre {
+    display: block;
+    font-size: 13pt;
+    font-weight: bold;
+    color: var(--bleu-fonce);
+    line-height: 1.25;
+}
+
+/* --- Titres ----------------------------------------------------------------------------------------------------- */
+
+h2 {
+    font-size: 15pt;
+    color: var(--bleu-fonce);
+    border-bottom: 1.5pt solid var(--bleu-fonce);
+    padding-bottom: 2pt;
+    margin: 14pt 0 8pt;
+    break-after: avoid;
+    position: relative;
+}
+h2.saut { break-before: page; margin-top: 0; }
+h2.sommaire-titre { margin-top: 10pt; }
+
+h3 {
+    font-size: 11.5pt;
+    color: var(--bleu-fonce);
+    margin: 9.5pt 0 3.5pt;
+    break-after: avoid;
+    position: relative;
+}
+h3.sans-numero {
+    font-size: 12pt;
+    border-bottom: 0.75pt solid var(--trait);
+    padding-bottom: 1pt;
+}
+.num {
+    display: inline-block;
+    min-width: 20pt;
+    text-align: center;
+    background: var(--bleu-fonce);
+    color: #fff;
+    border-radius: 3pt;
+    padding: 1pt 4pt;
+    margin-right: 5pt;
+    font-size: 10.5pt;
+}
+
+/* Repères de page posés par imprimer.js pendant la mise en page (jamais dans le PDF remis). */
+.repere { position: absolute; left: 0; top: 0; font-size: 2pt; color: #fff; }
+
+/* --- Bandeau « Qui » et encadrés -------------------------------------------------------------------------------- */
+
+.qui {
+    background: var(--bleu-fonce);
+    color: #fff;
+    font-weight: bold;
+    padding: 5pt 9pt;
+    margin: 0 0 8pt;
+    break-after: avoid;
+}
+.qui p { margin: 0; }
+
+.encadre {
+    border: 0.75pt solid var(--bleu-fonce);
+    padding: 6pt 9pt 3pt;
+    margin: 8pt 0;
+    break-inside: avoid;
+}
+.encadre .titre {
+    display: block;
+    font-weight: bold;
+    color: var(--bleu-fonce);
+    margin-bottom: 2pt;
+}
+.encadre.bleu { background: var(--bleu-clair); }
+.encadre.vert { background: var(--vert-pale); border-color: var(--vert); }
+.encadre.jaune { background: var(--jaune); border-color: #BF9000; }
+.encadre.rouge { background: #FBE4E4; border: 0.75pt solid var(--rouge); border-left-width: 4pt; }
+.encadre.rouge strong:first-child { color: var(--rouge); }
+.encadre ol, .encadre ul { margin-bottom: 4pt; }
+
+/* --- Pastilles, champs à compléter -------------------------------------------------------------------------------- */
+
+.vide { color: var(--gris); font-style: italic; }
+.pastille {
+    display: inline-block;
+    font-weight: bold;
+    padding: 0 7pt;
+    border-radius: 8pt;
+}
+.pastille.orange { background: var(--orange); }
+span.rouge { color: var(--rouge); font-weight: bold; }
+
+/* --- Commandes et résultats ------------------------------------------------------------------------------------- */
+
+pre {
+    font-size: 9pt;
+    line-height: 1.3;
+    background: #F2F2F2;
+    border-left: 3pt solid var(--bleu-fonce);
+    padding: 4pt 8pt;
+    margin: 3pt 0 6pt;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    break-inside: avoid;
+}
+pre code { background: none; padding: 0; font-size: 1em; }
+pre.sortie {
+    font-size: 8.2pt;
+    background: #FAFAFA;
+    border: 0.75pt solid #D0D0D0;
+    border-left: 3pt solid #A6A6A6;
+}
+
+/* --- Tableaux --------------------------------------------------------------------------------------------------- */
+
+.tableau { margin: 6pt 0 9pt; }
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5pt;
+    line-height: 1.25;
+}
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th {
+    background: var(--bleu-fonce);
+    color: #fff;
+    font-weight: bold;
+    text-align: left;
+    padding: 3pt 5pt;
+    border: 0.75pt solid var(--bleu-fonce);
+}
+td {
+    border: 0.75pt solid var(--trait);
+    padding: 3pt 5pt;
+    vertical-align: top;
+}
+td:first-child { background: var(--bleu-clair); }
+.synthese td:first-child, .relais td:first-child, .kit td:first-child, .commandes td:first-child { font-weight: bold; }
+.historique td:first-child { background: none; }
+.tableau p { margin: 0; }
+
+/* Largeurs des colonnes (A4, marges de 16 mm). */
+.synthese col:nth-child(1) { width: 27% !important; }
+.synthese col:nth-child(2) { width: 73% !important; }
+.historique col:nth-child(1) { width: 9% !important; }
+.historique col:nth-child(2) { width: 13% !important; }
+.historique col:nth-child(3) { width: 14% !important; }
+.historique col:nth-child(4) { width: 47% !important; }
+.historique col:nth-child(5) { width: 17% !important; }
+.preparer col:nth-child(1) { width: 70% !important; }
+.preparer col:nth-child(2) { width: 21% !important; }
+.preparer col:nth-child(3) { width: 9% !important; }
+.preparer td:nth-child(3), .annuaire td:nth-child(3) { text-align: center; font-size: 12pt; }
+.questions col:nth-child(1) { width: 38% !important; }
+.questions col:nth-child(2) { width: 30% !important; }
+.questions col:nth-child(3) { width: 32% !important; }
+.questions table:not(:has(col:nth-child(3))) col:nth-child(1) { width: 52% !important; }
+.questions table:not(:has(col:nth-child(3))) col:nth-child(2) { width: 48% !important; }
+.relais col:nth-child(1) { width: 32% !important; }
+.relais col:nth-child(2) { width: 68% !important; }
+.annuaire col:nth-child(1) { width: 52% !important; }
+.annuaire col:nth-child(2) { width: 39% !important; }
+.annuaire col:nth-child(3) { width: 9% !important; }
+.problemes col:nth-child(1) { width: 40% !important; }
+.problemes col:nth-child(2) { width: 60% !important; }
+.kit col:nth-child(1) { width: 38% !important; }
+.kit col:nth-child(2) { width: 62% !important; }
+.commandes col:nth-child(1) { width: 45% !important; }
+.commandes col:nth-child(2) { width: 55% !important; }
+
+/* --- Sommaire --------------------------------------------------------------------------------------------------- */
+
+.sommaire ul { list-style: none; padding: 0; margin: 4pt 0 10pt; }
+.sommaire li {
+    display: flex;
+    align-items: baseline;
+    margin: 0;
+    padding: 3pt 2pt;
+    border-bottom: 0.5pt dotted #B0B0B0;
+    font-size: 10.5pt;
+}
+.sommaire li a { flex: none; max-width: 88%; }
+.sommaire li .points { flex: 1; }
+.sommaire li .page { flex: none; min-width: 16pt; text-align: right; font-weight: bold; color: var(--bleu-fonce); }

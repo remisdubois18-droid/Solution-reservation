@@ -1,0 +1,10 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+« Données et sécurité » : demandes des familles, adresses bloquées, journaux, trois sujets de réglages
+(views_settings.data_security), et l'export complet, rangé dans « Rapports ». « Demandes des familles » est montrée à
+tout administrateur : sans le droit « Toutes les coordonnées », la page dit à qui s'adresser (refus serveur inchangé).
+{% endcomment %}
+{% block admin_content %}
+  {% include "administration/_subject_list.html" %}
+  <p class="subject-footer">Pour une copie de toutes les données du service (sauvegarde, changement de logiciel)&nbsp;: <a href="{% url 'reports:export_all' %}">Export complet des données</a>, dans «&nbsp;Rapports&nbsp;».</p>
+{% endblock %}

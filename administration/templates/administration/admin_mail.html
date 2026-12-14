@@ -1,4 +1,11 @@
 {% extends "administration/admin_base.html" %}
+{% comment %}
+Page « E-mails » (views_mail.mail_queue) : s'ouvre sur « À traiter » (en échec, en attente depuis plus de 15 minutes).
+Filtres par état (liens, sans script), une ligne par e-mail avec une action principale (« Renvoyer » pour un e-mail en
+échec encore à jour, sinon « Ouvrir ») et « Autres actions » (élément details) : « Ouvrir le message », « Renvoyer »,
+« Annuler l'envoi… » (page de confirmation). États : views_mail.MAIL_STATE_LABELS. L'adresse d'une famille n'est
+affichée qu'avec le droit « Toutes les coordonnées » (et chaque affichage est noté au journal des consultations).
+{% endcomment %}
 {% block admin_content %}
   <nav class="admin-tabs sub-tabs" aria-label="Filtrer les e-mails par état">
     {% for tab in tabs %}
@@ -10,74 +17,68 @@
     <div class="panel panel-padded">
       <p>{{ requeuable_count }} e-mail{{ requeuable_count|pluralize }} en échec ou en attente d'un nouvel essai.</p>
       <div class="button-row">
-        <a class="button" href="{% url 'administration:mail_retry_all' %}">Renvoyer tous les e-mails en attente et en échec</a>
+        <a class="button" href="{% url 'administration:mail_retry_all' %}">{% icon "refresh" %} Renvoyer les e-mails en attente et en échec&hellip;</a>
       </div>
     </div>
   {% endif %}
 
   {% if rows %}
-    <section class="panel table-panel">
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des e-mails">
-        <table>
-          <caption class="sr-only">E-mails de la file d'envoi, du plus récent au plus ancien</caption>
-          <thead>
-            <tr>
-              <th scope="col">Message</th>
-              <th scope="col" class="contact-col">Destinataire</th>
-              <th scope="col">État</th>
-              <th scope="col">Dates</th>
-              <th scope="col">Dernière erreur</th>
-              <th scope="col"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in rows %}
-              {% with mail=row.mail %}
-                <tr>
-                  <th scope="row">
-                    <span class="cell-primary">{{ row.kind_label }}</span>
-                    <span class="cell-secondary">{{ mail.subject }}</span>
-                  </th>
-                  <td class="contact-cell">{% if row.recipient %}{{ row.recipient }}{% else %}<span class="contact-hidden">Adresse masquée (habilitation requise)</span>{% endif %}</td>
-                  <td>
-                    <span class="status-badge {{ mail.status }}">{{ mail.get_status_display }}</span>
-                    <span class="cell-secondary">{{ mail.attempts }} tentative{{ mail.attempts|pluralize }}</span>
-                  </td>
-                  <td class="cell-secondary">
-                    Créé le {{ mail.created_at|date:"d/m/Y H:i" }}<br>
-                    {% if mail.sent_at %}Envoyé le {{ mail.sent_at|date:"d/m/Y H:i" }}{% elif mail.status == "pending" %}Prochain essai le {{ mail.next_attempt_at|date:"d/m/Y H:i" }}{% endif %}
-                  </td>
-                  <td>{% if row.error %}<div class="mail-error">{{ row.error }}</div>{% else %}<span class="cell-secondary">Aucune</span>{% endif %}{% if row.stale %}<span class="cell-secondary">Plus à jour, ne partira pas&nbsp;: {{ row.stale }}</span>{% endif %}</td>
-                  <td class="table-actions">
-                    <div class="stacked-actions">
-                      <a class="button quiet small-button" href="{% url 'administration:mail_detail' pk=mail.pk %}">Détail<span class="sr-only"> du message «&nbsp;{{ mail.subject }}&nbsp;»</span></a>
-                      {% if mail.status == "failed" or mail.status == "pending" %}
-                        {% if not row.stale %}
-                        <form method="post" action="{% url 'administration:mail_retry' pk=mail.pk %}">
-                          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-                          <button class="button secondary small-button" type="submit">Renvoyer<span class="sr-only"> le message «&nbsp;{{ mail.subject }}&nbsp;»</span></button>
-                        </form>
-                        {% endif %}
-                        {# Page de confirmation avant l'annulation, définitive (audit ux-agents#4). #}
-                        <a class="button danger-quiet small-button" href="{% url 'administration:mail_cancel' pk=mail.pk %}?suite={{ request.get_full_path|urlencode }}">Annuler l'envoi&hellip;<span class="sr-only"> du message «&nbsp;{{ mail.subject }}&nbsp;»</span></a>
-                      {% endif %}
-                    </div>
-                  </td>
-                </tr>
-              {% endwith %}
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <ul class="panel item-rows" aria-label="E-mails{% if state_label %} «&nbsp;{{ state_label }}&nbsp;»{% endif %}, du plus récent au plus ancien">
+      {% for row in rows %}
+        {% with mail=row.mail %}
+          <li class="item-row" id="e-mail-{{ mail.pk }}">
+            <div class="item-main">
+              <span class="item-name">{{ row.kind_label }}</span>
+              <span class="item-meta">{{ mail.subject }}</span>
+              <span class="item-meta">{% if row.recipient %}{{ row.recipient }}{% else %}<span class="contact-hidden">Adresse masquée (droit «&nbsp;Toutes les coordonnées&nbsp;» nécessaire)</span>{% endif %}</span>
+              <span class="item-meta"><span class="status-badge {{ mail.status }}">{{ row.state_label }}</span>{{ mail.attempts }} essai{{ mail.attempts|pluralize }} · créé le {{ mail.created_at|date:"d/m/Y H:i" }}{% if mail.sent_at %} · envoyé le {{ mail.sent_at|date:"d/m/Y H:i" }}{% elif mail.status == "pending" %} · prochain essai le {{ mail.next_attempt_at|date:"d/m/Y H:i" }}{% endif %}</span>
+              {% if row.error %}<span class="item-meta"><span class="mail-error">{{ row.error }}</span></span>{% endif %}
+              {% if row.stale %}<span class="item-meta">Plus à jour, ne partira pas&nbsp;: {{ row.stale }}</span>{% endif %}
+            </div>
+            <div class="row-actions">
+              {% if row.can_retry and mail.status == "failed" %}
+                <form method="post" action="{% url 'administration:mail_retry' pk=mail.pk %}">
+                  {% csrf_token %}<input type="hidden" name="next" value="{{ here }}">
+                  <button class="button secondary small-button" type="submit">{% icon "refresh" %} Renvoyer<span class="sr-only"> le message «&nbsp;{{ mail.subject }}&nbsp;»</span></button>
+                </form>
+              {% else %}
+                <a class="button quiet small-button" href="{% url 'administration:mail_detail' pk=mail.pk %}">Ouvrir<span class="sr-only"> le message «&nbsp;{{ mail.subject }}&nbsp;»</span></a>
+              {% endif %}
+              {% if row.unsent %}
+                <details class="more-actions">
+                  <summary class="button quiet small-button">Autres actions<span class="sr-only"> pour le message «&nbsp;{{ mail.subject }}&nbsp;»</span></summary>
+                  <div class="more-actions-panel">
+                    {% if row.can_retry and mail.status == "failed" %}
+                      <a class="button quiet small-button" href="{% url 'administration:mail_detail' pk=mail.pk %}">Ouvrir le message<span class="sr-only"> «&nbsp;{{ mail.subject }}&nbsp;»</span></a>
+                    {% elif row.can_retry %}
+                      <form method="post" action="{% url 'administration:mail_retry' pk=mail.pk %}">
+                        {% csrf_token %}<input type="hidden" name="next" value="{{ here }}">
+                        <button class="button quiet small-button" type="submit">Renvoyer<span class="sr-only"> le message «&nbsp;{{ mail.subject }}&nbsp;»</span></button>
+                      </form>
+                    {% endif %}
+                    {# Page de confirmation avant l'annulation, définitive (audit ux-agents#4). #}
+                    <a class="button danger-quiet small-button" href="{% url 'administration:mail_cancel' pk=mail.pk %}?suite={{ here|urlencode }}">Annuler l'envoi&hellip;<span class="sr-only"> du message «&nbsp;{{ mail.subject }}&nbsp;»</span></a>
+                  </div>
+                </details>
+              {% endif %}
+            </div>
+          </li>
+        {% endwith %}
+      {% endfor %}
+    </ul>
     {% include "administration/admin_pager.html" %}
+  {% elif todo %}
+    <div class="panel empty-state">
+      <h2>Rien à traiter</h2>
+      <p>Aucun e-mail en échec ni en retard. <a href="{% url 'administration:mail' %}?state=tous">Voir tous les e-mails</a></p>
+    </div>
   {% else %}
     <div class="panel empty-state">
-      <h3>Aucun e-mail à afficher</h3>
-      <p>Les confirmations, rappels et invitations apparaîtront ici dès leur mise en file d'envoi.</p>
+      <h2>Aucun e-mail à afficher</h2>
+      <p>Les confirmations, rappels et invitations apparaîtront ici dès qu'ils seront «&nbsp;En attente&nbsp;».</p>
     </div>
   {% endif %}
   {% if not can_see_families %}
-    <p class="form-note">Les adresses e-mail des familles sont masquées&nbsp;: leur affichage demande l'habilitation «&nbsp;Toutes les coordonnées&nbsp;» sur votre compte.</p>
+    <p class="form-note">Les adresses e-mail des familles sont masquées&nbsp;: leur affichage demande le droit «&nbsp;Toutes les coordonnées&nbsp;» sur votre compte.</p>
   {% endif %}
 {% endblock %}

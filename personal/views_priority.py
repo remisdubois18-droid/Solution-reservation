@@ -40,6 +40,8 @@ from personal.views import (
     CHANGE_WINDOW_SECONDS,
     SESSION_KEY,
     family_session_required,
+    first_day_with_free,
+    free_day_link,
     other_booking,
     private_page,
     too_many_attempts,
@@ -47,7 +49,7 @@ from personal.views import (
 )
 
 CHOSEN_MESSAGE = (
-    "Votre nouveau rendez-vous est réservé et confirmé. Un e-mail de confirmation vous a été envoyé avec un nouveau "
+    "Votre nouveau rendez-vous est réservé et confirmé. Un e-mail de confirmation va vous être envoyé avec un nouveau "
     "lien personnel ; gardez-le : il permet de consulter, déplacer ou annuler ce rendez-vous."
 )
 ALREADY_CHOSEN_MESSAGE = (
@@ -135,7 +137,6 @@ def choose(request, link):
         chosen = availability.find_slot(
             booking.teacher,
             slot_form.cleaned_data["creneau"],
-            duration=booking.duration,
             now=now,
             settings=site_settings,
             include_replaceable=True,
@@ -149,18 +150,20 @@ def choose(request, link):
         chosen_day = timeutils.to_local(chosen.starts_at).date()
     start_day = chosen_day or min(max(today, timeutils.to_local(booking.starts_at).date()), last_day)
     monday = timeutils.monday_of(start_day)
+    # Créneaux tels qu'ils sont proposés aux familles : le nouveau rendez-vous prend celui qui est choisi (durée de sa
+    # grille), comme une réservation en ligne (core.services.booking.rebook_elsewhere).
     by_day = availability.free_slots_by_day(
         booking.teacher,
         monday,
         monday + dt.timedelta(days=6),
-        duration=booking.duration,
         now=now,
         settings=site_settings,
         include_replaceable=True,
     )
     selected_day = chosen_day
     if selected_day is None:
-        selected_day = next((day for day in sorted(by_day) if day >= start_day and by_day[day]), start_day)
+        # Premier jour qui a des créneaux libres (à défaut, des créneaux « Déjà réservé »), comme le déplacement.
+        selected_day = first_day_with_free(week_days(monday, None, by_day, today, last_day), start_day)
     day_slots = by_day.get(selected_day, []) if today <= selected_day <= last_day else []
 
     def day_link(day):
@@ -169,9 +172,8 @@ def choose(request, link):
     days = week_days(monday, selected_day, by_day, today, last_day, reference)
     for day in days:
         day["url"] = day_link(day["date"])
-        day["replaceable"] = sum(1 for slot in by_day[day["date"]] if slot.is_replaceable) if day["count"] else 0
-        day["free"] = day["count"] - day["replaceable"]
     previous_week, next_week = monday - dt.timedelta(days=7), monday + dt.timedelta(days=7)
+    next_url = choose_url(reference, next_week) if next_week <= last_day else ""
     context = {
         "summary": display.booking_summary(booking, now),
         "replaced": priority.was_replaced(booking),
@@ -180,10 +182,14 @@ def choose(request, link):
         "week_title": display.week_label(monday),
         "days": days,
         "week_has_replaceable": any(day["replaceable"] for day in days),
+        "week_audience": priority.audience_of(
+            slot for day in days if day["in_range"] for slot in by_day[day["date"]]
+        ),
         "previous_url": choose_url(reference, max(previous_week, today))
         if previous_week + dt.timedelta(days=6) >= today
         else "",
-        "next_url": choose_url(reference, next_week) if next_week <= last_day else "",
+        "next_url": next_url,
+        "next_free": free_day_link(days, selected_day, next_url),
         "is_current_week": monday == timeutils.monday_of(today),
         "current_week_url": choose_url(reference, today),
         "selected_day": selected_day,

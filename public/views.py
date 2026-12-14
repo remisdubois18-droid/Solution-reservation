@@ -25,9 +25,9 @@ from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_http_methods, require_safe
 
 from core import antirobot, security, timeutils
-from core.models import Booking, SiteSettings, Teacher
+from core.models import Booking, OutboundEmail, SiteSettings, Teacher
 from core.services import availability as availability_service
-from core.services import priority
+from core.services import confirmation, priority
 from core.services.booking import (
     AddressBlocked,
     BookingError,
@@ -48,7 +48,7 @@ STEP_LABELS = ["Professeur", "Disponibilités", "L'élève", "Réservation"]
 STEP_TEACHER, STEP_SLOT, STEP_STUDENT, STEP_DONE = range(4)
 
 # Messages affichés en haut du formulaire quand la réservation n'a pas abouti.
-# "contact" = afficher aussi les coordonnées du conservatoire.
+# "contact" = afficher aussi les coordonnées du conservatoire, après le début de phrase donné (voir plus bas).
 # \u00a0 est l'espace insécable : en français, elle évite qu'un deux-points se retrouve seul en début de ligne.
 # « Réservé » sans dire par qui : la famille peut être celle qui l'occupe déjà (même créneau réservé une seconde fois
 # avec une adresse corrigée). Ce cas, reconnu par la session, a son propre message (NOTICE_SLOT_YOURS).
@@ -67,46 +67,46 @@ NOTICE_SLOT_YOURS = {
     "text": "Votre réservation de ce créneau est bien enregistrée. Ouvrez-la pour la vérifier\u00a0: vous pourrez "
     "y corriger l'adresse e-mail si elle est fausse. Pour un autre élève, choisissez un autre créneau ci-dessous.",
 }
+# Valeur de « contact » : début de la phrase qui renvoie vers le conservatoire, complétée par le composant commun
+# resco/_contact.html (« …, contactez le conservatoire : » et ses coordonnées, ou « …, adressez-vous directement au
+# conservatoire. » si aucune n'est renseignée).
 # Preuve anti-robot absente, périmée ou déjà utilisée : le plus souvent, une page restée ouverte longtemps. Le texte
 # dit quoi faire, sans jargon ; le cas « navigateur sans JavaScript » est expliqué dans le formulaire (<noscript>).
 NOTICE_VERIFICATION = {
     "title": "Votre réservation n'est pas encore enregistrée",
     "text": "La page est restée ouverte longtemps, ou la vérification automatique n'a pas eu le temps de se terminer. "
-    "Vos informations sont conservées\u00a0: appuyez de nouveau sur «\u00a0Confirmer la réservation\u00a0». "
-    "Si ce message revient, contactez le conservatoire.",
-    "contact": True,
+    "Vos informations sont conservées\u00a0: appuyez de nouveau sur «\u00a0{button}\u00a0».",
+    "contact": "Si ce message revient",
 }
 NOTICE_RATE_LIMIT = {
     "title": "Trop de tentatives depuis votre connexion",
     "text": "Pour protéger le service, le nombre de réservations par heure est limité. "
-    "Vos informations sont conservées\u00a0: réessayez un peu plus tard ou contactez le conservatoire.",
-    "contact": True,
+    "Vos informations sont conservées\u00a0: réessayez un peu plus tard.",
+    "contact": "Pour réserver sans attendre",
 }
 NOTICE_EXPIRED = {
     "title": "Le formulaire est resté ouvert trop longtemps",
     "text": "Par sécurité, il a été renouvelé. Vos informations sont conservées\u00a0: "
-    "vérifiez-les puis confirmez à nouveau la réservation.",
+    "vérifiez-les puis appuyez de nouveau sur «\u00a0{button}\u00a0».",
 }
 NOTICE_ALREADY_USED = {
     "title": "Cette demande a déjà été traitée",
     "text": "Le rendez-vous correspondant a été annulé depuis. Si vous souhaitez réserver à nouveau, "
-    "confirmez de nouveau\u00a0: vos informations sont conservées.",
+    "appuyez de nouveau sur «\u00a0{button}\u00a0»\u00a0: vos informations sont conservées.",
 }
 # Volontairement vague : ce message ne doit pas révéler si une adresse e-mail a déjà des rendez-vous.
 NOTICE_LIMIT_REACHED = {
     "title": "Réservation impossible en ligne pour le moment",
-    "text": "Nous ne pouvons pas enregistrer cette réservation en ligne. "
-    "Contactez le conservatoire pour organiser votre rendez-vous.",
-    "contact": True,
+    "text": "Nous ne pouvons pas enregistrer cette réservation en ligne.",
+    "contact": "Pour organiser votre rendez-vous",
 }
 # Adresse ou domaine de la liste de blocage (EF-24) : exactement le même message que ci-dessus, pour que la
 # famille (ou le robot) ne puisse pas savoir que son adresse est bloquée.
 NOTICE_BLOCKED = NOTICE_LIMIT_REACHED
 NOTICE_GENERIC = {
     "title": "La réservation n'a pas pu être enregistrée",
-    "text": "Aucun rendez-vous n'a été créé. Vos informations sont conservées\u00a0: "
-    "réessayez ou contactez le conservatoire.",
-    "contact": True,
+    "text": "Aucun rendez-vous n'a été créé. Vos informations sont conservées\u00a0: réessayez.",
+    "contact": "Si le problème continue",
 }
 NOTICE_PICK_SLOT = {
     "title": "Aucun créneau choisi",
@@ -123,9 +123,55 @@ def priority_only_notice(slot):
     }
 
 
-def priority_warning(slot, now=None):
-    """Phrase sous la question d'un créneau prioritaire (core.services.priority.form_warning)."""
-    return priority.form_warning(slot, now or timeutils.now())
+def priority_warning(slot, now=None, *, on_confirmation=False):
+    """Phrase sous la question d'un créneau prioritaire (core.services.priority.form_warning).
+
+    `on_confirmation` : la confirmation par e-mail est exigée ; un créneau « Déjà réservé » choisi avec « Oui » n'est
+    alors attribué qu'à la confirmation, s'il peut encore l'être (demande prioritaire).
+    """
+    return priority.form_warning(slot, now or timeutils.now(), on_confirmation=on_confirmation)
+
+
+# Bouton d'envoi du formulaire : il annonce ce qui se passe vraiment au clic.
+SUBMIT_NOW = "Confirmer la réservation"  # réservation enregistrée tout de suite
+SUBMIT_BY_EMAIL = "Recevoir le lien de confirmation"  # confirmation par e-mail exigée : un e-mail part d'abord
+
+
+def submit_label(site_settings):
+    """Libellé du bouton d'envoi : réservation enregistrée au clic, ou à confirmer d'abord par e-mail."""
+    return SUBMIT_BY_EMAIL if site_settings.require_email_confirmation else SUBMIT_NOW
+
+
+def delay_label(minutes):
+    """« 30 minutes », « 1 heure », « 1 heure et 30 minutes », « 24 heures »."""
+    hours, rest = divmod(int(minutes), 60)
+    parts = []
+    if hours:
+        parts.append("1 heure" if hours == 1 else f"{hours} heures")
+    if rest or not hours:
+        parts.append(f"{rest} minute{'s' if rest > 1 else ''}")
+    return " et ".join(parts)
+
+
+# État de l'e-mail que la famille attend (OutboundEmail) : un e-mail EN FILE n'est jamais annoncé comme envoyé.
+EMAIL_SENT, EMAIL_QUEUED, EMAIL_FAILED = "sent", "queued", "failed"
+FAMILY_BOOKING_KINDS = ("family_confirmation", "family_confirm_request")
+
+
+def email_state(booking):
+    """« sent », « queued » ou « failed » : dernier e-mail de confirmation (ou de demande de confirmation) de cette
+    réservation vers son adresse actuelle. Les e-mails partent par la file d'envoi (minuteur, chaque minute) : juste
+    après la réservation, il est presque toujours « queued » ; la page le dit ainsi au lieu d'annoncer un envoi
+    qui n'a pas encore eu lieu."""
+    email = (
+        OutboundEmail.objects.filter(booking=booking, to_address=booking.email, kind__in=FAMILY_BOOKING_KINDS)
+        .exclude(status=OutboundEmail.Status.CANCELLED)
+        .order_by("-created_at", "-pk")
+        .first()
+    )
+    if email is None or email.status == OutboundEmail.Status.PENDING:
+        return EMAIL_QUEUED
+    return EMAIL_SENT if email.status == OutboundEmail.Status.SENT else EMAIL_FAILED
 
 
 def slot_items(slots, url_of):
@@ -255,15 +301,22 @@ def availability(request, teacher_id):
         teacher, week_days[0], week_days[-1], settings=site_settings, include_replaceable=True
     )
     # Hors période réservable (jours passés, au-delà de l'horizon) il n'y a jamais de créneau.
-    counts = {day: len(slots_by_day[day]) if today <= day <= last_day else 0 for day in week_days}
-    replaceable_counts = {day: sum(1 for slot in slots_by_day[day] if slot.is_replaceable) for day in week_days}
+    shown_by_day = {day: slots_by_day[day] if today <= day <= last_day else [] for day in week_days}
+    counts = {day: len(shown_by_day[day]) for day in week_days}
+    # Créneaux « Déjà réservé » (possibles seulement pour un élève prioritaire) et créneaux vraiment libres : comptés à
+    # part partout (case du jour, phrase lue, titres des groupes), avec les mêmes mots (core/services/priority.py).
+    reserved_counts = {day: sum(1 for slot in shown_by_day[day] if slot.is_replaceable) for day in week_days}
+    free_counts = {day: counts[day] - reserved_counts[day] for day in week_days}
 
     selected_day = planning.requested_day(request.GET, week_start)
     if selected_day is not None and not today <= selected_day <= last_day:
         selected_day = None
     if selected_day is None:
-        # Par défaut, le premier jour de la semaine qui a des créneaux libres.
-        selected_day = next((day for day in week_days if counts[day]), None)
+        # Par défaut, le premier jour de la semaine qui a des créneaux libres ; à défaut, le premier qui propose un
+        # créneau « Déjà réservé » (seul cas où un élève prioritaire peut encore réserver cette semaine).
+        selected_day = next((day for day in week_days if free_counts[day]), None) or next(
+            (day for day in week_days if counts[day]), None
+        )
 
     def day_url(day):
         query = {"semaine": week_start.isoformat(), "jour": day.isoformat()}
@@ -276,10 +329,13 @@ def availability(request, teacher_id):
             "long": timeutils.format_day(day, with_year=False),
             "number": day.day,
             "count": counts[day],
-            "replaceable": replaceable_counts[day] if counts[day] else 0,
-            # Chiffre visible sous le jour : créneaux libres seulement (un créneau « Déjà réservé » n'est possible
-            # que pour un élève prioritaire ; public/_day_label.html le signale à part).
-            "free": counts[day] - replaceable_counts[day] if counts[day] else 0,
+            "replaceable": reserved_counts[day],
+            # Chiffre visible sous le jour : créneaux libres seulement ; les créneaux « Déjà réservé » ont leur propre
+            # chiffre, après une étoile (public/_day_label.html).
+            "free": free_counts[day],
+            "counts_text": priority.day_counts_text(
+                free_counts[day], reserved_counts[day], priority.audience_of(shown_by_day[day])
+            ),
             "is_today": day == today,
             "is_selected": day == selected_day,
             "url": day_url(day) if counts[day] else None,
@@ -289,7 +345,7 @@ def availability(request, teacher_id):
 
     slots = []
     if selected_day is not None and counts[selected_day]:
-        slots = slots_by_day[selected_day]
+        slots = shown_by_day[selected_day]
     shown = slot_items(slots, lambda slot: url_for(request, "booking_form", {"debut": slot.iso}, teacher_id=teacher.pk))
 
     first_monday = timeutils.monday_of(today)
@@ -305,15 +361,28 @@ def availability(request, teacher_id):
             request, "availability", {"semaine": (week_start + dt.timedelta(days=7)).isoformat()}, teacher_id=teacher.pk
         )
 
-    # Aucun créneau cette semaine : on cherche la prochaine semaine qui en a.
+    # Aucun créneau LIBRE cette semaine : on cherche la prochaine semaine qui en a. Le raccourci est aussi proposé quand
+    # la semaine n'a plus que des créneaux « Déjà réservé » : ils ne servent qu'aux élèves prioritaires.
+    week_has_free = any(free_counts.values())
     next_week = None
-    if not any(counts.values()):
+    if not week_has_free:
         monday = planning.next_week_with_slots(teacher, week_start + dt.timedelta(days=7), last_day, site_settings)
         if monday is not None:
             next_week = {
                 "label": planning.week_label(monday),
                 "url": url_for(request, "availability", {"semaine": monday.isoformat()}, teacher_id=teacher.pk),
             }
+    # Jour choisi sans créneau libre (seulement des créneaux « Déjà réservé ») : lien vers un jour libre de la semaine.
+    next_free = None
+    if selected_day is not None and counts[selected_day] and not free_counts[selected_day] and week_has_free:
+        later = [day for day in week_days if day > selected_day and free_counts[day]]
+        earlier = [day for day in week_days if day < selected_day and free_counts[day]]
+        day = later[0] if later else earlier[-1]  # le jour libre le plus proche, plutôt après
+        next_free = {
+            "url": day_url(day),
+            "text": f"Voir le {timeutils.format_day(day, with_year=False)}\u00a0: "
+            f"{priority.free_count_label(free_counts[day])}",
+        }
 
     context = base_context(
         STEP_SLOT,
@@ -324,15 +393,20 @@ def availability(request, teacher_id):
         selected_day=selected_day,
         slots=shown["free"] + shown["replaceable"],
         shown=shown,
-        duration=teacher.default_duration,
         previous_url=previous_url,
         next_url=next_url,
         current_week_url=url_for(request, "availability", teacher_id=teacher.pk),
         is_current_week=is_current_week,
         next_week=next_week,
+        next_free=next_free,
         week_has_slots=any(counts.values()),
-        # Étoile sous un jour (créneau prioritaire « Déjà réservé ») : expliquée sous la semaine.
+        week_has_free=week_has_free,
+        # Seulement des créneaux « Déjà réservé » cette semaine : la page le dit une fois, pour la semaine (prochaine
+        # semaine libre, ou coordonnées du conservatoire s'il n'y en a plus), pas de nouveau pour le jour.
+        week_notice=any(counts.values()) and not week_has_free,
+        # Étoile sous un jour (créneau prioritaire « Déjà réservé ») : expliquée sous la semaine, avec le motif réglé.
         week_has_replaceable=any(day["replaceable"] for day in days),
+        week_audience=priority.audience_of(slot for day in week_days for slot in shown_by_day[day]),
         date_min=today.isoformat(),
         date_max=last_day.isoformat(),
         horizon_label=timeutils.format_day(last_day),
@@ -385,6 +459,17 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
         back_url += "#creneaux"
 
     form.link_errors_to_fields()
+    button = submit_label(site_settings)
+    # Confirmation par e-mail exigée : l'échéance ne dépasse jamais le début du rendez-vous (deadline_for). Créneau
+    # qui commence avant la fin du délai réglé : la note annonce l'échéance réelle, comme la page suivante.
+    confirmation_until = None
+    if slot is not None and site_settings.require_email_confirmation:
+        now = timeutils.now()
+        deadline = confirmation.deadline_for(now, slot.starts_at, site_settings)
+        if deadline < now + dt.timedelta(minutes=site_settings.confirmation_minutes):
+            confirmation_until = deadline
+    if notice and "{button}" in notice.get("text", ""):
+        notice = {**notice, "text": notice["text"].format(button=button)}
     context = base_context(
         STEP_STUDENT,
         teacher=teacher,
@@ -397,7 +482,12 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
         token=protection.new_form_token(),
         honeypot_field=HONEYPOT_FIELD,
         back_url=back_url,
-        priority_warning=priority_warning(slot),
+        # Confirmation par e-mail exigée : le formulaire le dit AVANT l'envoi, et le bouton annonce l'e-mail.
+        email_step=site_settings.require_email_confirmation,
+        submit_label=button,
+        confirmation_delay=delay_label(site_settings.confirmation_minutes),
+        confirmation_until=confirmation_until,
+        priority_warning=priority_warning(slot, on_confirmation=site_settings.require_email_confirmation),
         priority_answer=form["priority_answer"].value() or "",
         priority_error=form.errors.get("priority_answer", [""])[0],
     )
@@ -631,8 +721,8 @@ def booking_form(request, teacher_id):
 EMAIL_CORRECTION_NOTICES = {
     "corrigee": (
         True,
-        "L'adresse a été corrigée. Un nouvel e-mail vient d'être envoyé à l'adresse ci-dessus\u00a0; il peut mettre "
-        "quelques minutes à arriver.",
+        "L'adresse a été corrigée. Un nouvel e-mail va partir vers l'adresse ci-dessus\u00a0; il arrive en général en "
+        "quelques minutes.",
     ),
     "limite": (
         False,
@@ -748,6 +838,7 @@ def render_booking_page(request, booking, *, correction_form=None, status=200):
         teacher=booking.teacher,
         multiple_teachers=has_several_teachers(),
         priority=priority.priority_of(booking),
+        email_state=email_state(booking),
         new_booking_url=url_for(request, "availability", teacher_id=booking.teacher_id),
         prefill=prefill_data(booking),
         **correction_context(request, booking, correction_form),

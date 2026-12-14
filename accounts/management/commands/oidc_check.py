@@ -4,7 +4,7 @@ Usage :
     python manage.py oidc_check               # configuration, adresse de retour, découverte, clés de signature
     python manage.py oidc_check --comptes     # + revue des accès : comptes Microsoft sans connexion depuis 90 jours
     python manage.py oidc_check --silencieux  # n'affiche que les anomalies
-En production : sudo resco-manage oidc_check
+En production : resco-manage oidc_check
 
 Référence : docs/cadrage/06-connexion-oidc.md. Couche d'affichage mince : les contrôles réseau sont faits par
 accounts.oidc.diagnose() (le seul fichier qui parle au fournisseur). Rien n'est écrit en base.

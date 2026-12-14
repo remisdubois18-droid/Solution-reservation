@@ -27,7 +27,7 @@ class CsrfTests(PersonalTestCase):
         self.login_as_family(self.client)
 
     def test_annulation_sans_jeton_csrf_refusee(self):
-        response = self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
+        response = self.client.post(reverse("personal:cancel"), {"motif": "empechement", "version": 1, "reference": self.booking.reference})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
 
@@ -42,7 +42,7 @@ class CsrfTests(PersonalTestCase):
         page = self.client.get(reverse("personal:cancel"))
         response = self.client.post(
             reverse("personal:cancel"),
-            {"version": hidden_value(page, "version"), "reference": hidden_value(page, "reference"),
+            {"motif": "empechement", "version": hidden_value(page, "version"), "reference": hidden_value(page, "reference"),
              "csrfmiddlewaretoken": csrf_token_of(page)},
         )
         self.assertEqual(response.status_code, 302)
@@ -65,7 +65,7 @@ class CsrfTests(PersonalTestCase):
     def test_jeton_csrf_invalide_refuse(self):
         self.client.get(reverse("personal:cancel"))
         response = self.client.post(
-            reverse("personal:cancel"), {"version": 1, "csrfmiddlewaretoken": "x" * 64}
+            reverse("personal:cancel"), {"motif": "empechement", "version": 1, "csrfmiddlewaretoken": "x" * 64}
         )
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.booking_now().status, Booking.Status.CONFIRMED)
@@ -151,7 +151,7 @@ class SessionTests(PersonalTestCase):
         self.assertNotIn("Léa", page_b)
 
         # La famille A annule : le rendez-vous de B est intact.
-        family_a.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
+        family_a.post(reverse("personal:cancel"), {"motif": "empechement", "version": 1, "reference": self.booking.reference})
         other_booking.refresh_from_db()
         self.assertEqual(other_booking.status, Booking.Status.CONFIRMED)
         self.assertEqual(self.booking_now().status, Booking.Status.CANCELLED)
@@ -197,13 +197,13 @@ class OutputSafetyTests(PersonalTestCase):
         self.assertContains(self.client.get(reverse("personal:home")), "&lt;script&gt;alert(")
 
     def test_donnees_saisies_echappees_apres_annulation(self):
-        self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
+        self.client.post(reverse("personal:cancel"), {"motif": "empechement", "version": 1, "reference": self.booking.reference})
         html = self.client.get(reverse("personal:cancelled")).content.decode()
         self.assertNotIn("<script>alert", html)
         self.assertIn("&lt;script&gt;alert(", html)
 
     def test_aucun_script_ni_style_en_ligne(self):
-        self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
+        self.client.post(reverse("personal:cancel"), {"motif": "empechement", "version": 1, "reference": self.booking.reference})
         pages = list(self.pages())
         pages.append(("cancelled", self.client.get(reverse("personal:cancelled"))))
         pages.append(("invalid", self.client_class().get(reverse("personal:open", kwargs={"token": "z" * 43}))))
@@ -255,7 +255,7 @@ class AccessibilityTests(PersonalTestCase):
             "invalid": self.client_class().get(reverse("personal:open", kwargs={"token": "z" * 43})),
             "session": self.client_class().get(reverse("personal:home")),
         }
-        self.client.post(reverse("personal:cancel"), {"version": 1, "reference": self.booking.reference})
+        self.client.post(reverse("personal:cancel"), {"motif": "empechement", "version": 1, "reference": self.booking.reference})
         pages["cancelled"] = self.client.get(reverse("personal:cancelled"))
         return pages
 
@@ -293,7 +293,7 @@ class AccessibilityTests(PersonalTestCase):
     def test_creneaux_et_jours_ont_un_nom_accessible_complet(self):
         move = self.client.get(reverse("personal:move")).content.decode()
         self.assertRegex(move, r'<span class="sr-only">mardi \d+ \w+ \d{4}, 5 créneaux libres</span>')
-        self.assertRegex(move, r'<span class="sr-only">, mardi \d+ \w+ \d{4}</span>')
+        self.assertRegex(move, r'<span class="sr-only">, mardi \d+ \w+ \d{4}, 30\xa0minutes</span>')
         # Les boutons de semaine ont un texte visible, comme dans la réservation (audit ux-familles#12).
         self.assertIn("<span>Semaine suivante</span>", move)
 
@@ -329,7 +329,11 @@ class ContactInformationTests(PersonalTestCase):
     def test_coordonnees_du_conservatoire_absentes_si_non_renseignees(self):
         client = Client()
         response = client.get(reverse("personal:open", kwargs={"token": "n" * 43}))
-        self.assertContains(response, "Pour toute question, contactez le conservatoire.", status_code=404)
+        # Aucun moyen de contact renseigné : une phrase qui ne promet rien, sans lien vide (resco/_contact.html).
+        self.assertContains(
+            response, "Si vous avez besoin d'aide, adressez-vous directement au conservatoire.", status_code=404
+        )
+        self.assertNotContains(response, "contactez le conservatoire", status_code=404)
         self.assertNotContains(response, "mailto:", status_code=404)
         self.assertNotContains(response, "tel:", status_code=404)
 

@@ -15,7 +15,9 @@ Rien n'est modifié ici : chaque action mène à la page qui la fait (saisie d'u
 créneau personnel), qui revérifie les droits et passe par les services habituels (core.services.booking pour les
 rendez-vous), avec POST, jeton CSRF et journal de sécurité. Le retour se fait vers l'agenda (paramètre « next »).
 Droits : seuls les agents qui GÈRENT l'agenda d'un professeur (core.permissions.managed_teacher_ids) voient ces
-actions ; les autres (lecteurs, collègues en lecture seule) voient les créneaux libres et les fermetures, sans lien.
+actions ; les autres (lecteurs, collègues en lecture seule) voient les créneaux libres et les fermetures. Depuis la
+version 0.7.0-rc3, un créneau libre les mène directement à la saisie d'un rendez-vous sur ce créneau (free_slot_rows,
+`can_book`) ; rien d'autre.
 """
 
 import datetime as dt
@@ -102,6 +104,197 @@ def _with_next(name, args, agenda_url, **params):
 
 
 # ---------------------------------------------------------------------------
+# Menu « Ajouter ou modifier » de la barre de l'agenda
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MenuEntry:
+    """Une entrée du menu « Ajouter ou modifier » : un lien vers la page qui fait l'action, avec une phrase d'aide.
+
+    `key` : nom stable de l'entrée (tests, gabarit) ; `label` : ce qui suit « Ajouter » ou « Modifier » dans le menu
+    (« Des créneaux prioritaires ») ; le titre du groupe est lu avant lui par les lecteurs d'écran.
+    """
+
+    key: str
+    label: str
+    hint: str
+    url: str
+    icon: str = "plus"
+
+
+@dataclass(frozen=True)
+class EditMenu:
+    """Les deux groupes du menu : « Ajouter » et « Modifier ». Vide (faux) pour un agent qui ne peut rien y faire."""
+
+    add: tuple = ()
+    change: tuple = ()
+
+    def __bool__(self):
+        return bool(self.add or self.change)
+
+    def entry(self, key):
+        """Entrée de ce nom, ou None (tests, et liens repris ailleurs dans la page)."""
+        return next((item for item in (*self.add, *self.change) if item.key == key), None)
+
+
+def _availability_section(teacher, section):
+    """Section de la page Disponibilités du professeur ; « duree » ouvre le formulaire « Changer »."""
+    params = {"prof": teacher.pk}
+    if section == "duree":
+        params["changer"] = "duree"
+    return f"{reverse('administration:availability')}?{urlencode(params)}#{section}"
+
+
+def edit_menu(
+    snapshot,
+    teachers,
+    single,
+    monday,
+    today,
+    agenda_url,
+    *,
+    booking_url="",
+    personal_url="",
+    categories_url="",
+    teacher_url="",
+):
+    """Menu « Ajouter ou modifier » de la barre de l'agenda (EditMenu).
+
+    Professeur concerné : celui de l'agenda affiché (`single`), s'il est géré par l'agent ; en vue « Tous les
+    professeurs », le seul agenda que l'agent gère, ou, s'il en gère plusieurs, la page « Pour quel professeur ? »
+    (administration:availability_open_add_choose, paramètre « cible »), qui mène ensuite à la même page. Agenda
+    affiché en lecture seule (lecteur, collègue d'un professeur) : aucune entrée sur ses disponibilités. Chaque page
+    visée revérifie les droits : ces liens ne sont qu'un raccourci.
+
+    Les entrées « Un rendez-vous », « Un créneau personnel » et « Les catégories de l'agenda » reprennent les liens
+    déjà calculés par la vue (`booking_url`, `personal_url`, `categories_url` : vides si l'agent n'y a pas droit),
+    qui choisissent eux-mêmes le professeur. Les ajouts reprennent le premier jour à venir de la semaine affichée et
+    reviennent à l'agenda (`next`) ; les « Modifier » mènent à la section de la page Disponibilités.
+    « Un professeur » (`teacher_url`, administrateur seulement) : le menu reste là même quand le site n'a encore aucun
+    professeur, pour tout commencer depuis l'agenda.
+    """
+    managed = [teacher for teacher in teachers if teacher.pk in snapshot.managed]
+    if single is not None:
+        target = single if single.pk in snapshot.managed else None
+        choose = False
+    else:
+        target = managed[0] if len(managed) == 1 else None
+        choose = len(managed) > 1
+    day = max(monday, today)
+
+    def chooser(cible):
+        query = {"cible": cible, "jour": day.isoformat(), "next": agenda_url}
+        return f"{reverse('administration:availability_open_add_choose')}?{urlencode(query)}"
+
+    def adding(route, cible, **params):
+        if target is not None:
+            return _with_next(route, [target.pk], agenda_url, **params)
+        return chooser(cible) if choose else ""
+
+    def changing(section):
+        # Les sections de la page Disponibilités (#horaires-habituels…) portent le même nom que la « cible » de la
+        # page « Pour quel professeur ? » qui y mène (administration.views_availability.CHOOSE_TARGETS).
+        if target is not None:
+            return _availability_section(target, section)
+        return chooser(section) if choose else ""
+
+    add = [
+        MenuEntry("rendez-vous", "Un rendez-vous", "Pour une famille, sur un créneau libre.", booking_url, "user"),
+        MenuEntry(
+            "creneaux-ponctuels",
+            "Des créneaux ponctuels",
+            "Un jour précis, en plus des horaires habituels.",
+            adding("administration:availability_open_add", "ajouter-creneaux-ponctuels", jour=day.isoformat()),
+        ),
+        MenuEntry(
+            "creneaux-prioritaires",
+            "Des créneaux prioritaires",
+            "Par exemple pour les élèves qui préparent un examen.",
+            adding(
+                "administration:availability_open_add",
+                "ajouter-creneaux-prioritaires",
+                prioritaire="1",
+                jour=day.isoformat(),
+            ),
+            "star",
+        ),
+        MenuEntry(
+            "fermeture",
+            "Une fermeture",
+            "Absence, vacances, jour férié.",
+            adding("administration:availability_closure_add", "fermer-une-periode", jour=day.isoformat()),
+            "block",
+        ),
+        MenuEntry(
+            "creneau-personnel",
+            "Un créneau personnel",
+            "Réunion, concert, simple note… vu seulement des agents.",
+            personal_url,
+            "lock",
+        ),
+        MenuEntry(
+            "horaires-habituels",
+            "Des horaires habituels",
+            "Les créneaux qui reviennent chaque semaine.",
+            adding("administration:availability_weekly_add", "ajouter-horaires-habituels", jour=day.weekday()),
+            "clock",
+        ),
+        MenuEntry(
+            "professeur",
+            "Un professeur",
+            "Sa fiche, puis ses horaires habituels.",
+            teacher_url,
+            "music",
+        ),
+    ]
+    if target is not None:
+        duration_hint = f"Durée habituelle{NBSP}: {availability.duration_text(target.default_duration)}."
+    else:
+        duration_hint = "La durée habituelle de chaque professeur."
+    change = [
+        MenuEntry(
+            "modifier-horaires-habituels",
+            "Les horaires habituels",
+            "Changer ou retirer les créneaux de chaque semaine.",
+            changing("horaires-habituels"),
+            "clock",
+        ),
+        MenuEntry(
+            "modifier-creneaux-ponctuels",
+            "Les créneaux ponctuels et prioritaires",
+            "Modifier ou supprimer ceux déjà ajoutés.",
+            changing("creneaux-ponctuels"),
+            "edit",
+        ),
+        MenuEntry(
+            "modifier-fermetures",
+            "Les fermetures (rouvrir)",
+            "Rouvrir une période fermée.",
+            changing("fermetures"),
+            "refresh",
+        ),
+        MenuEntry(
+            "modifier-duree",
+            "La durée des rendez-vous",
+            duration_hint,
+            changing("duree"),
+            "clock",
+        ),
+        MenuEntry(
+            "categories",
+            "Les catégories de l'agenda",
+            "Réunion, examen blanc, concert… et leurs couleurs.",
+            categories_url,
+            "tag",
+        ),
+    ]
+    return EditMenu(
+        add=tuple(item for item in add if item.url), change=tuple(item for item in change if item.url)
+    )
+
+
+# ---------------------------------------------------------------------------
 # Créneaux libres et fermetures dessinés dans la grille (agenda d'un seul professeur)
 # ---------------------------------------------------------------------------
 
@@ -113,6 +306,7 @@ def free_slot_rows(
     *,
     can_manage,
     agenda_url,
+    can_book=False,
     show_teacher=False,
     settings=None,
     personal_slots=None,
@@ -125,6 +319,8 @@ def free_slot_rows(
     ligne : aucun. `personal_slots` : créneaux personnels de CE professeur pour la semaine, déjà lus par l'agenda
     (None : lus par le moteur). `openings` : ouvertures ponctuelles de la semaine (week_exceptions) : un créneau pris
     dans une ouverture prend sa catégorie et sa couleur (opening_for).
+    `can_manage` : la case ouvre « Que voulez-vous faire ? » (actions_url) ; sinon, avec `can_book` (agenda consulté
+    sans le gérer, version 0.7.0-rc3), elle ouvre directement la saisie d'un rendez-vous sur ce créneau (create_url).
     """
     if not teacher.active:
         return []
@@ -150,7 +346,9 @@ def free_slot_rows(
                     starts_at=slot.starts_at,
                     ends_at=slot.ends_at,
                     reason=slot.priority_reason if slot.priority else "",
-                    create_url=prioritaires.create_url(teacher.pk, day, slot, agenda_url) if can_manage else "",
+                    create_url=prioritaires.create_url(teacher.pk, day, slot, agenda_url)
+                    if can_manage or can_book
+                    else "",
                     actions_url=actions_url(teacher.pk, day, agenda_url, moment=slot.starts_at) if can_manage else "",
                     show_teacher=show_teacher,
                     **opening_look(openings, teacher.pk, slot.starts_at),
@@ -413,6 +611,28 @@ def _weekly_rules_of(teacher, day):
     ]
 
 
+def _opening_conflicts(teacher, day, openings, now):
+    """{identifiant : availability.DurationClash} des créneaux ponctuels ou prioritaires `openings` (pas encore
+    terminés) qui chevauchent des heures d'une autre durée, avec ce que voient les familles. Deux requêtes, aucune
+    sans créneaux à vérifier."""
+    current = [item for item in openings if _utc(item.ends_at) > _utc(now)]
+    if not current:
+        return {}
+    day_start, day_end = timeutils.day_bounds(day)
+    rules = list(WeeklyAvailability.objects.filter(teacher=teacher))
+    known = list(
+        AvailabilityException.objects.filter(
+            teacher=teacher, kind=Kind.OPEN, starts_at__lt=day_end, ends_at__gt=day_start
+        )
+    )
+    found = {}
+    for item in current:
+        clash = availability.opening_conflict(teacher, item, rules=rules, openings=known)
+        if clash is not None:
+            found[item.pk] = clash
+    return found
+
+
 def _period(start, end):
     """Période en français, au milieu d'une phrase (heure de Paris), écrite jour par jour, sans « 00:00 » :
     « de 14:00 à 14:30 », « de 09:30 à la fin de la journée », « du début de la journée à 09:00 », « toute la journée
@@ -451,18 +671,25 @@ def _capitalized(text):
     return f"{text[:1].upper()}{text[1:]}"
 
 
-def _aligned_slot(hours, moment, minutes):
-    """Créneau de `minutes` minutes qui contient `moment`, compté depuis le début de sa plage d'ouverture (comme le
-    découpage proposé aux familles), ou None si `moment` n'est dans aucune plage."""
-    step = dt.timedelta(minutes=minutes)
-    for start, end in hours:
-        if _contains(start, end, moment):
-            offset = (_utc(moment) - start) // step
-            slot_start = start + offset * step
-            if slot_start + step <= end:
-                return timeutils.to_local(slot_start), timeutils.to_local(slot_start + step)
-            return None
+def _aligned_slot(blocks, moment):
+    """Créneau qui contient `moment`, compté depuis le début de son bloc, à la durée de ce bloc (comme le découpage
+    proposé aux familles : 15 minutes le matin, 1 heure l'après-midi…), ou None si `moment` n'est dans aucun bloc."""
+    block = availability.block_at(blocks, moment)
+    if block is None:
+        return None
+    step = dt.timedelta(minutes=block.minutes)
+    offset = (_utc(moment) - block.starts_at) // step
+    slot_start = block.starts_at + offset * step
+    if slot_start + step <= block.ends_at:
+        return timeutils.to_local(slot_start), timeutils.to_local(slot_start + step)
     return None
+
+
+def _minutes_at(found, moment, teacher):
+    """Durée d'un rendez-vous à l'heure `moment` : celle du bloc qui la contient (horaires habituels ou créneaux
+    ponctuels, chacun avec sa durée), sinon la durée habituelle du professeur."""
+    block = availability.block_at(found.blocks, moment) if moment is not None else None
+    return block.minutes if block is not None else teacher.default_duration
 
 
 def _union(intervals):
@@ -541,7 +768,9 @@ def build_moment_actions(
     )
     day_closures = [item for item in exceptions if item.kind == Kind.CLOSED]
     openings = [item for item in exceptions if item.kind == Kind.OPEN]
-    hours = availability.opening_hours_by_day(teacher, day, day, openings=openings)[day]
+    # Blocs du jour, chacun avec sa durée (durées différentes selon l'heure), et heures d'ouverture qu'ils couvrent.
+    blocks = availability.blocks_by_day(teacher, day, day, openings=openings)[day]
+    hours = availability.merge_ranges((block.starts_at, block.ends_at) for block in blocks)
     bookings = list(
         Booking.objects.filter(teacher=teacher, starts_at__lt=day_end, ends_at__gt=day_start)
         .exclude(status__in=Booking.FREEING_STATUSES)
@@ -580,6 +809,7 @@ def build_moment_actions(
         personal_slots=personal_slots,
         rules=rules,
         hours=hours,
+        blocks=blocks,
         day_closures=day_closures,
         day_personal_free=day_personal_free,
         personal_free=personal_free,
@@ -597,6 +827,7 @@ def build_moment_actions(
         _opening_actions(result, *context, now)
         end = _personal_end(moment, day_free + day_personal_free, day_bookings) if exact else None
         _personal_action(result, teacher, day, moment, agenda_url, end=end)
+    _weekly_action(result, teacher, day)
     return result
 
 
@@ -627,6 +858,7 @@ class Found:
     personal_slots: list
     rules: list
     hours: list  # heures d'ouverture du jour (instants UTC), avant fermetures
+    blocks: list = field(default_factory=list)  # blocs du jour (availability.Block : début, fin, durée)
     day_closures: list = field(default_factory=list)
     day_personal_free: list = field(default_factory=list)  # créneaux bloqués par un créneau personnel
     personal_free: list = field(default_factory=list)
@@ -685,16 +917,37 @@ def _states(result, teacher, day, moment, found, agenda_url, now):
         reason = f" Motif{NBSP}: {closure.reason}." if closure.reason else ""
         text = f"Fermé{NBSP}: {_period(closure.starts_at, closure.ends_at)}. Aucun créneau n'est proposé aux familles."
         states.append(StateLine("closure", text + reason))
+    conflicts = _opening_conflicts(teacher, day, found.openings, now)
     for opening in found.openings:
-        kind = "Ouverture prioritaire" if opening.priority else "Ouverture ponctuelle"
+        # Chaque plage dit la durée de ses rendez-vous (durées différentes selon les heures).
+        kind = "Créneaux prioritaires" if opening.priority else "Créneaux ponctuels"
         reason = f" ({opening.reason})" if opening.reason else ""
-        states.append(StateLine("opening", f"{kind} {_period(opening.starts_at, opening.ends_at)}{reason}."))
+        minutes = availability.of_duration(opening.duration or teacher.default_duration)
+        text = f"{kind} {_period(opening.starts_at, opening.ends_at)}{reason}, rendez-vous {minutes}."
+        clash = conflicts.get(opening.pk)
+        if clash is not None:
+            # Des heures d'une autre durée chevauchent ces créneaux : la durée prévue n'est pas forcément celle que
+            # voient les familles (à début égal, les horaires habituels l'emportent). La fenêtre le dit.
+            offered = clash.offered
+            if offered and all(span.minutes == clash.minutes for span in offered):
+                text = (
+                    f"{text} D'autres heures de ce jour-là, d'une autre durée, les chevauchent et ne sont pas "
+                    f"proposées sur ces heures{NBSP}: corrigez-le sur la page Disponibilités."
+                )
+            else:
+                text = (
+                    f"{text[:-1]} prévus, mais d'autres heures de ce jour-là ont une autre durée{NBSP}: les familles "
+                    f"voient {availability.offered_text(offered)} sur ces heures. Corrigez-le sur la page "
+                    "Disponibilités."
+                )
+        states.append(StateLine("opening", text))
     for rule in found.rules:
+        minutes = availability.of_duration(rule.duration or teacher.default_duration)
         states.append(
             StateLine(
                 "weekly",
-                f"Horaire habituel{NBSP}: chaque {rule.get_weekday_display().lower()}, de {rule.start_time:%H:%M} à "
-                f"{rule.end_time:%H:%M}.",
+                f"Horaires habituels{NBSP}: chaque {rule.get_weekday_display().lower()}, de {rule.start_time:%H:%M} à "
+                f"{rule.end_time:%H:%M}, rendez-vous {minutes}.",
             )
         )
     if moment is not None and not now_free and not found.bookings and not found.closures:
@@ -718,14 +971,16 @@ def _count_text(count, singular, plural):
 
 
 def _booking_actions(result, teacher, day, moment, found, agenda_url):
-    """Ajouter un rendez-vous : sur le créneau choisi, sinon un autre créneau du jour ; sinon, dire pourquoi c'est
-    impossible ce jour-là et ce qu'il faut faire d'abord (rouvrir, ajouter une ouverture, attendre l'horizon)."""
+    """« Nouveau rendez-vous » : sur le créneau choisi, sinon un autre créneau du jour ; sinon, dire pourquoi c'est
+    impossible ce jour-là et ce qu'il faut faire d'abord (rouvrir, ajouter des créneaux ponctuels, attendre
+    l'horizon)."""
     day_iso = day.isoformat()
     actions = result.actions
     if not teacher.active:
         result.notes.append(
-            f"{teacher.display_name} ne propose pas de rendez-vous en ligne pour l'instant{NBSP}: aucun rendez-vous ne "
-            "peut être ajouté. Un administrateur peut le remettre en ligne depuis la page Professeurs."
+            f"{teacher.display_name} est hors réservation pour l'instant{NBSP}: aucun rendez-vous ne peut être "
+            f"ajouté dans son agenda. Un administrateur peut choisir «{NBSP}Remettre dans la réservation{NBSP}» sur "
+            "la page Professeurs."
         )
         return
     if found.beyond_horizon:
@@ -738,7 +993,7 @@ def _booking_actions(result, teacher, day, moment, found, agenda_url):
             hint += f", créneau prioritaire{NBSP}: la fiche demande si l'élève fait partie des {slot.priority_reason}"
         url = _with_next("staff:booking_create", [], agenda_url, prof=teacher.pk, jour=day_iso, creneau=slot.iso)
         actions.append(
-            ActionLink("rendez-vous", "Ajouter un rendez-vous sur ce créneau", url, hint=f"{hint}.", primary=True)
+            ActionLink("rendez-vous", "Nouveau rendez-vous sur ce créneau", url, hint=f"{hint}.", primary=True)
         )
         return
     if moment is not None and found.personal_free:
@@ -749,7 +1004,7 @@ def _booking_actions(result, teacher, day, moment, found, agenda_url):
             "bloque cette heure. Vous devrez confirmer pour y placer le rendez-vous."
         )
         url = _with_next("staff:booking_create", [], agenda_url, prof=teacher.pk, jour=day_iso, creneau=slot.iso)
-        label = "Ajouter un rendez-vous sur ce créneau (confirmation demandée)"
+        label = "Nouveau rendez-vous sur ce créneau (confirmation demandée)"
         actions.append(ActionLink("rendez-vous", label, url, hint=hint, primary=True))
         return
     url = _with_next("staff:booking_create", [], agenda_url, prof=teacher.pk, jour=day_iso)
@@ -760,7 +1015,7 @@ def _booking_actions(result, teacher, day, moment, found, agenda_url):
             "l'étape suivante."
         )
         hint = f"Aucun créneau libre à {_hm_text(moment)}. {choice}" if moment is not None else _capitalized(choice)
-        actions.append(ActionLink("rendez-vous", "Ajouter un rendez-vous ce jour-là", url, hint=hint))
+        actions.append(ActionLink("rendez-vous", "Nouveau rendez-vous ce jour-là", url, hint=hint))
         return
     if found.day_personal_free:
         count = len(found.day_personal_free)
@@ -768,48 +1023,48 @@ def _booking_actions(result, teacher, day, moment, found, agenda_url):
             f"Aucun créneau libre ce jour-là, mais {_count_text(count, 'créneau bloqué', 'créneaux bloqués')} par un "
             f"créneau personnel{NBSP}: vous pourrez y placer un rendez-vous en le confirmant."
         )
-        label = "Ajouter un rendez-vous ce jour-là (confirmation demandée)"
+        label = "Nouveau rendez-vous ce jour-là (confirmation demandée)"
         actions.append(ActionLink("rendez-vous", label, url, hint=hint))
         return
     if found.hours and found.hours_closed:
         result.notes.append(
-            f"Aucun créneau libre ce jour-là{NBSP}: ses heures d'ouverture sont fermées. Pour y placer un rendez-vous, "
+            f"Aucun créneau libre ce jour-là{NBSP}: toutes ses heures sont fermées. Pour y placer un rendez-vous, "
             f"rouvrez d'abord le créneau ou la période fermée (rubrique «{NBSP}Fermer ou rouvrir{NBSP}», ci-dessous)."
         )
     elif not found.hours and found.whole_day_closed:
         result.notes.append(
-            f"Aucune heure d'ouverture ce jour-là, et la journée est fermée. Pour y placer un rendez-vous, rouvrez "
-            f"d'abord la journée (rubrique «{NBSP}Fermer ou rouvrir{NBSP}», ci-dessous), puis ajoutez une ouverture "
-            "ponctuelle."
+            f"Aucun horaire ce jour-là, et la journée est fermée. Pour y placer un rendez-vous, rouvrez "
+            f"d'abord la journée (rubrique «{NBSP}Fermer ou rouvrir{NBSP}», ci-dessous), puis ajoutez des créneaux "
+            "ponctuels."
         )
     elif not found.hours:
         result.notes.append(
-            "Aucune heure d'ouverture ce jour-là. Pour y placer un rendez-vous, ajoutez d'abord une ouverture "
-            "ponctuelle (ci-dessous), puis choisissez l'un de ses créneaux."
+            "Aucun horaire ce jour-là. Pour y placer un rendez-vous, ajoutez d'abord des créneaux "
+            "ponctuels (ci-dessous), puis choisissez l'un d'eux."
         )
     elif any(_touches_hours({day: found.hours}, item.starts_at, item.ends_at) for item in found.day_closures):
         result.notes.append(
             f"Aucun créneau libre ce jour-là{NBSP}: ils sont déjà pris, fermés ou passés. Pour y placer un "
             f"rendez-vous, rouvrez un créneau fermé (rubrique «{NBSP}Fermer ou rouvrir{NBSP}», ci-dessous), ou ajoutez "
-            "une ouverture ponctuelle à une autre heure."
+            "des créneaux ponctuels à une autre heure."
         )
     else:
         result.notes.append(
             f"Aucun créneau libre ce jour-là{NBSP}: ils sont déjà pris ou passés. Pour ajouter un rendez-vous, ajoutez "
-            "une ouverture ponctuelle à une autre heure (ci-dessous), puis choisissez l'un de ses créneaux."
+            "des créneaux ponctuels à une autre heure (ci-dessous), puis choisissez l'un d'eux."
         )
 
 
-def _slot_bounds(found, moment, duration):
+def _slot_bounds(found, moment):
     """Créneau qui contient `moment` : le créneau libre, le rendez-vous, le créneau bloqué par un créneau personnel,
-    sinon le découpage habituel de la plage."""
+    sinon le découpage du bloc qui contient cette heure, à sa durée."""
     if found.free:
         return found.free[0].starts_at, found.free[0].ends_at
     if found.bookings:
         return timeutils.to_local(found.bookings[0].starts_at), timeutils.to_local(found.bookings[0].ends_at)
     if found.personal_free:
         return found.personal_free[0].starts_at, found.personal_free[0].ends_at
-    return _aligned_slot(found.hours, moment, duration)
+    return _aligned_slot(found.blocks, moment)
 
 
 def _join(items):
@@ -936,7 +1191,7 @@ def _closure_actions(result, teacher, day, moment, found, agenda_url):
     """Fermer ce créneau ou la journée ; rouvrir ce créneau seulement, ou toute la période fermée."""
     actions = result.actions
     day_iso = day.isoformat()
-    bounds = _slot_bounds(found, moment, teacher.default_duration) if moment is not None else None
+    bounds = _slot_bounds(found, moment) if moment is not None else None
     offered = list(found.closures)
     if moment is not None and not offered and found.hours_closed:
         # Heure hors des fermetures, mais toutes les heures d'ouverture du jour sont fermées : rouvrir est la première
@@ -962,10 +1217,10 @@ def _closure_actions(result, teacher, day, moment, found, agenda_url):
                     jour_fin=end[0].isoformat() if end[0] != start[0] else None,
                 )
                 hint = (
-                    f"{_capitalized(_period(*bounds))}{NBSP}: il ne sera plus proposé aux familles. Vous verrez les "
-                    "rendez-vous concernés avant de valider."
+                    f"{_capitalized(_period(*bounds))}, ce jour-là seulement{NBSP}: il ne sera plus proposé aux "
+                    "familles. Vous verrez les rendez-vous concernés avant de valider."
                 )
-                actions.append(ActionLink("fermetures", "Fermer ce créneau ce jour-là", url, hint, "block"))
+                actions.append(ActionLink("fermetures", "Fermer ce créneau", url, hint, "block"))
             else:
                 # Créneau pris dans le changement d'heure : le formulaire (jour + heures) ne sait pas le désigner.
                 whole_day_hint = (
@@ -976,34 +1231,34 @@ def _closure_actions(result, teacher, day, moment, found, agenda_url):
         url = _with_next(
             "administration:availability_closure_add", [teacher.pk], agenda_url, jour=day_iso, journee="1"
         )
-        actions.append(ActionLink("fermetures", "Fermer toute la journée", url, whole_day_hint, "block"))
+        actions.append(ActionLink("fermetures", "Fermer ce jour-là", url, whole_day_hint, "block"))
 
 
 def _opening_warning(moment, found):
-    """Pourquoi une ouverture ajoutée ici ne serait pas proposée aux familles ("" : elle le serait)."""
+    """Pourquoi des créneaux ponctuels ajoutés ici ne seraient pas proposés aux familles ("" : ils le seraient)."""
     if found.beyond_horizon:
         return (
-            f"Ses créneaux ne seront proposés qu'à partir du {timeutils.format_day(found.open_from)}{NBSP}: les "
+            f"Ces créneaux ne seront proposés qu'à partir du {timeutils.format_day(found.open_from)}{NBSP}: les "
             f"réservations sont ouvertes jusqu'au {timeutils.format_day(found.horizon_day)}."
         )
     if moment is not None and found.closures:
         return (
-            f"Une fermeture couvre cette heure{NBSP}: ses créneaux ne seront pas proposés tant qu'elle n'est pas "
+            f"Une fermeture couvre cette heure{NBSP}: ces créneaux ne seront pas proposés tant qu'elle n'est pas "
             f"rouverte (rubrique «{NBSP}Fermer ou rouvrir{NBSP}», ci-dessus)."
         )
     if moment is None and found.whole_day_closed:
         return (
-            f"La journée est fermée{NBSP}: ses créneaux ne seront pas proposés tant qu'elle n'est pas rouverte "
+            f"La journée est fermée{NBSP}: ces créneaux ne seront pas proposés tant qu'elle n'est pas rouverte "
             f"(rubrique «{NBSP}Fermer ou rouvrir{NBSP}», ci-dessus)."
         )
     return ""
 
 
 def _opening_actions(result, teacher, day, moment, found, agenda_url, now):
-    """Modifier ou supprimer l'ouverture ponctuelle de ce moment ; en ajouter une, ordinaire ou prioritaire."""
+    """Modifier ou supprimer les créneaux ponctuels ou prioritaires de ce moment ; en ajouter."""
     actions = result.actions
     for opening in found.openings:
-        kind = "l'ouverture prioritaire" if opening.priority else "l'ouverture"
+        kind = "ces créneaux prioritaires" if opening.priority else "ces créneaux ponctuels"
         period = _capitalized(_period(opening.starts_at, opening.ends_at))
         if _utc(opening.ends_at) > now:
             url = _with_next("administration:availability_open_edit", [opening.pk], agenda_url)
@@ -1013,21 +1268,29 @@ def _opening_actions(result, teacher, day, moment, found, agenda_url, now):
         actions.append(ActionLink("ouvertures", f"Supprimer {kind}", url, hint, "trash", danger=True))
     # Heure préremplie quand le formulaire sait la désigner (pas pendant le changement d'heure) ; sinon le libellé dit
     # « ce jour-là », sans annoncer une heure que le formulaire n'aurait pas.
-    hours = _form_hours(moment, teacher.default_duration, day)
+    # Fin préremplie d'un créneau plus tard, à la durée des rendez-vous à cette heure-là.
+    minutes = _minutes_at(found, moment, teacher)
+    hours = _form_hours(moment, minutes, day)
     params = {"jour": day.isoformat(), **hours}
+    if hours:
+        # Durée préremplie avec celle des rendez-vous à cette heure-là (même valeur que la fin) : des créneaux posés
+        # sur des horaires d'une heure ne partent pas avec la durée habituelle, refusée au premier envoi.
+        params["duree"] = str(minutes)
     start_text = f" à partir de {_hm_text(moment)}" if hours else " ce jour-là"
     warning = _opening_warning(moment, found)
     url = _with_next("administration:availability_open_add", [teacher.pk], agenda_url, **params)
-    hint = f"Des créneaux en plus. {warning}" if warning else "Des créneaux en plus, proposés à toutes les familles."
-    actions.append(ActionLink("ouvertures", f"Ajouter une ouverture ponctuelle{start_text}", url, hint))
+    hint = f"Ce jour-là seulement, en plus des horaires habituels{NBSP}: ils sont proposés à toutes les familles."
+    if warning:
+        hint = f"Ce jour-là seulement, en plus des horaires habituels. {warning}"
+    actions.append(ActionLink("ouvertures", f"Ajouter des créneaux ponctuels{start_text}", url, hint))
     url = _with_next("administration:availability_open_add", [teacher.pk], agenda_url, prioritaire="1", **params)
     hint = (
-        f"Créneaux proposés en priorité, par exemple aux {priority.DEFAULT_REASON}, mais ouverts à tous les élèves. "
+        f"Par exemple pour les {priority.DEFAULT_REASON}{NBSP}: proposés en priorité, mais ouverts à tous les élèves. "
         f"Ils ont une autre couleur et la mention «{NBSP}Prioritaire{NBSP}»."
     )
     if warning:
         hint = f"{hint} {warning}"
-    actions.append(ActionLink("ouvertures", f"Ajouter une ouverture prioritaire{start_text}", url, hint, "star"))
+    actions.append(ActionLink("ouvertures", f"Ajouter des créneaux prioritaires{start_text}", url, hint, "star"))
 
 
 def _personal_action(result, teacher, day, moment, agenda_url, end=None):
@@ -1047,9 +1310,28 @@ def _personal_action(result, teacher, day, moment, agenda_url, end=None):
     result.actions.append(ActionLink("personnel", label, url, hint, "lock"))
 
 
-def weekly_link(teacher):
-    """Lien « Modifier les horaires habituels » (page Disponibilités, pour ce professeur)."""
-    return f"{reverse('administration:availability')}?{urlencode({'prof': teacher.pk})}"
+def weekly_link(teacher, day=None):
+    """Horaires habituels du professeur sur la page Disponibilités ; avec `day`, ceux de son jour de la semaine
+    (ancre « #horaires-mardi » de la page)."""
+    url = f"{reverse('administration:availability')}?{urlencode({'prof': teacher.pk})}"
+    if day is None:
+        return f"{url}#horaires-habituels"
+    return f"{url}#horaires-{timeutils.WEEKDAY_NAMES[day.weekday()].lower()}"
+
+
+def _weekly_action(result, teacher, day):
+    """« Modifier les horaires habituels du mardi » (le jour cliqué) : ses horaires habituels, sur la page
+    Disponibilités. Proposé même pour un moment passé : ces horaires valent pour les semaines à venir."""
+    name = timeutils.WEEKDAY_NAMES[day.weekday()].lower()
+    result.actions.append(
+        ActionLink(
+            "horaires",
+            f"Modifier les horaires habituels du {name}",
+            weekly_link(teacher, day),
+            f"Les créneaux qui reviennent chaque {name}, et la durée de leurs rendez-vous, sur la page Disponibilités.",
+            "clock",
+        )
+    )
 
 
 def default_teacher(user, managed, wanted):
@@ -1143,7 +1425,6 @@ def agenda_actions(request):
         "teachers": managed,
         "content": content,
         "next_url": next_url,
-        "weekly_url": weekly_link(teacher) if teacher is not None else "",
         "back_url": next_url or reverse("staff:agenda"),
         "agenda_name": f"Agenda {de(teacher.display_name)}" if teacher is not None else "Agenda",
     }

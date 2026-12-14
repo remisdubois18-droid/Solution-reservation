@@ -46,7 +46,7 @@ class EditFormTests(ActionTestCase):
             self.assertNotContains(response, 'name="phone"')
             self.assertNotContains(response, FAMILY_EMAIL)
             self.assertNotContains(response, FAMILY_PHONE)
-            self.assertContains(response, "habilitation distincte")
+            self.assertContains(response, "droit de voir les coordonnées des familles")
 
     def test_habilitation_toutes_les_coordonnees_mais_sans_droit_de_gerer(self):
         response = self.get(self.reader_contacts)

@@ -84,7 +84,7 @@
 
   <section class="panel panel-padded mt20" aria-labelledby="contact-title">
     <h2 id="contact-title">Une question&nbsp;?</h2>
-    {% include "personal/_contact.html" %}
+    {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
     {% if site.dpo_contact %}<p class="subtle contact-line">Vous pouvez aussi écrire au délégué à la protection des données de la collectivité&nbsp;: {{ site.dpo_contact|email_links }}.</p>{% endif %}
     <p class="subtle mb0"><a href="{% url 'privacy' %}">Lire la page Confidentialité</a></p>
   </section>

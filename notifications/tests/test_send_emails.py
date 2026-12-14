@@ -387,6 +387,24 @@ class SendCommandTests(NotificationTestCase):
         self.assertIn("1 envoyé(s)", output)
         self.assertIn("0 en échec", output)
 
+    def test_sortie_aux_noms_de_la_page_e_mails(self):
+        # « En attente » (nouvel essai programmé) et « En échec » (essais épuisés), comme les états de la page
+        # « E-mails » : un message encore réessayé n'est jamais annoncé « en échec ».
+        make_email()
+        with smtp_unreachable():
+            output = self.call()
+        self.assertIn("0 envoyé(s), 1 en attente d'un nouvel essai, 0 en échec après 8 essais, 0 annulé(s).", output)
+        self.assertNotIn("abandonn", output)
+        email = make_email()
+        OutboundEmail.objects.filter(pk=email.pk).update(attempts=services.MAX_ATTEMPTS - 1)
+        OutboundEmail.objects.exclude(pk=email.pk).delete()
+        with mock.patch(
+            "django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=OSError("panne")
+        ):
+            output = self.call()
+        self.assertIn("0 en attente d'un nouvel essai, 1 en échec après 8 essais", output)
+        self.assertEqual(OutboundEmail.objects.get(pk=email.pk).get_status_display(), "En échec")
+
     def test_option_dry_run(self):
         make_email()
         output = self.call("--dry-run")

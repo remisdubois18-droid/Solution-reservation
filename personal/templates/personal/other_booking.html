@@ -18,7 +18,7 @@ d'enfants ouverts dans deux onglets, par exemple). Rien n'a été modifié (pers
       {% endif %}
       <p>Le rendez-vous ouvert en dernier est celui de <strong>{{ summary.student_name }}</strong> (référence {{ summary.reference }}).</p>
       <p><a class="button" href="{% url 'personal:home' %}">Voir le rendez-vous ouvert (référence {{ summary.reference }})</a></p>
-      {% include "personal/_contact.html" %}
+      {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
     </div>
   </section>
 </div>

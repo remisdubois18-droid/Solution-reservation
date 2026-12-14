@@ -178,9 +178,9 @@ const rgb = (hex) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice
     const f = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', timezoneId: 'Europe/Paris' })).newPage();
     await watch(f, 'famille');
     await f.goto(BASE + `/integre/merci/?r=${encodeURIComponent(created.merci)}`); await f.waitForLoadState('networkidle');
-    if (await f.locator('h1', { hasText: 'Vérifiez votre boîte e-mail' }).count()) ok('« Vérifiez votre boîte e-mail » (version intégrable, jeton signé) affichée');
-    else bad('« Vérifiez votre boîte e-mail » absente');
-    await axeCheck(f, '« Vérifiez votre boîte e-mail »');
+    if (await f.locator('h1', { hasText: 'Votre réservation reste à confirmer' }).count()) ok('« Votre réservation reste à confirmer » (version intégrable, jeton signé) affichée');
+    else bad('« Votre réservation reste à confirmer » absente');
+    await axeCheck(f, '« Votre réservation reste à confirmer »');
     await f.goto(BASE + `/rendez-vous/${created.token}/`); await f.waitForLoadState('networkidle');
     if (await f.locator('h1', { hasText: 'Confirmer ma réservation' }).count()) ok('lien personnel : page « Confirmer ma réservation »'); else bad('lien personnel : page de confirmation absente');
     await axeCheck(f, '« Confirmer ma réservation »');

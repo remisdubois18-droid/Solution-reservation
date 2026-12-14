@@ -1,4 +1,7 @@
-"""File des e-mails (EF-16) : consultation, renvoi d'un échec, annulation d'un message en attente."""
+"""Page « E-mails » (EF-16) : consultation, renvoi d'un échec, annulation d'un message en attente.
+
+Version 0.7.0-rc2 : la page s'ouvre sur « À traiter » (en échec, en attente depuis plus de 15 minutes) ; « Tous »
+(?state=tous) montre tous les e-mails. États : « En attente », « Envoyé », « En échec », « Annulé »."""
 
 import datetime as dt
 
@@ -30,7 +33,34 @@ class MailListTests(AdminTestCase):
         return {row["mail"].subject for row in response.context["rows"]}
 
     def test_tous_les_messages(self):
-        self.assertEqual(self.subjects(), {"En attente", "Envoyé", "En échec", "Annulé"})
+        self.assertEqual(self.subjects(state="tous"), {"En attente", "Envoyé", "En échec", "Annulé"})
+
+    def test_la_page_s_ouvre_sur_a_traiter(self):
+        # En échec, et en attente depuis plus de 15 minutes ; un e-mail en attente depuis peu n'est pas à traiter.
+        late = make_mail(Status.PENDING, subject="En retard")
+        OutboundEmail.objects.filter(pk=late.pk).update(next_attempt_at=timeutils.now() - dt.timedelta(minutes=16))
+        self.assertEqual(self.subjects(), {"En échec", "En retard"})
+        response = self.client.get(url("mail"))
+        filters = response.content.decode()
+        filters = filters[filters.index('<nav class="admin-tabs sub-tabs"') :]
+        filters = filters[: filters.index("</nav>")]
+        self.assertRegex(filters, r'<a href="/gestion/administration/courriels" aria-current="page">À traiter ')
+        self.assertEqual(response.context["tabs"][0]["count"], 2)
+
+    def test_rien_a_traiter(self):
+        OutboundEmail.objects.filter(status=Status.FAILED).delete()
+        response = self.client.get(url("mail"))
+        self.assertContains(response, "Rien à traiter")
+        self.assertContains(response, f'href="{url("mail")}?state=tous"')
+
+    def test_noms_des_etats(self):
+        # Un seul nom par état, sur les badges comme dans les filtres (« À envoyer », « Échec définitif » disparaissent).
+        html = self.client.get(url("mail"), {"state": "tous"}).content.decode()
+        for label in ("En attente", "Envoyé", "En échec", "Annulé"):
+            self.assertIn(f'">{label}</span>', html)
+        for old in ("À envoyer", "Échec définitif", "Échecs", "File des e-mails"):
+            self.assertNotIn(old, html)
+        self.assertIn("<title>E-mails · Administration · ", html)
 
     def test_filtre_par_etat(self):
         self.assertEqual(self.subjects(state="pending"), {"En attente"})
@@ -39,19 +69,20 @@ class MailListTests(AdminTestCase):
         self.assertEqual(self.subjects(state="cancelled"), {"Annulé"})
 
     def test_filtre_invalide_ignore(self):
-        self.assertEqual(len(self.subjects(state="nimporte quoi")), 4)
+        # Filtre inconnu : la vue par défaut, « À traiter ».
+        self.assertEqual(self.subjects(state="nimporte quoi"), {"En échec"})
 
     def test_compteurs_par_etat_et_onglet_courant(self):
         response = self.client.get(url("mail"), {"state": "failed"})
         tabs = {tab["value"]: tab["count"] for tab in response.context["tabs"]}
-        self.assertEqual(tabs, {"": 4, "pending": 1, "sent": 1, "failed": 1, "cancelled": 1})
+        self.assertEqual(tabs, {"": 1, "pending": 1, "sent": 1, "failed": 1, "cancelled": 1, "tous": 4})
         self.assertContains(response, 'aria-current="page"')
 
     def test_le_dernier_message_d_erreur_est_affiche(self):
         self.assertContains(self.client.get(url("mail")), "535 authentification refusée")
 
     def test_actions_proposees_selon_l_etat(self):
-        html = self.client.get(url("mail")).content.decode()
+        html = self.client.get(url("mail"), {"state": "tous"}).content.decode()
         self.assertIn(url("mail_retry", pk=self.failed.pk), html)
         self.assertIn(url("mail_cancel", pk=self.pending.pk), html)
         self.assertNotIn(url("mail_retry", pk=self.sent.pk), html)
@@ -60,7 +91,7 @@ class MailListTests(AdminTestCase):
     def test_pagination(self):
         for _ in range(55):
             make_mail(Status.SENT, kind="teacher_event", to="prof@example.invalid")
-        self.assertEqual(len(self.client.get(url("mail")).context["rows"]), 50)
+        self.assertEqual(len(self.client.get(url("mail"), {"state": "tous"}).context["rows"]), 50)
         self.assertContains(self.client.get(url("mail"), {"state": "sent", "page": 2}), "Page précédente")
 
     def test_le_contenu_des_messages_n_est_jamais_affiche(self):
@@ -69,7 +100,7 @@ class MailListTests(AdminTestCase):
 
     def test_aucun_message(self):
         OutboundEmail.objects.all().delete()
-        self.assertContains(self.client.get(url("mail")), "Aucun e-mail à afficher")
+        self.assertContains(self.client.get(url("mail"), {"state": "tous"}), "Aucun e-mail à afficher")
 
     def test_html_echappe(self):
         make_mail(Status.FAILED, subject="<script>alert(1)</script>", last_error="<img src=x onerror=alert(2)>")
@@ -126,7 +157,12 @@ class MailActionTests(AdminTestCase):
                 response = self.client.post(url("mail_retry", pk=mail.pk))
                 mail.refresh_from_db()
                 self.assertEqual(mail.status, status)
-                self.assertTrue(any("Seul un message en attente ou en échec" in text for text in messages_of(response)))
+                self.assertTrue(
+                    any(
+                        "Seul un message «\u00a0En attente\u00a0» ou «\u00a0En échec\u00a0» peut être renvoyé" in text
+                        for text in messages_of(response)
+                    )
+                )
         self.assertFalse(SecurityEvent.objects.filter(kind="admin_mail_requeued").exists())
 
     def test_renvoyer_un_message_en_attente_d_un_nouvel_essai_l_envoie_tout_de_suite(self):
@@ -171,7 +207,12 @@ class MailActionTests(AdminTestCase):
                 response = self.client.post(url("mail_cancel", pk=mail.pk))
                 mail.refresh_from_db()
                 self.assertEqual(mail.status, status)
-                self.assertTrue(any("Seul un message en attente ou en échec" in text for text in messages_of(response)))
+                self.assertTrue(
+                    any(
+                        "Seul un message «\u00a0En attente\u00a0» ou «\u00a0En échec\u00a0» peut être annulé" in text
+                        for text in messages_of(response)
+                    )
+                )
 
     def test_retour_a_la_liste_filtree(self):
         mail = make_mail(Status.FAILED)
@@ -225,7 +266,7 @@ class MailPrivacyTests(AdminTestCase):
 
     def test_le_masquage_ne_cache_pas_les_adresses_des_agents(self):
         self.set_scope("none")
-        html = self.client.get(url("mail")).content.decode()
+        html = self.client.get(url("mail"), {"state": "tous"}).content.decode()
         self.assertIn("nouvel.agent@example.invalid", html)
         self.assertIn("prof@example.invalid", html)
 
@@ -243,10 +284,10 @@ class UnknownMailKindTests(AdminTestCase):
     def test_un_type_inconnu_est_masque_par_prudence(self):
         make_mail(Status.PENDING, kind="nouveau_type", to="inconnu@example.fr")
         StaffUser.objects.filter(pk=self.admin.pk).update(contacts_scope="none")
-        html = self.client.get(url("mail")).content.decode()
+        html = self.client.get(url("mail"), {"state": "tous"}).content.decode()
         self.assertNotIn("inconnu@example.fr", html)
         StaffUser.objects.filter(pk=self.admin.pk).update(contacts_scope="all")
-        self.assertIn("inconnu@example.fr", self.client.get(url("mail")).content.decode())
+        self.assertIn("inconnu@example.fr", self.client.get(url("mail"), {"state": "tous"}).content.decode())
 
 
 class MailRetryAllTests(AdminTestCase):
@@ -278,7 +319,7 @@ class MailRetryAllTests(AdminTestCase):
             if attempts is not None:
                 self.assertEqual(mail.attempts, attempts)
         self.assertEqual(SecurityEvent.objects.get(kind="admin_mail_requeued_all").detail, {"count": 2})
-        self.assertIn("E-mails remis dans la file", " ".join(messages_of(self.client.get(url("mail")))))
+        self.assertIn("E-mails renvoyés", " ".join(messages_of(self.client.get(url("mail")))))
 
     def test_bouton_absent_sans_message_a_renvoyer(self):
         make_mail(Status.SENT, sent_at=timeutils.now())

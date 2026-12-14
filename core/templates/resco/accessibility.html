@@ -3,7 +3,8 @@
 Déclaration d'accessibilité (loi n° 2005-102, article 47 ; décret n° 2019-768 ; modèle du RGAA 4.1). L'état de
 conformité, la date, les résultats de l'audit et les adresses du schéma pluriannuel et du plan d'action se règlent dans
 Administration → Paramètres (SiteSettings) : l'administrateur les met à jour après un audit, sans développeur. Sans
-audit, l'état légal est « non conforme » (audit ui-accessibilite#1).
+audit, l'état légal est « non conforme » (audit ui-accessibilite#1). Sans adresse du schéma ni du plan d'action, la page dit
+qu'ils ne sont pas encore publiés : elle ne promet aucun document qui n'existe pas.
 {% endcomment %}
 {% block title %}Déclaration d'accessibilité{% endblock %}
 {% block content %}
@@ -37,11 +38,12 @@ audit, l'état légal est « non conforme » (audit ui-accessibilite#1).
         {% if site.accessibility_plan_url %}<li><a href="{{ site.accessibility_plan_url }}">Plan d'action de l'année</a></li>{% endif %}
       </ul>
     {% else %}
-      <p>Le schéma pluriannuel de mise en accessibilité de la collectivité et son plan d'action de l'année vous sont envoyés sur simple demande au conservatoire{% if site.contact_email %} (<a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a>){% endif %}.</p>
+      <p>La collectivité n'a pas encore publié de schéma pluriannuel de mise en accessibilité ni de plan d'action annuel. Ils seront indiqués ici dès leur publication.</p>
     {% endif %}
 
     <h2>Retour d'information et contact</h2>
-    <p>Si vous n'arrivez pas à accéder à un contenu ou à un service, contactez le conservatoire{% if site.contact_email %}&nbsp;: <a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a>{% endif %}{% if site.contact_phone %}{% if site.contact_email %} ou{% endif %} par téléphone au {{ site.contact_phone }}{% endif %}. Nous organiserons votre rendez-vous autrement et vous renverrons l'information sous une autre forme.</p>
+    {% include "resco/_contact.html" with contact_lead="Si vous n'arrivez pas à accéder à un contenu ou à un service" %}
+    <p>Nous organiserons votre rendez-vous autrement et vous renverrons l'information sous une autre forme.</p>
 
     <h2>Voies de recours</h2>
     <p>Si vous constatez un défaut d'accessibilité qui vous empêche d'accéder à un contenu ou à une fonctionnalité du site, que vous nous l'avez signalé et que vous n'avez pas obtenu de réponse satisfaisante, vous pouvez&nbsp;:</p>

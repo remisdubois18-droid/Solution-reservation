@@ -1,9 +1,10 @@
 # Composants tiers : licences et mentions obligatoires
 
-**Projet Rendevo** : application de réservation de rendez-vous ponctuels d'accompagnement musical du Conservatoire de Montluçon.
+**Projet Rendevo** : application de réservation de rendez-vous ponctuels avec un professeur du Conservatoire de Montluçon.
 Inventaire établi le 16 octobre 2026 pour la version 0.3.0 du code (dépôt au commit `3577e69`, archive de livraison `dist/resco-0.3.0.tar.gz` construite au commit `b4eaa5d`).
 **Mis à jour le 16 octobre 2026** pour la connexion facultative des agents par l'annuaire (LDAP / Active Directory) : ajout de `ldap3` 2.9.1 et de sa dépendance `pyasn1` 0.6.4, soit **14 roues** (`requirements.txt` du commit `f1eb2b1`) ; les deux nouvelles roues ont été téléchargées depuis PyPI, contrôlées par leurs empreintes SHA-256 et examinées fichier par fichier (§10).
 **Mis à jour le 4 novembre 2026** : `pyasn1` passe de 0.6.4 à 0.6.5 (correctifs de sécurité, §10.3) ; même licence, mêmes fichiers et mêmes en-têtes que la 0.6.4, toujours **14 roues**.
+**Mis à jour le 27 novembre 2026** : `Django` passe de 5.2.18 à 5.2.19 et `gunicorn` de 23.0.0 à 27.0.1 (correctifs de sécurité) ; mêmes licences (`BSD-3-Clause`, `MIT`). Depuis sa version 26.1, gunicorn ne dépend plus d'aucune bibliothèque : `packaging` n'est plus livré, soit **13 roues**. Les fichiers de licence de la roue Django 5.2.19 (et ceux de ses sous-dossiers) sont identiques à ceux de la 5.2.18 ; dans la roue gunicorn 27.0.1, seule l'année du premier copyright change (2009-2026, annexe A4), et le fichier est rangé dans `dist-info/licenses/`.
 
 > **À RELIRE AVANT SIGNATURE OU DIFFUSION.** Ce document doit être relu par le service juridique de [DÉNOMINATION EXACTE DE LA COLLECTIVITÉ] et, idéalement, par un conseil de l'auteur [NOM Prénom DE L'AUTEUR] avant toute signature de la licence ou de la convention, et avant toute diffusion de l'archive. Il a été établi avec l'aide d'un outil d'IA à partir des métadonnées et des fichiers de licence **réellement présents dans les paquets** ; ce n'est pas un avis juridique. Les points incertains sont signalés au §11.
 
@@ -24,9 +25,9 @@ Seul élément tiers contenu **dans les fichiers du dépôt lui-même** : les tr
 
 | Question | Réponse |
 |---|---|
-| Combien de paquets Python sont livrés dans l'archive ? | **14** roues (6 directes, 8 indirectes), toutes **identiques aux fichiers officiels de PyPI** (leurs empreintes SHA-256 sont celles de `requirements.txt`). |
+| Combien de paquets Python sont livrés dans l'archive ? | **13** roues (6 directes, 7 indirectes), toutes **identiques aux fichiers officiels de PyPI** (leurs empreintes SHA-256 sont celles de `requirements.txt`). |
 | Une licence interdit-elle de les redistribuer dans l'archive ? | **Non.** Aucune licence « non commerciale », « sans redistribution » ou « copyleft fort » (GPL, AGPL) parmi les composants livrés. |
-| Quelles licences ? | MIT, MIT-0, BSD à 2 et 3 clauses, Apache-2.0 (au choix pour `packaging`), **LGPL-3.0 pour `psycopg` et `psycopg-binary`**, **LGPL-3.0 ou toute version ultérieure pour `ldap3`**. |
+| Quelles licences ? | MIT, MIT-0, BSD à 2 et 3 clauses, **LGPL-3.0 pour `psycopg` et `psycopg-binary`**, **LGPL-3.0 ou toute version ultérieure pour `ldap3`**. |
 | Connexion par l'annuaire ? | `ldap3` (LGPL, **remplaçable comme `psycopg`**, §5) et `pyasn1` (`BSD-2-Clause`), pur Python. Livrés dans toutes les archives, mais chargés seulement si la fonction est configurée (§10). |
 | Point d'attention principal | La roue `psycopg-binary` embarque **14 bibliothèques natives** (libpq, OpenSSL, OpenLDAP, Kerberos, SASL, PCRE…) dont **les textes de licence ne sont pas fournis dans la roue** : ils sont reproduits en annexe (§6.1 et §12), et un remplacement plus simple est proposé (§11, point 1). |
 | Polices, images, JavaScript ou CSS tiers dans le dépôt ? | **Aucun.** Aucune police ni image : seules des icônes SVG dessinées dans le code, dont certaines reprennent des tracés de **Lucide** (ISC) et **Feather** (MIT) : mention en §7.3 et en annexe. |
@@ -41,7 +42,7 @@ Source : `requirements.txt` (`requirements.in` pour les bibliothèques directes)
 
 | Paquet | Version | Rôle | Licence (SPDX) | Titulaire du droit d'auteur | Livrable dans l'archive ? | Mention ou obligation |
 |---|---|---|---|---|---|---|
-| Django | 5.2.18 | direct : framework | `BSD-3-Clause` ; code issu de la bibliothèque standard Python sous `PSF-2.0` (fichier `LICENSE.python` de la roue) ; éléments tiers non utilisés, §7.4 | Django Software Foundation et contributeurs | Oui | Conserver le copyright, les conditions et l'avertissement (annexe A5) ; ne pas utiliser le nom « Django » pour promouvoir l'application sans accord. |
+| Django | 5.2.19 | direct : framework | `BSD-3-Clause` ; code issu de la bibliothèque standard Python sous `PSF-2.0` (fichier `LICENSE.python` de la roue) ; éléments tiers non utilisés, §7.4 | Django Software Foundation et contributeurs | Oui | Conserver le copyright, les conditions et l'avertissement (annexe A5) ; ne pas utiliser le nom « Django » pour promouvoir l'application sans accord. |
 | asgiref | 3.12.1 | indirect (Django) | `BSD-3-Clause` | Django Software Foundation et contributeurs | Oui | Idem (annexe A6). |
 | sqlparse | 0.6.0 | indirect (Django) | `BSD-3-Clause` (déduit du texte ; la métadonnée ne donne que « BSD License ») | Andi Albrecht | Oui | Idem (annexe A9). |
 | psycopg | 3.2.13 | direct : pilote PostgreSQL, partie Python | `LGPL-3.0-only` | Daniele Varrazzo et l'équipe Psycopg | Oui, **avec conditions** | Voir §5 (texte LGPL, GPL, remplacement, sources). |
@@ -50,17 +51,16 @@ Source : `requirements.txt` (`requirements.in` pour les bibliothèques directes)
 | argon2-cffi-bindings | 26.1.0 | indirect : partie compilée | `MIT` ; embarque l'implémentation de référence Argon2, `CC0-1.0 OR Apache-2.0` (§6.3) | Hynek Schlawack et contributeurs ; Argon2 : D. Dinu, D. Khovratovich, J.-P. Aumasson, S. Neves | Oui | Annexes A2 et A16. |
 | cffi | 2.1.1 | indirect (argon2-cffi-bindings) | `MIT-0` ; embarque libffi, `MIT` (§6.2) | Armin Rigo, Maciej Fijalkowski ; libffi : Anthony Green, Red Hat et autres | Oui | `MIT-0` : aucune obligation pour cffi (annexe A3) ; libffi : annexe A15. |
 | pycparser | 3.11 | indirect (cffi) | `BSD-3-Clause` | Eli Bendersky | Oui | Annexe A7. |
-| gunicorn | 23.0.0 | direct : serveur d'application | `MIT` | Benoît Chesneau, Paul J. Davis | Oui | Annexe A4. |
-| packaging | 26.3 | indirect (gunicorn) | `Apache-2.0 OR BSD-2-Clause` (au choix du destinataire) | Donald Stufft et contributeurs | Oui | Option `BSD-2-Clause` retenue (annexe A10). Le texte Apache-2.0 reste dans la roue (`licenses/LICENSE.APACHE`). |
+| gunicorn | 27.0.1 | direct : serveur d'application | `MIT` | Benoît Chesneau, Paul J. Davis | Oui | Annexe A4. |
 | segno | 1.6.6 | direct : codes QR de la double authentification | `BSD-3-Clause` (déduit du texte ; la métadonnée ne donne que « BSD License ») | Lars Heuer | Oui | Annexe A8. |
 | ldap3 | 2.9.1 | direct : connexion facultative des agents par l'annuaire LDAP / Active Directory ; importé par le seul fichier `accounts/directory.py`, et seulement si `RESCO_LDAP_URI` est renseignée | `LGPL-3.0-or-later` (en-tête de chaque fichier : « version 3 of the License, or (at your option) any later version » ; la métadonnée ne donne que « LGPL v3 ») ; quelques extraits tiers, §10.2 | Giovanni Cannata et contributeurs (dont Azaria Zornberg) | Oui, **avec conditions** | Voir §5 (texte LGPL, GPL, remplacement, sources) ; notices en annexe A27. |
 | pyasn1 | 0.6.5 | indirect (ldap3) : codage ASN.1 des échanges LDAP ; borné dans `requirements.in` (§10.3) | `BSD-2-Clause` | Ilya Etingof ; maintenu par l'organisation « pyasn1 » | Oui | Conserver le copyright, les conditions et l'avertissement (annexe A26). |
 
-Autres vérifications : aucune roue ne contient de fichier `NOTICE` (Apache-2.0) ; `psycopg` ne tire ni `typing-extensions` (Python antérieur à 3.13) ni `tzdata` (Windows seulement) ; `ldap3` ne déclare qu'une dépendance (`pyasn1`) ; aucune dépendance « optionnelle » (`extra`) n'est installée ; l'installation hors ligne avec `--no-index --find-links wheelhouse --require-hashes -r requirements.txt` dans un environnement vierge a réussi et n'a installé que ces 14 paquets (plus `pip`) : constaté le 16 octobre 2026 pour les 14 roues.
+Autres vérifications : aucune roue ne contient de fichier `NOTICE` (Apache-2.0) ; `psycopg` ne tire ni `typing-extensions` (Python antérieur à 3.13) ni `tzdata` (Windows seulement) ; `ldap3` ne déclare qu'une dépendance (`pyasn1`) ; aucune dépendance « optionnelle » (`extra`) n'est installée ; l'installation hors ligne avec `--no-index --find-links wheelhouse --require-hashes -r requirements.txt` dans un environnement vierge a réussi et n'a installé que ces 13 paquets (plus `pip`) : constaté le 16 octobre 2026 pour les 14 roues de l'époque, puis le 27 novembre 2026 pour les 13 roues actuelles.
 
 ## 4. Ce que l'archive de livraison doit porter
 
-1. **Roues non modifiées.** Ne jamais rouvrir, retoucher ni reconditionner une roue : chaque roue contient ses propres fichiers de licence (`*.dist-info/licenses/`, ou `*.dist-info/LICENSE` pour gunicorn) et l'installation les recopie dans `venv/lib/python3.13/site-packages/`. Toute modification casserait aussi l'empreinte vérifiée par `--require-hashes`.
+1. **Roues non modifiées.** Ne jamais rouvrir, retoucher ni reconditionner une roue : chaque roue contient ses propres fichiers de licence (`*.dist-info/licenses/`, ou directement dans `*.dist-info/` pour ldap3) et l'installation les recopie dans `venv/lib/python3.13/site-packages/`. Toute modification casserait aussi l'empreinte vérifiée par `--require-hashes`.
 2. **Ce fichier** (`THIRD-PARTY-NOTICES.md`) **à la racine de l'archive** et du dossier de version installé (`/opt/resco/releases/<version>/`). `scripts/build_release.sh` y met tous les fichiers suivis par git : il suffit que ce fichier soit validé (`git commit`) avant de construire l'archive. L'archive actuelle `dist/resco-0.3.0.tar.gz` **ne le contient pas** (voir §11, point 8).
 3. **Pas d'usage du nom des auteurs** (Django, auteurs de BSD-3-Clause) pour promouvoir l'application.
 4. **Les composants sont reçus directement de leurs auteurs.** La collectivité les utilise sous leurs licences, indépendamment de la licence du code original : elle n'a pas besoin de l'accord de l'auteur du code original pour cela, et réciproquement.
@@ -159,7 +159,7 @@ Le balisage (`viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, extr
 
 Ces éléments voyagent dans la roue Django, avec leurs fichiers de licence. L'application n'active pas `django.contrib.admin` (absent de `INSTALLED_APPS`) : les fichiers statiques de l'administration Django **ne sont ni collectés ni servis**. Ils sont redistribués avec la roue, ce qui est permis, et ne doivent pas être retirés (empreinte de la roue).
 
-| Contenu (dans la roue Django 5.2.18) | Licence | Titulaire | Utilisé par Rendevo ? |
+| Contenu (dans la roue Django 5.2.19) | Licence | Titulaire | Utilisé par Rendevo ? |
 |---|---|---|---|
 | jQuery 3.7.1 (`admin/js/vendor/jquery`) | `MIT` | OpenJS Foundation et contributeurs | Non |
 | Select2 4.0.13 (`admin/js/vendor/select2`, `admin/css/vendor/select2`) | `MIT` | Kevin Brown, Igor Vaynberg, contributeurs Select2 | Non |
@@ -169,7 +169,7 @@ Ces éléments voyagent dans la roue Django, avec leurs fichiers de licence. L'a
 | `django.dispatch` (signaux), dérivé de PyDispatcher | `BSD-3-Clause` | Patrick K. O'Brien et contributeurs | **Oui** (noyau de Django) |
 | Code recopié de la bibliothèque standard Python | `PSF-2.0` | Python Software Foundation | **Oui** (noyau de Django) |
 
-Les textes figurent dans la roue : `django-5.2.18.dist-info/licenses/LICENSE`, `LICENSE.python`, et les fichiers `LICENSE` des sous-dossiers ci-dessus.
+Les textes figurent dans la roue : `django-5.2.19.dist-info/licenses/LICENSE`, `LICENSE.python`, et les fichiers `LICENSE` des sous-dossiers ci-dessus.
 
 ## 8. Outils de développement et de test (non distribués)
 
@@ -263,7 +263,7 @@ Priorités : **[A]** à traiter avant la prochaine livraison ; **[B]** à décid
 
 ## 12. Annexe : textes des licences et mentions
 
-Les textes des annexes A1 à A10, A26 et A27 sont ceux **des fichiers de licence des roues** (copie exacte). Les autres proviennent des projets d'origine (§11, point 14). Les annexes longues sont repliées.
+Les textes des annexes A1 à A9, A26 et A27 sont ceux **des fichiers de licence des roues** (copie exacte). Les autres proviennent des projets d'origine (§11, point 14). Les annexes longues sont repliées.
 
 ### A1. MIT : argon2-cffi 25.1.0
 
@@ -349,12 +349,12 @@ documentation is licensed as follows:
     DEALINGS IN THE SOFTWARE.
 ```
 
-### A4. MIT : gunicorn 23.0.0
+### A4. MIT : gunicorn 27.0.1
 
-Source du texte : roue gunicorn-23.0.0, dist-info/LICENSE.
+Source du texte : roue gunicorn-27.0.1, dist-info/licenses/LICENSE.
 
 ```text
-2009-2024 (c) Benoît Chesneau <benoitc@gunicorn.org>
+2009-2026 (c) Benoît Chesneau <benoitc@gunicorn.org>
 2009-2015 (c) Paul J. Davis <paul.joseph.davis@gmail.com>
 
 Permission is hereby granted, free of charge, to any person
@@ -379,9 +379,9 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### A5. BSD-3-Clause : Django 5.2.18
+### A5. BSD-3-Clause : Django 5.2.19
 
-Source du texte : roue django-5.2.18, dist-info/licenses/LICENSE.
+Source du texte : roue django-5.2.19, dist-info/licenses/LICENSE.
 
 ```text
 Copyright (c) Django Software Foundation and individual contributors.
@@ -547,41 +547,9 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### A10. BSD-2-Clause (option retenue) : packaging 26.3
+### A10. (annexe retirée)
 
-Source du texte : roue packaging-26.3, dist-info/licenses/LICENSE puis LICENSE.BSD.
-
-```text
-This software is made available under the terms of *either* of the licenses
-found in LICENSE.APACHE or LICENSE.BSD. Contributions to this software is made
-under the terms of *both* these licenses.
-
-----
-
-Copyright (c) Donald Stufft and individual contributors.
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-    1. Redistributions of source code must retain the above copyright notice,
-       this list of conditions and the following disclaimer.
-
-    2. Redistributions in binary form must reproduce the above copyright
-       notice, this list of conditions and the following disclaimer in the
-       documentation and/or other materials provided with the distribution.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
+Elle reproduisait la licence de `packaging`, qui n'est plus livré depuis le 27 novembre 2026 (gunicorn 27.0.1 n'a plus de dépendance). Le numéro est gardé pour que les renvois aux annexes suivantes restent exacts.
 
 ### A11. LGPL-3.0 : psycopg 3.2.13 et psycopg-binary 3.2.13 (`LGPL-3.0-only`), ldap3 2.9.1 (`LGPL-3.0-or-later`)
 

@@ -14,7 +14,7 @@ où. Aucune coordonnée n'y figure, seulement les références des rendez-vous a
     <button class="button" type="submit">Filtrer</button>
     {% if filtered %}<a class="button secondary" href="{% url 'administration:access_log' %}">Effacer les filtres</a>{% endif %}
   </form>
-  <p class="field-help">Chaque affichage des coordonnées d'une famille (fiche ou modification d'un rendez-vous, liste des réservations, annulation en masse, export complet, file des e-mails, pages RGPD) ajoute une ligne. Le journal est conservé {{ retention_months }}&nbsp;mois (réglable dans les paramètres).</p>
+  <p class="field-help">Chaque affichage des coordonnées d'une famille (fiche ou modification d'un rendez-vous, liste des réservations, annulation en masse, export complet, page «&nbsp;E-mails&nbsp;», pages RGPD) ajoute une ligne. Le journal est conservé {{ retention_months }}&nbsp;mois (durée réglable dans <a href="{% url 'administration:data_settings' subject='conservation' %}">Conservation des données</a>).</p>
 
   {% if rows %}
     <section class="panel table-panel">
@@ -35,7 +35,7 @@ où. Aucune coordonnée n'y figure, seulement les références des rendez-vous a
               <tr>
                 <th scope="row" class="cell-nowrap"><span class="cell-primary">{{ row.entry.at|date:"d/m/Y" }}</span><span class="cell-secondary">{{ row.entry.at|date:"H:i:s" }}</span></th>
                 <td>{% if row.entry.user or row.entry.user_name %}<span class="cell-primary">{{ row.entry.agent_label }}</span><span class="cell-secondary">{{ row.entry.agent_email }}</span>{% else %}<span class="cell-secondary">Compte supprimé</span>{% endif %}</td>
-                <td>{{ row.entry.get_kind_display }}</td>
+                <td>{{ row.kind_label }}</td>
                 <td>{{ row.entry.count }}</td>
                 <td>{% for reference in row.references %}{{ reference }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="cell-secondary">Non détaillé</span>{% endfor %}{% if row.more %} <span class="cell-secondary">et {{ row.more }} autre{{ row.more|pluralize }}</span>{% endif %}</td>
               </tr>
@@ -49,11 +49,11 @@ où. Aucune coordonnée n'y figure, seulement les références des rendez-vous a
     <form method="post" action="{% url 'administration:access_log_export' %}" class="button-row">
       {% csrf_token %}
       {% for name, value in filters %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
-      <button class="button secondary" type="submit">{% icon "download" %} Exporter ces consultations (CSV, pour le DPO)</button>
+      <button class="button secondary" type="submit">{% icon "download" %} Exporter ces consultations (CSV, pour le délégué à la protection des données)</button>
     </form>
   {% else %}
     <div class="panel empty-state">
-      <h3>Aucune consultation</h3>
+      <h2 class="empty-title">Aucune consultation</h2>
       <p>{% if filtered %}Aucune consultation ne correspond à ces filtres.{% else %}Le journal est vide pour le moment.{% endif %}</p>
     </div>
   {% endif %}

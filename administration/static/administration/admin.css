@@ -67,9 +67,11 @@
   color:inherit;
   text-decoration:underline;
 }
-/* Les liens au milieu d'un texte restent soulignés : la couleur seule ne suffit pas. */
+/* Les liens au milieu d'un texte restent soulignés : la couleur seule ne suffit pas (listes de détails comprises :
+   « 30 minutes · Changer » de la fiche d'un professeur, « ouvrir le rendez-vous » d'un e-mail). */
 .admin-page main p a:not(.button),
-.admin-page main li a:not(.button):not(.quick-link),
+.admin-page main dd a:not(.button),
+.admin-page main li a:not(.button):not(.admin-subnav a),
 .admin-page main .back-link {
   text-decoration:underline;
 }
@@ -115,64 +117,6 @@
 }
 .sub-tabs {
   margin-top:-6px;
-}
-
-/* --- Tableau de bord --------------------------------------------------------------- */
-.admin-page main .stat-label {
-  font-size:.875rem;
-  font-weight:600;
-  margin:0;
-  letter-spacing:0;
-}
-.admin-page main .stat-number {
-  margin:10px 0 6px;
-}
-.admin-page main .stat-context {
-  font-size:.8125rem;
-  line-height:1.5;
-  margin:0 0 8px;
-}
-.quick-section {
-  margin-top:26px;
-}
-.quick-links {
-  list-style:none;
-  margin:0;
-  padding:0;
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));
-  gap:13px;
-}
-.quick-link {
-  display:flex;
-  gap:12px;
-  align-items:flex-start;
-  height:100%;
-  padding:16px 18px;
-  background:#fff;
-  border:1px solid var(--line);
-  border-radius:11px;
-  color:var(--ink);
-}
-.quick-link:hover {
-  border-color:#a88fa2;
-  background:var(--plum-wash);
-  text-decoration:none;
-}
-.quick-link svg {
-  margin-top:2px;
-  color:var(--plum);
-}
-.quick-link strong {
-  display:block;
-  color:var(--plum);
-  font-size:.9375rem;
-}
-.quick-link span span {
-  display:block;
-  font-size:.8125rem;
-  color:var(--muted);
-  line-height:1.5;
 }
 
 /* --- Tableaux ---------------------------------------------------------------------- */
@@ -345,6 +289,13 @@
 }
 
 /* --- Blocs d'information --------------------------------------------------------------- */
+/* Liste de liens dans un avertissement (professeurs dont l'adresse de notification est refusée) : une cible de 24 px
+   de haut au moins par lien, même quand les noms se suivent ligne à ligne. */
+main .inline-warning li a {
+  display:inline-block;
+  min-height:24px;
+  padding:2px 0;
+}
 .detail-list {
   display:grid;
   margin:0;
@@ -368,6 +319,13 @@
   margin:0;
   font-size:.875rem;
   overflow-wrap:anywhere;
+}
+/* Précision sous une valeur (« Certains horaires ont leur propre durée… » sous la durée habituelle). */
+.detail-list .detail-note {
+  display:block;
+  margin-top:2px;
+  color:var(--muted);
+  font-size:.8125rem;
 }
 .action-list {
   list-style:none;
@@ -439,12 +397,6 @@
   }
 }
 
-@media (max-width:480px) {
-  .admin-page main .stat-grid {
-    grid-template-columns:minmax(0,1fr);
-  }
-}
-
 /* --- Aide de « Voir les agendas de tous les professeurs » : une phrase par rôle ---------------------- */
 /* Le script de la page ne garde que la phrase du rôle choisi ; sans script, les trois
  * phrases s'affichent l'une sous l'autre. */
@@ -453,4 +405,482 @@
 }
 .admin-page main .role-help + .role-help {
   margin-top:.25rem;
+}
+
+/* --- Onglets : nombre de « À traiter », sous-navigation des espaces -------------------------------- */
+.admin-tabs .tab-count {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:1.5rem;
+  height:1.5rem;
+  padding:0 .375rem;
+  border-radius:999px;
+  background:var(--red);
+  color:#fff;
+  font-size:.75rem;
+  font-weight:700;
+  line-height:1;
+}
+.admin-subnav {
+  margin:-10px 0 20px;
+}
+.admin-subnav ul {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  list-style:none;
+  margin:0;
+  padding:0;
+}
+.admin-subnav a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  padding:6px 12px;
+  border:1px solid var(--faint);
+  border-radius:999px;
+  background:#fff;
+  color:var(--ink);
+  font-size:.875rem;
+}
+/* Pastilles : la bordure les désigne, sans soulignement (règle commune des liens dans une liste). */
+.admin-page main .admin-subnav li a:not(.button) {
+  text-decoration:none;
+}
+.admin-subnav a:hover {
+  border-color:var(--plum);
+  background:var(--plum-wash);
+}
+.admin-subnav a[aria-current="page"] {
+  border:2px solid var(--plum);
+  background:var(--plum-wash);
+  color:var(--plum);
+  font-weight:650;
+}
+
+/* --- À traiter ------------------------------------------------------------------------------------ */
+.todo-list {
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:grid;
+  gap:10px;
+}
+.todo-item {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  padding:14px 16px;
+  background:#fff;
+  border:1px solid var(--line);
+  border-left:4px solid var(--amber);
+  border-radius:10px;
+}
+.todo-item p {
+  margin:0;
+  max-width:70ch;
+}
+.todo-item form {
+  margin:0;
+  flex:0 0 auto;
+}
+.todo-item > .button {
+  flex:0 0 auto;
+}
+.todo-empty h2 {
+  font-size:1.0625rem;
+}
+.admin-page main .todo-empty p {
+  font-size:.9375rem;
+}
+
+/* --- Que voulez-vous faire ? ---------------------------------------------------------------------- */
+.task-groups {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));
+  gap:14px;
+  align-items:start;
+}
+.task-group {
+  padding:16px 18px;
+}
+.task-group h2 {
+  font-size:1.0625rem;
+  margin:0 0 8px;
+}
+.task-list {
+  list-style:none;
+  margin:0;
+  padding:0;
+}
+.task-list li {
+  padding:8px 0;
+  border-top:1px solid #eeebef;
+}
+.task-list li:first-child {
+  border-top:0;
+}
+/* Cible de 44 px de haut pour chaque tâche, au doigt sur tablette. */
+.admin-page main .task-list a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  padding:0;
+  font-weight:600;
+}
+.task-hint {
+  display:block;
+  color:var(--muted);
+  font-size:.8125rem;
+  line-height:1.5;
+}
+
+/* --- Liste des sujets (Réglages, Données et sécurité) --------------------------------------------- */
+.subject-list {
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));
+  gap:12px;
+}
+.subject-card {
+  padding:14px 18px;
+  background:#fff;
+  border:1px solid var(--line);
+  border-radius:11px;
+}
+.subject-card h2 {
+  font-size:1rem;
+  margin:0 0 4px;
+}
+.admin-page main .subject-card h2 a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  text-decoration:underline;
+}
+.admin-page main .empty-state .empty-title {
+  font-size:.9375rem;
+}
+.subject-card p {
+  margin:0 0 6px;
+  font-size:.875rem;
+  line-height:1.5;
+}
+.admin-page main .subject-now {
+  color:var(--muted);
+  font-size:.8125rem;
+}
+.subject-warning {
+  display:flex;
+  gap:6px;
+  align-items:flex-start;
+  color:#785019;
+  font-weight:600;
+}
+.subject-warning svg {
+  flex:0 0 auto;
+  margin-top:2px;
+}
+.subject-footer {
+  margin-top:18px;
+  font-size:.875rem;
+}
+
+/* --- « En savoir plus » sous un réglage ------------------------------------------------------------ */
+.more-help {
+  margin-top:4px;
+  font-size:.8125rem;
+  line-height:1.6;
+  color:var(--muted);
+}
+.more-help summary {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  min-height:44px;
+  color:var(--plum);
+  font-weight:600;
+  text-decoration:underline;
+  cursor:pointer;
+  list-style:none;
+}
+.more-help summary::-webkit-details-marker {
+  display:none;
+}
+/* Chevron : fermé vers la droite, ouvert vers le bas (la forme dit l'état, pas seulement la couleur). */
+.more-help summary::before {
+  content:"";
+  width:.45rem;
+  height:.45rem;
+  border-right:2px solid currentColor;
+  border-bottom:2px solid currentColor;
+  transform:rotate(-45deg);
+}
+.more-help[open] summary::before {
+  transform:rotate(45deg);
+}
+.more-help p {
+  margin:0 0 8px;
+  max-width:72ch;
+}
+.inline-warning .more-help summary {
+  color:#785019;
+}
+
+/* --- Page d'un sujet : « Enregistrer » à portée de main sur tablette -------------------------------- */
+/* La barre « Enregistrer / Annuler » reste collée en bas de l'écran : sans cette marge, le navigateur laisse sous la
+   barre le champ qui reçoit le focus au clavier (il est « dans » la fenêtre, mais caché). La marge (hauteur de la
+   barre, 69 px, plus un peu d'air) le fait défiler au-dessus. */
+html:has(.settings-form) {
+  scroll-padding-bottom:96px;
+}
+.settings-form {
+  max-width:760px;
+}
+.settings-form .form-actions {
+  position:sticky;
+  bottom:0;
+  z-index:1;
+  margin:18px 0 0;
+  padding:12px 0;
+  background:#fff;
+  border-top:1px solid var(--line);
+  box-shadow:0 -8px 12px -10px #30213333;
+}
+
+/* --- Textes du site (Réglages) : texte en vigueur, texte d'origine, commande du serveur ------------- */
+.text-current {
+  color:var(--ink);
+  font-weight:400;
+  line-height:1.55;
+  overflow-wrap:anywhere;
+}
+.text-empty {
+  color:var(--muted);
+  font-style:italic;
+}
+.text-origin {
+  margin:18px 0 0;
+  padding:14px 16px;
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:8px;
+}
+.text-origin h2 {
+  margin:0 0 6px;
+  font-size:.9375rem;
+}
+.text-origin p {
+  margin:0 0 6px;
+}
+.reset-text-form {
+  margin-top:16px;
+}
+.reset-text-form p {
+  margin:0 0 10px;
+}
+
+/* --- Formulaire de réservation : lignes, « Autres actions », « Changer l'ordre » --------------------- */
+.item-rows {
+  list-style:none;
+  margin:0;
+  padding:0;
+}
+.item-row {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:10px 16px;
+  padding:12px 16px;
+  border-top:1px solid #eeebef;
+}
+.item-row:first-child {
+  border-top:0;
+}
+.item-main {
+  display:grid;
+  gap:4px;
+  min-width:0;
+  padding-top:6px;
+}
+.item-name {
+  font-weight:650;
+  overflow-wrap:anywhere;
+}
+.admin-page main .item-meta {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px 8px;
+  color:var(--muted);
+  font-size:.8125rem;
+}
+.admin-page main .item-meta .status-badge {
+  margin:0;
+}
+.row-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  justify-content:flex-end;
+  align-items:flex-start;
+}
+.more-actions summary {
+  list-style:none;
+  cursor:pointer;
+}
+.more-actions summary::-webkit-details-marker {
+  display:none;
+}
+.more-actions summary::after {
+  content:"";
+  width:.45rem;
+  height:.45rem;
+  margin-left:2px;
+  border-right:2px solid currentColor;
+  border-bottom:2px solid currentColor;
+  transform:translateY(-2px) rotate(45deg);
+}
+.more-actions[open] summary::after {
+  transform:translateY(2px) rotate(-135deg);
+}
+.more-actions-panel {
+  display:grid;
+  gap:6px;
+  margin-top:6px;
+  padding:8px;
+  background:#fff;
+  border:1px solid var(--line);
+  border-radius:9px;
+}
+.more-actions-panel form {
+  margin:0;
+}
+.more-actions-panel .button {
+  width:100%;
+  justify-content:flex-start;
+}
+.danger-link {
+  margin-top:18px;
+}
+.order-list {
+  list-style:none;
+  margin:0;
+  padding:0;
+  max-width:640px;
+  background:#fff;
+  border:1px solid var(--line);
+  border-radius:11px;
+}
+.order-item {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px 16px;
+  padding:10px 16px;
+  border-top:1px solid #eeebef;
+}
+.order-item:first-child {
+  border-top:0;
+}
+.order-item:target {
+  background:var(--plum-wash);
+}
+.order-name {
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  font-weight:600;
+}
+.order-rank {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:1.75rem;
+  height:1.75rem;
+  border-radius:50%;
+  background:var(--paper);
+  color:var(--muted);
+  font-size:.8125rem;
+}
+.order-buttons {
+  display:inline-flex;
+  gap:6px;
+}
+.order-buttons form {
+  margin:0;
+}
+
+/* --- Fiche d'un professeur : l'état, la durée et « Disponibilités » en tête ------------------------- */
+.teacher-head {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px 24px;
+}
+.teacher-head-state {
+  display:grid;
+  gap:6px;
+  min-width:min(100%,280px);
+}
+.teacher-head-state .status-badge {
+  justify-self:start;
+}
+.teacher-head .detail-list > div {
+  grid-template-columns:auto minmax(0,1fr);
+  padding:6px 0;
+}
+.teacher-head .button-row form {
+  margin:0;
+}
+
+/* --- Fiche d'un compte : « Que faire pour ce compte ? » --------------------------------------------- */
+.account-actions .action-list strong {
+  display:block;
+}
+.account-actions .action-list .button-row {
+  flex:0 0 auto;
+}
+.account-actions .more-help {
+  margin-top:8px;
+}
+
+/* --- Avertissement « modifications non enregistrées » ---------------------------------------------- */
+.leave-dialog {
+  max-width:min(440px,calc(100vw - 32px));
+  padding:20px 22px;
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  color:var(--ink);
+}
+.leave-dialog::backdrop {
+  background:#28262a73;
+}
+.leave-dialog h2 {
+  font-size:1.0625rem;
+  margin:0 0 8px;
+}
+.leave-dialog p {
+  margin:0 0 16px;
+  font-size:.9375rem;
+}
+
+@media (max-width:620px) {
+  .todo-item {
+    flex-direction:column;
+    align-items:stretch;
+  }
+  .todo-item .button {
+    width:100%;
+  }
+  .row-actions {
+    justify-content:flex-start;
+  }
 }

@@ -20,7 +20,7 @@ Les coordonnées ne figurent dans row que si l'agent y a droit.
     <div><dt>E-mail</dt><dd>{{ row.email|default:"Non renseigné" }}</dd></div>
     <div><dt>Téléphone</dt><dd>{{ row.phone|default:"Non renseigné" }}</dd></div>
   {% else %}
-    <div><dt>Coordonnées</dt><dd>{% icon "lock" %} Réservées aux agents habilités</dd></div>
+    <div><dt>Coordonnées</dt><dd>{% icon "lock" %} Réservées aux agents qui ont le droit de les voir</dd></div>
   {% endif %}
   <div><dt>Origine</dt><dd>{{ row.source_label }}, le {{ row.created_at|local_day }}</dd></div>
   {% if row.category_name %}<div><dt>Catégorie dans l'agenda</dt><dd>{% icon "tag" %} {{ row.category_name }}</dd></div>{% endif %}

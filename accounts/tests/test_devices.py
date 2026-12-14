@@ -6,7 +6,7 @@
 - LocalLockTests : un inconnu verrouille le compte comme avant (force brute) ; l'agent sur son appareil reconnu se
   connecte malgré ce verrouillage ; ses propres échecs ont un compteur à part, limité ; la limite par adresse
   e-mail (épuisable par n'importe qui) ne le bloque pas ;
-- LdapLockTests : page « Connexion avec l'annuaire » : même protection, sans affaiblir le budget de l'annuaire.
+- LdapLockTests : page de connexion commune, compte de l'annuaire : même protection, sans affaiblir le budget de l'annuaire.
 """
 
 import datetime as dt
@@ -21,7 +21,7 @@ from accounts import devices, directory, services, views
 from accounts.authentication import FAILURES_PER_LEVEL
 from accounts.directory import DirectoryResult
 from accounts.tests.helpers import FIXED_TIME, NEW_PASSWORD, PASSWORD, AccountsTestCase, clock_at, code_for, make_agent
-from accounts.tests.ldap_helpers import AGENT_PASSWORD, LdapTestCase, make_ldap_agent
+from accounts.tests.ldap_helpers import AGENT_PASSWORD, LdapTestCase, ldap_login, make_ldap_agent
 from accounts.views import LOGIN_EMAIL_LIMIT
 from core.models import RateLimitBucket, SecurityEvent, StaffUser
 
@@ -208,10 +208,7 @@ class LdapLockTests(LdapTestCase):
 
     def post(self, client, at=FIXED_TIME, code=None, password=AGENT_PASSWORD):
         with clock_at(at):
-            return client.post(
-                reverse("accounts:ldap_login"),
-                {"email": self.agent.email, "password": password, "code": code or code_for(self.agent, at)},
-            )
+            return ldap_login(client, self.agent, password, code or code_for(self.agent, at))
 
     def test_verrouillage_par_un_tiers_puis_connexion_depuis_l_appareil_reconnu(self):
         client = Client()

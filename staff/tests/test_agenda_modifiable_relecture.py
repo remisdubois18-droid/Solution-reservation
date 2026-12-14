@@ -79,8 +79,8 @@ class ReasonsVisibilityTests(Base):
                 self.assertNotIn(self.CLOSURE_REASON, page)
                 self.assertNotIn(self.OPENING_REASON, page)
                 self.assertNotIn("motif", page.lower().split("<main", 1)[1])
-                self.assertIn("Fermé", page)
-                self.assertIn("Ouverture", page)
+                self.assertIn("Fermeture", page)
+                self.assertIn("Créneaux ponctuels", page)
 
     def test_lecteur(self):
         self.check_hidden(self.reader)
@@ -124,7 +124,7 @@ class ReasonsVisibilityTests(Base):
 
 
 class ClosedDayAdviceTests(Base):
-    WRONG = "ajoutez d'abord une ouverture ponctuelle"
+    WRONG = "ajoutez d'abord des créneaux ponctuels"
 
     def setUp(self):
         super().setUp()
@@ -133,7 +133,7 @@ class ClosedDayAdviceTests(Base):
     def test_heures_d_ouverture_fermees(self):
         closure = self.closure(self.at(9), self.at(18))
         page = self.text(self.actions(self.alice))
-        self.assertIn("ses heures d'ouverture sont fermées", page)
+        self.assertIn("toutes ses heures sont fermées", page)
         self.assertIn("rouvrez d'abord le créneau ou la période fermée", page)
         self.assertNotIn(self.WRONG, page)
         self.assertIn(reverse("administration:availability_closure_delete", args=[closure.pk]), page)
@@ -145,11 +145,11 @@ class ClosedDayAdviceTests(Base):
         self.assertIn("rouvrez d'abord", page)
         self.assertNotIn(self.WRONG, page)
         # L'ouverture reste possible, mais son aide dit qu'elle ne servira qu'après la réouverture.
-        self.assertIn("Ajouter une ouverture ponctuelle à partir de 13:00", page)
+        self.assertIn("Ajouter des créneaux ponctuels à partir de 13:00", page)
         self.assertIn("Une fermeture couvre cette heure", page)
         self.assertNotIn("Des créneaux en plus, proposés à toutes les familles.", page)
         # Journée entière déjà fermée : on ne propose pas de la fermer encore.
-        self.assertNotIn("Fermer toute la journée", page)
+        self.assertNotIn("Fermer ce jour-là", page)
 
     def test_journee_entiere_fermee_vue_du_jour(self):
         day_start, day_end = timeutils.day_bounds(self.day)
@@ -202,10 +202,10 @@ class HorizonAdviceTests(Base):
         self.assertIn(f"Les réservations sont ouvertes jusqu'au {timeutils.format_day(self.horizon)}", page)
         opens = self.far_day - dt.timedelta(days=30)
         self.assertIn(f"Ce jour-là le sera à partir du {timeutils.format_day(opens)}", page)
-        self.assertNotIn("ajoutez d'abord une ouverture ponctuelle", page)
+        self.assertNotIn("ajoutez d'abord des créneaux ponctuels", page)
         self.assertNotIn(reverse("staff:booking_create"), page)
         # Aide des ouvertures : leurs créneaux ne seront proposés qu'à partir de cette date.
-        self.assertIn(f"Ses créneaux ne seront proposés qu'à partir du {timeutils.format_day(opens)}", page)
+        self.assertIn(f"Ces créneaux ne seront proposés qu'à partir du {timeutils.format_day(opens)}", page)
         self.assertNotIn("Des créneaux en plus, proposés à toutes les familles.", page)
 
     def test_agenda_dit_jusqu_a_quand(self):
@@ -269,9 +269,9 @@ class ReopenNamesTests(Base):
         self.closure(day_start, self.at(9))
         self.closure(self.at(9), day_end)
         labels, _page = self.labels(self.actions(self.alice, heure="14:00"))
-        self.assertNotIn("Fermer toute la journée", labels)
+        self.assertNotIn("Fermer ce jour-là", labels)
         labels, _page = self.labels(self.actions(self.alice))
-        self.assertNotIn("Fermer toute la journée", labels)
+        self.assertNotIn("Fermer ce jour-là", labels)
         self.assertEqual(labels.count("Rouvrir toute la période fermée"), 2)
 
     def test_rendez_vous_garde_dans_le_creneau_rouvert(self):
@@ -304,7 +304,7 @@ class ClosurePiecesTests(Base):
         self.assertNotIn("à 00:00", page)
         self.assertNotIn("de 00:00", page)
         # Le premier morceau ne touche aucune heure d'ouverture : la liste le dit.
-        self.assertEqual(page.count("Aucune heure d'ouverture concernée cette semaine."), 1)
+        self.assertEqual(page.count("Aucun horaire concerné cette semaine."), 1)
 
     def test_confirmation_de_la_reouverture(self):
         day_start, day_end = timeutils.day_bounds(self.day)
@@ -401,9 +401,10 @@ class PastWeekTests(Base):
         )
 
     def test_semaine_passee_vide(self):
+        # La grille reste affichée (version 0.7.0-rc7), mais rien ne s'ajoute à une semaine passée.
         page = self.past_week()
         self.assertIn("Aucun rendez-vous cette semaine", page)
-        self.assertNotIn("agenda-grid-body", page)
+        self.assertIn("agenda-grid-body", page)
         self.assertNotIn("choisissez « Ajouter » sous le nom d'un jour", page)
         self.assertNotIn("data-day-add", page)
         self.assertNotIn("data-actions-url", page)
@@ -531,7 +532,7 @@ class PersonalBlockedSlotTests(Base):
     def test_saisie_directe_proposee(self):
         response = self.actions(self.alice, heure="15:00")
         page = plain(self.text(response))
-        self.assertIn("Ajouter un rendez-vous sur ce créneau (confirmation demandée)", page)
+        self.assertIn("Nouveau rendez-vous sur ce créneau (confirmation demandée)", page)
         self.assertIn("le créneau personnel « Réunion pédagogique » bloque cette heure", page)
         moment = timeutils.to_local(self.at(15)).isoformat()
         self.assertIn(f"creneau={moment}", page)
@@ -546,7 +547,7 @@ class PersonalBlockedSlotTests(Base):
             teacher=self.alice, starts_at=self.at(9), ends_at=self.at(18), title="Stage", created_by=self.admin
         )
         page = self.text(self.actions(self.alice))
-        self.assertIn("Ajouter un rendez-vous ce jour-là (confirmation demandée)", page)
+        self.assertIn("Nouveau rendez-vous ce jour-là (confirmation demandée)", page)
         self.assertIn("bloqués par un créneau personnel", page)
         self.assertNotIn("ajoutez d'abord une ouverture", page)
 
@@ -590,10 +591,10 @@ class ClockChangeNightTests(Base):
             url = agenda_edit.actions_url(self.alice.pk, self.dst_day, moment=slot.starts_at)
             page = plain(self.text(self.client.get(url)))
             with self.subTest(slot=slot.starts_at.isoformat()):
-                self.assertNotIn("Fermer ce créneau ce jour-là", page)
+                self.assertNotIn("Fermer ce créneau", page)
                 self.assertNotIn("debut=02:30", page)
                 self.assertIn("Ce créneau tombe pendant le changement d'heure et ne peut pas être fermé seul.", page)
-                self.assertIn("Fermer toute la journée", page)
+                self.assertIn("Fermer ce jour-là", page)
                 # Saisie d'un rendez-vous : l'instant exact, sans ambiguïté.
                 self.assertIn(f"creneau={timeutils.to_local(slot.starts_at).isoformat()}", page)
 
@@ -602,7 +603,7 @@ class ClockChangeNightTests(Base):
                     == "04:00")
         page = plain(self.text(self.client.get(agenda_edit.actions_url(self.alice.pk, self.dst_day,
                                                                        moment=slot.starts_at))))
-        self.assertIn("Fermer ce créneau ce jour-là", page)
+        self.assertIn("Fermer ce créneau", page)
         self.assertIn("debut=04:00&fin=04:30", page)
 
 

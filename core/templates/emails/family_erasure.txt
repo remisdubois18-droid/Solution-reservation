@@ -1,6 +1,6 @@
-Bonjour,
+{% texte "emails.salutation" %}
 
-À votre demande, vos données personnelles ont été effacées de l'outil de réservation des rendez-vous d'accompagnement musical. Les rendez-vous à venir suivants sont donc annulés :
+À votre demande, vos données personnelles ont été effacées de l'outil de réservation de créneaux. Les rendez-vous à venir suivants sont donc annulés :
 {% for line in lines %}
 - {{ line.day_label|capfirst_fr }}, de {{ line.start_label }} à {{ line.end_label }} ({{ line.teacher }})
 {% endfor %}

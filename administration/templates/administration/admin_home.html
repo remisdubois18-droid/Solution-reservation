@@ -1,51 +1,31 @@
 {% extends "administration/admin_base.html" %}
+{% comment %}
+« À traiter » (adresse de l'ancien accueil) : seulement ce qui demande une action, chaque ligne avec son bouton
+(administration/todo.py). Les boutons qui agissent sont de vrais formulaires POST avec jeton CSRF ; la vue visée
+revérifie les droits et revient ici (champ « next »). Rien n'y révèle les coordonnées d'une famille.
+{% endcomment %}
 {% block admin_content %}
-  <section aria-labelledby="indicators-title">
-    <h2 id="indicators-title">En bref</h2>
-    <div class="stat-grid">
-      <div class="stat-card">
-        <h3 class="stat-label">Comptes d'agents actifs</h3>
-        <p class="stat-number">{{ accounts_active }}</p>
-        <p class="stat-context">
-          {% if accounts_invited %}Dont {{ accounts_invited }} en attente de première connexion.{% else %}Tous ont activé leur compte.{% endif %}
-          {% if accounts_locked %} {{ accounts_locked }} compte{{ accounts_locked|pluralize }} verrouillé{{ accounts_locked|pluralize }}.{% endif %}
-        </p>
-        <a class="text-button" href="{% url 'administration:users' %}">Gérer les comptes</a>
-      </div>
-      <div class="stat-card">
-        <h3 class="stat-label">Professeurs proposés aux familles</h3>
-        <p class="stat-number">{{ teachers_active }}</p>
-        <p class="stat-context">Sur {{ teachers_total }} professeur{{ teachers_total|pluralize }} enregistré{{ teachers_total|pluralize }}.{% if teachers_without_schedule %} Dont {{ teachers_without_schedule }} sans aucun horaire&nbsp;: à compléter.{% endif %}</p>
-        <a class="text-button" href="{% url 'administration:teachers' %}">Gérer les professeurs</a>
-      </div>
-      <div class="stat-card">
-        <h3 class="stat-label">E-mails en attente d'envoi</h3>
-        <p class="stat-number">{{ mail_pending }}</p>
-        <p class="stat-context">{% if mail_late %}Dont {{ mail_late }} en retard de plus de 15 minutes&nbsp;: à vérifier.{% else %}Aucun retard.{% endif %}</p>
-        <a class="text-button" href="{% url 'administration:mail' %}?state=pending">Voir les e-mails en attente</a>
-      </div>
-      <div class="stat-card">
-        <h3 class="stat-label">E-mails en échec</h3>
-        <p class="stat-number{% if mail_failed %} red-text{% endif %}">{{ mail_failed }}</p>
-        <p class="stat-context">{% if mail_failed %}À vérifier&nbsp;: renvoyez ou annulez ces messages.{% else %}Aucun échec à traiter.{% endif %}</p>
-        <a class="text-button" href="{% url 'administration:mail' %}?state=failed">Voir les échecs</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="quick-section" aria-labelledby="shortcuts-title">
-    <h2 id="shortcuts-title">Accès rapides</h2>
-    <ul class="quick-links">
-      <li><a class="quick-link" href="{% url 'administration:users' %}">{% icon "users" %}<span><strong>Comptes des agents</strong><span>Rôles, habilitations, invitations, double authentification.</span></span></a></li>
-      <li><a class="quick-link" href="{% url 'administration:teachers' %}">{% icon "music" %}<span><strong>Professeurs</strong><span>Ajouter, désactiver, couleur et durée par défaut.</span></span></a></li>
-      <li><a class="quick-link" href="{% url 'administration:availability' %}">{% icon "clock" %}<span><strong>Disponibilités</strong><span>Horaires, ouvertures ponctuelles et fermetures.</span></span></a></li>
-      <li><a class="quick-link" href="{% url 'administration:lists' %}">{% icon "list" %}<span><strong>Instruments</strong><span>Liste des instruments proposés dans le formulaire de réservation.</span></span></a></li>
-      <li><a class="quick-link" href="{% url 'administration:settings' %}">{% icon "settings" %}<span><strong>Paramètres du site</strong><span>Réservation, rappels, conservation des données, mentions RGPD.</span></span></a></li>
-      <li><a class="quick-link" href="{% url 'administration:embed' %}">{% icon "arrow" %}<span><strong>Intégration</strong><span>Le code à coller pour afficher la réservation sur un autre site.</span></span></a></li>
-      <li><a class="quick-link" href="{% url 'administration:mail' %}">{% icon "mail" %}<span><strong>File des e-mails</strong><span>Suivre, renvoyer ou annuler les messages.</span></span></a></li>
-      <li><a class="quick-link" href="{% url 'administration:security' %}">{% icon "lock" %}<span><strong>Journal de sécurité</strong><span>Connexions, échecs et changements de droits.</span></span></a></li>
-      <li><a class="quick-link" href="{% url 'administration:access_log' %}">{% icon "eye" %}<span><strong>Journal des consultations</strong><span>Qui a consulté les coordonnées des familles, et quand.</span></span></a></li>
-      {% if request.user.contacts_scope == "all" %}<li><a class="quick-link" href="{% url 'administration:rgpd' %}">{% icon "info" %}<span><strong>Données personnelles (RGPD)</strong><span>Fiche de chaque inscrit&nbsp;: export ou effacement de ses données, à sa demande.{% if family_requests_pending %} <strong>{{ family_requests_pending }} demande{{ family_requests_pending|pluralize }} de famille à traiter.</strong>{% endif %}</span></span></a></li>{% endif %}
+  {% if items %}
+    <ul class="todo-list" aria-label="Points à traiter">
+      {% for item in items %}
+        <li class="todo-item todo-{{ item.kind }}">
+          <p>{{ item.text }}{% if item.link_url %} <a href="{{ item.link_url }}">{{ item.link_label }}</a>{% endif %}</p>
+          {% if item.post %}
+            <form method="post" action="{{ item.url }}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'administration:home' %}">
+              <button class="button secondary" type="submit">{{ item.action_label }}{% if item.sr_suffix %}<span class="sr-only">{{ item.sr_suffix }}</span>{% endif %}</button>
+            </form>
+          {% else %}
+            <a class="button secondary" href="{{ item.url }}">{{ item.action_label }}{% if item.sr_suffix %}<span class="sr-only">{{ item.sr_suffix }}</span>{% endif %}</a>
+          {% endif %}
+        </li>
+      {% endfor %}
     </ul>
-  </section>
+  {% else %}
+    <div class="panel empty-state todo-empty">
+      <h2>Rien à traiter pour le moment.</h2>
+      <p>Pour régler le site, ajouter un professeur ou aider un agent&nbsp;: <a href="{% url 'administration:tasks' %}">Que voulez-vous faire&nbsp;?</a></p>
+    </div>
+  {% endif %}
 {% endblock %}

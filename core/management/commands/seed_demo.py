@@ -3,9 +3,11 @@
 Usage : python manage.py seed_demo [--reset]
         python manage.py seed_demo --retirer-comptes
 
-Crée 3 professeurs fictifs avec leurs horaires, la liste de départ des instruments (core/instruments.py), quelques
+Crée 4 professeurs fictifs avec leurs horaires, la liste de départ des instruments (core/instruments.py), quelques
 rendez-vous fictifs et un compte par rôle (double authentification déjà activée) pour pouvoir tester les
-écrans sans rien configurer.
+écrans sans rien configurer. Le quatrième reprend l'exemple du propriétaire pour les durées différentes selon les
+heures (version 0.7.0-rc2) : rendez-vous de 30 minutes en général, mais le mardi de 9:00 à 12:00 des créneaux de
+15 minutes, puis de 14:00 à 16:00 des créneaux d'une heure.
 
 Mot de passe et secret de double authentification des comptes de démonstration :
 - en développement et pendant les tests (RESCO_ENV=dev ou test) : valeurs FIXES, connues de tous
@@ -28,6 +30,7 @@ compris), dans tous les environnements : c'est le dernier geste après des essai
 import base64
 import datetime as dt
 import secrets
+import unicodedata
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -61,10 +64,28 @@ FIXED_CREDENTIALS_ENVS = {"dev", "test"}
 DEMO_EMAIL_SUFFIX = ".invalid"
 DEMO_ACCOUNT_DOMAIN = "@demo.invalid"
 
+
+def demo_address(name):
+    """Adresse de notification fictive d'un professeur : prénom sans accent (« Inès Lambert » : ines@demo.invalid).
+
+    Un vrai serveur d'e-mails refuse un accent avant l'arobase : la démonstration ne doit pas en montrer."""
+    first = unicodedata.normalize("NFKD", name.split()[0].lower()).encode("ascii", "ignore").decode("ascii")
+    return f"{first}{DEMO_ACCOUNT_DOMAIN}"
+
+
+# Horaires habituels : (jour, début, fin), ou (jour, début, fin, durée d'un rendez-vous en minutes) quand ils ont leur
+# propre durée (sinon, celle du professeur).
 TEACHERS = [
-    ("Alice Martin", "Accompagnement piano", 30, "#76546e", [(1, "14:00", "17:00"), (3, "09:00", "12:00")]),
-    ("Hugo Bernard", "Accompagnement instrumental", 45, "#43796b", [(2, "14:00", "17:30"), (4, "10:00", "12:15")]),
-    ("Claire Dubois", "Accompagnement vocal", 30, "#47759a", [(0, "10:00", "12:00"), (3, "14:00", "16:00")]),
+    ("Alice Martin", "Piano", 30, "#76546e", [(1, "14:00", "17:00"), (3, "09:00", "12:00")]),
+    ("Hugo Bernard", "Cordes", 45, "#43796b", [(2, "14:00", "17:30"), (4, "10:00", "12:15")]),
+    ("Claire Dubois", "Chant", 30, "#47759a", [(0, "10:00", "12:00"), (3, "14:00", "16:00")]),
+    (
+        "Inès Lambert",
+        "Formation musicale",
+        30,
+        "#7a5520",
+        [(1, "09:00", "12:00", 15), (1, "14:00", "16:00", 60), (4, "14:00", "16:00")],
+    ),
 ]
 ACCOUNTS = [
     ("admin@demo.invalid", "Administration Démo", StaffUser.Role.ADMIN, None, "all"),
@@ -128,17 +149,18 @@ class Command(BaseCommand):
                     "default_duration": duration,
                     "color": color,
                     "position": position,
-                    "notification_email": f"{name.split()[0].lower()}@demo.invalid",
+                    "notification_email": demo_address(name),
                 },
             )
             teachers[name] = teacher
             if created:
-                for weekday, start, end in windows:
+                for weekday, start, end, *own_duration in windows:
                     WeeklyAvailability.objects.create(
                         teacher=teacher,
                         weekday=weekday,
                         start_time=dt.time.fromisoformat(start),
                         end_time=dt.time.fromisoformat(end),
+                        duration=own_duration[0] if own_duration else None,
                     )
         if fixed:
             password, totp_secret = DEMO_PASSWORD, DEMO_TOTP_SECRET
@@ -177,13 +199,13 @@ class Command(BaseCommand):
             self.stdout.write(f"Mot de passe : {password}   Secret TOTP : {totp_secret}")
             self.stdout.write(
                 "Notez-les maintenant : ils ne seront plus affichés. Après les essais, supprimez ces comptes : "
-                "manage.py seed_demo --retirer-comptes (sur le serveur : sudo resco-manage seed_demo --retirer-comptes)"
+                "manage.py seed_demo --retirer-comptes (sur le serveur : resco-manage seed_demo --retirer-comptes)"
             )
         else:
             self.stdout.write(
                 "Comptes déjà présents : leur mot de passe n'a pas changé. Pour en obtenir un nouveau : "
-                "manage.py seed_demo --retirer-comptes, puis manage.py seed_demo (sur le serveur : sudo resco-manage "
-                "seed_demo --retirer-comptes, puis sudo resco-manage seed_demo)."
+                "manage.py seed_demo --retirer-comptes, puis manage.py seed_demo (sur le serveur : resco-manage "
+                "seed_demo --retirer-comptes, puis resco-manage seed_demo)."
             )
 
     def _refuse_real_data(self):
@@ -243,7 +265,7 @@ class Command(BaseCommand):
         if StaffUser.objects.filter(email__iendswith=DEMO_ACCOUNT_DOMAIN).exists():
             note += (
                 " Supprimez les comptes de démonstration de cette base avec la commande "
-                "« manage.py seed_demo --retirer-comptes » (sur le serveur : sudo resco-manage seed_demo "
+                "« manage.py seed_demo --retirer-comptes » (sur le serveur : resco-manage seed_demo "
                 "--retirer-comptes)."
             )
         return note

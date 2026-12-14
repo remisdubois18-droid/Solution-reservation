@@ -97,7 +97,7 @@ class IdleTimeoutTests(IdleTestCase):
         self.advance(minutes=31)
         self.agenda()
         with ldap_settings():
-            response = self.client.get(reverse("accounts:ldap_login"))
+            response = self.client.get(reverse("accounts:login"))
         self.assertContains(response, "Votre session a expiré par inactivité")
 
     def test_formulaire_envoye_apres_expiration(self):
@@ -197,11 +197,12 @@ class SettingsFormTests(IdleTestCase):
         self.login()
 
     def post_settings(self, value):
-        return self.client.post(reverse("administration:settings"), settings_data(staff_idle_minutes=value))
+        return self.client.post(reverse("administration:data_settings", kwargs={"subject": "connexions"}), settings_data(staff_idle_minutes=value))
 
     def test_champ_present_dans_une_section_a_part(self):
-        response = self.client.get(reverse("administration:settings"))
-        self.assertContains(response, "Sécurité de l&#x27;espace agents")
+        response = self.client.get(reverse("administration:data_settings", kwargs={"subject": "connexions"}))
+        # Page « Sécurité des connexions », rangée dans « Données et sécurité » (version 0.7.0-rc2).
+        self.assertContains(response, "<h1>Sécurité des connexions</h1>", html=True)
         self.assertContains(response, 'name="staff_idle_minutes"')
         self.assertContains(response, 'aria-describedby="aide-staff_idle_minutes"')
 
@@ -215,7 +216,7 @@ class SettingsFormTests(IdleTestCase):
 
     def test_valeur_enregistree_et_journalisee(self):
         response = self.post_settings("45")
-        self.assertRedirects(response, reverse("administration:settings"))
+        self.assertRedirects(response, reverse("administration:data_settings", kwargs={"subject": "connexions"}))
         self.assertEqual(SiteSettings.load().staff_idle_minutes, 45)
         event = SecurityEvent.objects.get(kind="admin_settings_updated")
         self.assertEqual(event.detail["changes"]["staff_idle_minutes"], {"old": 30, "new": 45})

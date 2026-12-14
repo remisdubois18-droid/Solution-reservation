@@ -162,21 +162,20 @@ class LocalAccountsUnchangedTests(OidcTestCase):
         url = reverse("accounts:invitation", kwargs={"uidb64": uid, "token": default_token_generator.make_token(user)})
         self.assertEqual(self.client.get(url).status_code, 200)
 
-    def test_compte_microsoft_sur_la_page_de_l_annuaire(self):
+    def test_compte_microsoft_sur_la_page_commune_annuaire_active(self):
         agent = make_oidc_agent(self.provider)
         with ldap_settings():
-            response = self.client.post(
-                reverse("accounts:ldap_login"), {"email": agent.email, "password": "x", "code": "123456"}
-            )
+            response = self.client.post(reverse("accounts:login"), {"email": agent.email, "password": "x"})
         self.assertContains(response, "Identifiants incorrects")
 
 
 class CoexistenceTests(OidcTestCase):
-    def test_les_deux_liens_coexistent(self):
+    def test_lien_microsoft_avec_l_annuaire_active(self):
+        """Annuaire activé : ses comptes se connectent sur la page commune ; seul le lien Microsoft s'y ajoute."""
         with ldap_settings():
             html = self.client.get(reverse("accounts:login")).content.decode()
         self.assertIn(reverse("accounts:oidc_login"), html)
-        self.assertIn(reverse("accounts:ldap_login"), html)
+        self.assertNotIn("/gestion/connexion-annuaire", html)
 
     def test_un_compte_de_l_annuaire_ne_peut_pas_entrer_par_microsoft(self):
         from accounts.tests.ldap_helpers import make_ldap_agent
