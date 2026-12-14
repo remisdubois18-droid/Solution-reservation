@@ -1161,6 +1161,28 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
   `docs/maquette/captures-0.7.0-rc3/` (avec son `README.md`).
 
+### Version 0.7.0-rc11 : ce qui change pour un développeur
+
+Onzième version candidate : la 0.7.0-rc10, plus trois scripts de réglage séparés. Aucune migration.
+
+- **`deploy/regler-ouverture.sh`, `deploy/regler-annuaire.sh`, `deploy/regler-systeme.sh`** : enveloppes minces
+  (aide propre, puis `exec deploy/assistant.sh --partie <partie> "$@"`). Toute la logique reste dans
+  `deploy/assistant.sh`, pour que les questions, contrôles et messages soient ceux de l'installation complète.
+- **`deploy/assistant.sh`** : option `--partie annuaire|ouverture|systeme` ; `main` fait les contrôles et la lecture des
+  réponses (ou des réglages en place), puis appelle `partie_annuaire`, `partie_ouverture` ou `partie_systeme`.
+  Nouvelles fonctions : `installation_en_place`, `confirmer`, `bilan_partie`, `redemarrer_application`,
+  `frontal_en_place`, `meme_liste`, `ecrire_site_nginx` (site nginx réécrit d'après `resco.conf` ou
+  `resco-frontal.conf`, ancien gardé en `resco.avant-<date>`, tout remis si `nginx -t` refuse), `paquet_installe`,
+  `base_presente`, liste `PAQUETS_SYSTEME`. `bilan` cite `SCRIPT_A_RELANCER`. Dans `demander`, la réponse `aucun`
+  efface une valeur proposée quand le validateur accepte le vide. Journal : `/root/resco-regler-<partie>-<date>.log`.
+- **`deploy/desinstaller.sh`** : `ecrire_reglages_gardes` ne s'arrête plus (pipefail) quand `/etc/hosts` n'a pas de
+  ligne de l'assistant pour le contrôleur de l'annuaire.
+- **`scripts/build_release.sh`** : les trois scripts font partie des fichiers indispensables de l'archive.
+- **Tests** : `scripts/tests/test_assistant.sh`, partie 14 (enveloppes, passage derrière le relais et retour, refus de
+  nginx, changement de nom, annuaire seul, système seul) ; `scripts/tests/test_desinstaller.sh` (réglages en place
+  sans ligne dans `/etc/hosts`).
+- **Ordre des versions** : 0.7.0-rc10 < 0.7.0-rc11 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
 ### Version 0.7.0-rc10 : ce qui change pour un développeur
 
 Dixième version candidate : la 0.7.0-rc9, plus une seule page de connexion pour les comptes locaux et les comptes de

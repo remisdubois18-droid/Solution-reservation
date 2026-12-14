@@ -14,6 +14,42 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.7.0-rc11] - 2026-12-14
+
+> **Onzième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc10, plus **trois
+> scripts de réglage séparés**, pour refaire une partie de l'installation sans relancer l'installation complète.
+> **Aucune migration.** Elle n'est pas destinée à la production tant que la recette n'est pas terminée.
+
+### Ajouté
+
+- `deploy/regler-ouverture.sh` : règle seulement l'**ouverture vers l'extérieur** d'un site installé : nom de domaine,
+  relais (frontal) de la DSI devant le serveur, réseau d'administration SSH et pare-feu, réseau de la supervision,
+  certificat HTTPS. Passer derrière le relais, ou revenir sans relais, réécrit le site nginx d'après le modèle livré
+  (l'ancien fichier est gardé à côté, `resco.avant-<date>`) et retire ou remet le refus des noms inconnus ; tout est
+  remis comme avant si nginx refuse. Fin : vérifications et informations pour la personne qui gère le relais.
+- `deploy/regler-annuaire.sh` : règle seulement la **connexion des agents par l'annuaire** (mêmes questions que
+  l'assistant, réglages en place proposés, mot de passe du compte de service jamais affiché), redémarre
+  l'application et contrôle la connexion (`ldap_check` et contrôle dans les conditions réelles du service).
+- `deploy/regler-systeme.sh` : prépare ou remet en état seulement le **système** (Debian 13, paquets python3,
+  python3-venv, postgresql, nginx, curl, openssl, ca-certificates, nftables, iproute2 ; Python 3.13 ; PostgreSQL
+  démarré ; heure synchronisée ; mises à jour de sécurité automatiques), puis vérifie tout, y compris, si Rendevo est
+  installé, sa base, nginx, l'application et `/sante`. Utilisable avant l'installation.
+- Ces trois scripts lancent l'assistant avec la nouvelle option `--partie ouverture|annuaire|systeme` ; chacun a son
+  journal (`/root/resco-regler-<partie>-<date>.log`), son récapitulatif à confirmer et accepte `--reponses FICHIER`.
+  L'installation complète (`./deploy/assistant.sh`) fait toujours tout en une fois.
+- Aux questions de l'assistant, « aucun » efface une valeur proposée entre crochets, là où une réponse vide est
+  permise (par exemple : plus de relais de la DSI devant le serveur).
+
+### Corrigé
+
+- `deploy/desinstaller.sh --reglages-seulement` (lecture des réglages en place quand on relance l'assistant) s'arrêtait
+  sans rien écrire quand le contrôleur de l'annuaire était trouvé par le DNS (aucune ligne de l'assistant dans
+  `/etc/hosts`) : les réglages en place n'étaient alors pas proposés.
+
+### Mise à jour
+
+- Aucune migration, aucune variable nouvelle. Retour vers la 0.7.0-rc10 sans perte.
+
 ## [0.7.0-rc10] - 2026-12-11
 
 > **Dixième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc9, plus **une seule

@@ -727,6 +727,100 @@ verif_annuaire 1 1
     ok "ldap_check en échec : ✗, avec la raison affichée" || fail "échec ldap_check : $OUT"
 unset RESCO_HOSTS_FILE RESCO_SYSTEMD_DIR RESCO_NGINX_DIR
 
+echo "== 14. Réglages séparés après l'installation : ouverture, annuaire, système (deploy/regler-*.sh)"
+for partie in ouverture annuaire systeme; do
+    [[ -x "$REPO/deploy/regler-$partie.sh" ]] && grep -q -- "--partie $partie \"\$@\"" "$REPO/deploy/regler-$partie.sh" &&
+        "$REPO/deploy/regler-$partie.sh" --aide | grep -q "SEULEMENT" &&
+        ok "deploy/regler-$partie.sh : aide, et lance l'assistant pour cette partie seulement" || fail "deploy/regler-$partie.sh"
+done
+OUT="$("$REPO/deploy/assistant.sh" --partie autre 2>&1)"
+[[ "$OUT" == *"--partie attend annuaire, ouverture ou systeme"* ]] && ok "partie inconnue : refusée" || fail "partie inconnue : $OUT"
+for partie in ouverture annuaire; do
+    OUT="$(RESCO_ENV_FILE="$WORK/absent.env" RESCO_PREFIX="$WORK/absent" bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; "partie_$2"' _ "$REPO" "$partie" 2>&1 </dev/null)"
+    [[ "$OUT" == *"lancez d'abord l'installation complète"* ]] && ok "$partie sans installation : dit quoi faire" || fail "$partie sans installation : $OUT"
+done
+run 'REP=(); INTERACTIF=1; demander FRONTAL "Relais" "10.1.10.33" v_frontal <<<"aucun"; printf "[%s]" "${REP[FRONTAL]}"
+    unset "REP[FRONTAL]"; demander FRONTAL "Relais" "10.1.10.33" v_frontal <<<""; printf "[%s]" "${REP[FRONTAL]}"
+    INTERACTIF=0; demander DOMAINE "Nom" "aucun" v_domaine'
+[[ "$OUT" == *"[][10.1.10.33]"*"Réponse invalide"* ]] && ok "« aucun » efface une valeur proposée, seulement là où le vide est permis" || fail "aucun : $OUT"
+
+# Ouverture : passage DERRIÈRE le relais de la DSI, puis retour sans relais (faux système de la partie 10).
+prepare_site rdv.ville.fr
+cp "$REPO/deploy/nginx/resco-noms-inconnus.conf" "$CD/nginx/sites-available/resco-noms-inconnus"
+ln -sfn "$CD/nginx/sites-available/resco-noms-inconnus" "$CD/nginx/sites-enabled/resco-noms-inconnus"
+rm -rf "$CD/opt/releases/0.4.0"
+mkdir -p "$CD/opt/releases/0.4.0"
+ln -sfn "$REPO/deploy" "$CD/opt/releases/0.4.0/deploy"
+ln -sfn "$CD/opt/releases/0.4.0" "$CD/opt/current"
+ouverture() {  # ouverture RÉPONSES : partie_ouverture à l'écran, sans pare-feu (PREPARATION=0)
+    OUT="$(printf '%b' "$1" | PATH="$CD/bin:$PATH" RESCO_ENV_FILE="$CD/resco.env" RESCO_USER=root RESCO_NGINX_DIR="$CD/nginx" \
+        RESCO_TLS_DIR="$CD/tls" RESCO_PREFIX="$CD/opt" RESCO_BACKUP_DIR="$CD" RESCO_ASSUME_YES=1 RESCO_SKIP_APT=1 \
+        bash -c '. "$1/deploy/assistant.sh"; verifications() { echo "(vérifications)"; }; afficher_infos_relais() { echo "(infos relais)"; }
+            INTERACTIF=1; PREPARATION=0; partie_ouverture' _ "$REPO" 2>&1)"
+    RC=$?
+}
+ouverture '\n10.1.10.33\n\n'
+SITE="$CD/nginx/sites-available/resco"
+[[ "$RC" -eq 0 ]] && grep -qx '    set_real_ip_from 10.1.10.33;' "$SITE" && ! grep -qE '^[[:space:]]*listen[[:space:]]+443' "$SITE" &&
+    grep -q 'server_name rdv.ville.fr;' "$SITE" && [[ ! -e "$CD/nginx/sites-enabled/resco-noms-inconnus" ]] &&
+    compgen -G "$SITE.avant-*" >/dev/null && [[ "$OUT" == *"Relais de la DSI : aucun, remplacé par : 10.1.10.33"* && "$OUT" == *"(infos relais)"* ]] &&
+    ok "ouverture : passage derrière le relais (HTTP, adresse du relais, noms inconnus retirés, ancien site gardé)" || fail "derrière le relais : $RC $OUT"
+ouverture '\n\n\n'
+[[ "$RC" -eq 0 && "$OUT" != *"Relais de la DSI : "*"remplacé"* ]] && grep -qx '    set_real_ip_from 10.1.10.33;' "$SITE" &&
+    ok "ouverture relancée avec Entrée : relais en place gardé" || fail "relance : $RC $OUT"
+ouverture '\naucun\n\n\n'
+[[ "$RC" -eq 0 ]] && grep -qE '^[[:space:]]*listen[[:space:]]+443' "$SITE" && ! grep -q 'set_real_ip_from' "$SITE" &&
+    [[ -L "$CD/nginx/sites-enabled/resco-noms-inconnus" ]] && openssl x509 -in "$CD/tls/fullchain.pem" -noout -checkhost rdv.ville.fr | grep -q 'does match' &&
+    ok "ouverture : retour sans relais (HTTPS par nginx, certificat, refus des noms inconnus)" || fail "retour sans relais : $RC $OUT"
+cp "$SITE" "$CD/site-avant"
+touch "$CD/nginx-refuse"
+ouverture '\n10.1.10.33\n\n'
+rm -f "$CD/nginx-refuse"
+[[ "$RC" -ne 0 && "$OUT" == *"remis comme avant"* ]] && cmp -s "$SITE" "$CD/site-avant" && [[ -L "$CD/nginx/sites-enabled/resco-noms-inconnus" ]] &&
+    ok "ouverture : nginx refuse le nouveau site, tout est remis comme avant" || fail "refus de nginx : $RC $OUT"
+ouverture 'rdv2.ville.fr\n\n\n\n'
+[[ "$RC" -eq 0 ]] && grep -qx 'RESCO_SITE_URL=https://rdv2.ville.fr' "$CD/resco.env" && grep -q 'server_name rdv2.ville.fr;' "$SITE" &&
+    ok "ouverture : changement du nom du site" || fail "changement de nom : $RC $OUT"
+
+# Annuaire seul : questions de l'annuaire seulement (pas de « la régler ? »), enregistrement, vérification.
+printf 'RESCO_ENV=production\nRESCO_SITE_URL=https://rdv.ville.fr\n' >"$CD/resco.env"
+mkdir -p "$CD/nginx/snippets" "$CD/systemd"
+cp "$REPO/deploy/nginx/resco-http.inc" "$CD/nginx/snippets/resco-http.inc"
+ESSAI_COMPTE="essai-$RANDOM-$RANDOM-compte"
+OUT="$(printf 'ldap://srv-ad.ville.fr\noui\n192.0.2.10\nCN=svc,DC=ville,DC=fr\n%s\nDC=ville,DC=fr\n\n\nmail\n0\n' "$ESSAI_COMPTE" |
+    PATH="$CD/bin:$PATH" RESCO_ENV_FILE="$CD/resco.env" RESCO_USER=root RESCO_NGINX_DIR="$CD/nginx" RESCO_PREFIX="$CD/opt" \
+    RESCO_HOSTS_FILE="$CD/hosts" RESCO_SYSTEMD_DIR="$CD/systemd" RESCO_ASSUME_YES=1 \
+    bash -c '. "$1/deploy/assistant.sh"; verifier_annuaire() { echo "(ldap_check)"; }; INTERACTIF=1; partie_annuaire' _ "$REPO" 2>&1)"
+RC=$?
+[[ "$RC" -eq 0 && "$OUT" != *"la modifier ?"* && "$OUT" != *"Régler maintenant"* && "$OUT" == *"(ldap_check)"* ]] &&
+    grep -qx 'RESCO_LDAP_URI=ldap://srv-ad.ville.fr:389' "$CD/resco.env" && grep -qx 'RESCO_LDAP_TLS=non' "$CD/resco.env" &&
+    grep -q '^192.0.2.10  srv-ad.ville.fr' "$CD/hosts" && [[ "$OUT" != *"$ESSAI_COMPTE"* ]] &&
+    [[ "$OUT" == *"Connexion des agents par l'annuaire réglée"* ]] &&
+    ok "annuaire seul : questions de l'annuaire, réglage enregistré, contrôle, réponse secrète jamais affichée" || fail "annuaire seul : $RC $OUT"
+
+# Système seul : paquets, Python, PostgreSQL, heure, mises à jour, vérifications (faux outils du système).
+SY="$WORK/systeme"
+mkdir -p "$SY/bin"
+printf '#!/bin/sh\necho "install ok installed"\n' >"$SY/bin/dpkg-query"
+printf '#!/bin/sh\ncase "$1" in show) echo yes ;; esac\nexit 0\n' >"$SY/bin/timedatectl"
+for cmd in systemctl pg_isready psql pg_dump pg_restore runuser; do printf '#!/bin/sh\nexit 0\n' >"$SY/bin/$cmd"; done
+chmod 755 "$SY/bin/"*
+systeme() {
+    OUT="$(printf '\nnon\n' | PATH="$SY/bin:$PATH" RESCO_ENV_FILE="$WORK/absent.env" RESCO_PREFIX="$WORK/absent" RESCO_SKIP_APT=1 \
+        RESCO_ASSUME_YES=1 bash -c '. "$1/deploy/assistant.sh"; python3() { if [[ "$1" == "-c" ]]; then return 0; fi; echo "Python 3.13.5"; }
+            INTERACTIF=1; partie_systeme' _ "$REPO" 2>&1)"
+    RC=$?
+}
+systeme
+[[ "$RC" -eq 0 && "$OUT" == *"✓ Paquets Debian présents : python3 python3-venv postgresql nginx"* && "$OUT" == *"✓ Python 3.13"* &&
+    "$OUT" == *"✓ PostgreSQL accepte les connexions"* && "$OUT" == *"✓ Heure synchronisée"* &&
+    "$OUT" == *"! Mises à jour de sécurité automatiques : non"* && "$OUT" == *"Rendevo n'est pas encore installé"* ]] &&
+    ok "système seul : paquets, Python 3.13, PostgreSQL, heure ; avant l'installation, base et site pas encore contrôlés" || fail "système seul : $RC $OUT"
+printf '#!/bin/sh\nexit 1\n' >"$SY/bin/dpkg-query"
+systeme
+[[ "$OUT" == *"✗ Paquets Debian présents : manquent python3 "* && "$OUT" == *"relancez ./deploy/regler-systeme.sh"* ]] &&
+    ok "système seul : paquet manquant signalé, avec le script à relancer" || fail "paquet manquant : $OUT"
+
 echo
 if [[ "$FAILURES" -eq 0 ]]; then
     echo "TOUS LES CONTRÔLES PASSENT"

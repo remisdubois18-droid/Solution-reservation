@@ -443,6 +443,15 @@ done
     "$(sed -n 's/^ANNUAIRE_AUTORITE=//p' "$EN_PLACE")" == "$S/etc/resco/ldap-ca.pem" ]] && ! grep -q 'valeur-secrete' "$EN_PLACE" &&
     ok "--reglages-seulement : relais, administrateur, autorité en place, aucun mot de passe" || fail "réglages en place : $(cat "$EN_PLACE")"
 
+# Contrôleur trouvé par le DNS (aucune ligne de l'assistant dans /etc/hosts) : les réglages sont écrits quand même.
+grep -vF "$MARK_HOSTS" "$S/hosts" >"$WORK/hosts.sans" && cat "$WORK/hosts.sans" >"$S/hosts"
+rm -f "$EN_PLACE"
+OUT="$(faux_serveur "$REPO/deploy/desinstaller.sh" --reglages-seulement "$EN_PLACE" </dev/null 2>&1)"; RC=$?
+[[ "$RC" -eq 0 ]] && grep -qx 'ANNUAIRE=oui' "$EN_PLACE" && grep -qx 'ANNUAIRE_IP=' "$EN_PLACE" && grep -q '^ADMIN_EMAIL=' "$EN_PLACE" &&
+    ok "--reglages-seulement sans ligne du contrôleur dans /etc/hosts : réglages écrits, adresse vide" ||
+    fail "sans ligne dans /etc/hosts ($RC) : $OUT $(cat "$EN_PLACE" 2>/dev/null)"
+installer_faux_serveur
+
 # assistant_installe 'code' : fonctions de l'assistant chargées, sur le faux serveur installé ; OUT.
 assistant_installe() {
     OUT="$(faux_serveur bash -c '. "$1/deploy/assistant.sh"; set +e; lire_reglages_gardes 2>/dev/null

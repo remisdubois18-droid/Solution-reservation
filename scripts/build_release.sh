@@ -210,7 +210,8 @@ tar -C "$REPO_DIR" --null -T "$RUNTIME_LIST" -cf - | tar -C "$STAGE" -xf -
 if grep -rlE --include='*.py' '^[[:space:]]*(from|import)[[:space:]]+[A-Za-z_.]*\.tests([.[:space:]]|$)' "$STAGE" >&2; then
     die "Un fichier de l'archive d'installation importe un module de tests (voir ci-dessus) : ajoutez-le à EXCLUDE."
 fi
-for required in deploy/assistant.sh deploy/install.sh deploy/upgrade.sh deploy/rollback.sh scripts/backup.sh scripts/restore.sh \
+for required in deploy/assistant.sh deploy/regler-ouverture.sh deploy/regler-annuaire.sh deploy/regler-systeme.sh \
+    deploy/install.sh deploy/upgrade.sh deploy/rollback.sh scripts/backup.sh scripts/restore.sh \
     manage.py requirements.txt VERSION \
     LICENSE THIRD-PARTY-NOTICES.md docs/juridique/README.md docs/juridique/convention-mise-a-disposition.md; do
     [[ -e "$STAGE/$required" ]] || die "Fichier indispensable absent de l'archive : $required (les pièces juridiques LICENSE, THIRD-PARTY-NOTICES.md et docs/juridique/ doivent être validées dans git)"

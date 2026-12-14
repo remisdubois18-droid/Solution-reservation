@@ -3,7 +3,7 @@
 # Rendevo — assistant d'installation : TOUT installer sur un serveur Debian 13 neuf, en une commande.
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
-#     tar xzf resco-0.7.0-rc10.tar.gz && cd resco-0.7.0-rc10
+#     tar xzf resco-0.7.0-rc11.tar.gz && cd resco-0.7.0-rc11
 #     ./deploy/assistant.sh                              questions à l'écran, puis installation
 #     ./deploy/assistant.sh --reponses /root/reponses.conf    sans aucune question (automatique)
 #     ./deploy/assistant.sh --modele > reponses.conf          modèle du fichier de réponses, à remplir
@@ -30,6 +30,11 @@
 #   --changer-domaine    change seulement le nom du site d'une installation existante (par exemple pour ouvrir au
 #                        public un essai installé sur l'adresse IP du serveur) : adresse des liens envoyés par e-mail,
 #                        nom accepté par le site, configuration nginx et certificat
+#   --partie PARTIE      refait UNE partie seulement, sur une installation existante (sauf « systeme ») :
+#                        ouverture (nom du site, relais de la DSI, pare-feu, supervision, certificat), annuaire
+#                        (connexion des agents par l'annuaire), systeme (paquets Debian, Python, PostgreSQL, heure,
+#                        mises à jour). Plus simple : deploy/regler-ouverture.sh, deploy/regler-annuaire.sh,
+#                        deploy/regler-systeme.sh, qui la lancent
 #   --oui                ne demande pas de confirmer le récapitulatif
 #   --aide               affiche cette aide
 #
@@ -86,6 +91,10 @@ CONTACT_EMAIL_PUBLIE="conservatoire-accueil@agglo-montlucon.fr"
 RESULTATS_OK=0
 RESULTATS_KO=0
 RESULTATS_REMARQUES=0
+# Script à relancer après un échec (bilan) : l'assistant, ou le réglage séparé qui vient d'être lancé (deploy/regler-*.sh).
+SCRIPT_A_RELANCER="./deploy/assistant.sh"
+# Partie à refaire seule (option --partie, utilisée par deploy/regler-*.sh) : vide = installation complète.
+PARTIE=""
 
 usage() {
     sed -n '3,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | head -n -1
@@ -380,6 +389,9 @@ demander() {
                 fi
                 reponse="$(trim "$reponse")"
                 REP[$cle]="${reponse:-$defaut}"
+                # « aucun » efface une valeur proposée entre crochets, pour une question où le vide est permis
+                # (par exemple : plus de relais de la DSI devant le serveur).
+                if [[ "${reponse,,}" == "aucun" ]] && "$validateur" ""; then REP[$cle]=""; fi
             else
                 REP[$cle]="$defaut"
             fi
@@ -1579,6 +1591,328 @@ verifier_annuaire() {
     fi
 }
 
+# --- Réglages séparés : deploy/regler-ouverture.sh, deploy/regler-annuaire.sh, deploy/regler-systeme.sh -------
+# Chacun refait UNE partie de l'installation, sans toucher au reste : il pose seulement ses questions (réglages en place
+# proposés entre crochets), affiche un récapitulatif à confirmer, applique, puis vérifie. L'installation complète
+# (./deploy/assistant.sh, sans option) continue de tout faire en une fois.
+
+# installation_en_place : la version en service ; arrêt si Rendevo n'est pas encore installé.
+installation_en_place() {
+    local release
+    release="$(current_release)"
+    [[ -n "$release" && -r "$RESCO_ENV_FILE" ]] ||
+        die "Rendevo n'est pas encore installé sur ce serveur : lancez d'abord l'installation complète (./deploy/assistant.sh)."
+    printf '%s' "$release"
+}
+
+# confirmer QUESTION : demande confirmation à l'écran (sauf --oui ou fichier de réponses) ; « non » : rien n'est modifié.
+confirmer() {
+    if [[ "$INTERACTIF" == "1" && "${RESCO_ASSUME_YES:-0}" != "1" ]]; then
+        ask_yes_no "$1" o || die "Abandon : rien n'a été modifié."
+    fi
+}
+
+# bilan_partie TITRE : vérifications réussies et échecs, pour un réglage séparé.
+bilan_partie() {
+    local remarques=""
+    if [[ "$RESULTATS_REMARQUES" -gt 0 ]]; then remarques="    Remarques : $RESULTATS_REMARQUES (! ci-dessus)"; fi
+    printf '\n  Vérifications réussies : %s    Échecs : %s%s\n' "$RESULTATS_OK" "$RESULTATS_KO" "$remarques" >&2
+    if [[ "$RESULTATS_KO" -gt 0 ]]; then
+        printf '  Échec (✗ ci-dessus) : relancez %s et corrigez la réponse en cause (Entrée garde les autres).\n' "$SCRIPT_A_RELANCER" >&2
+    fi
+    printf '\n  %s\n\n' "$1" >&2
+}
+
+# redemarrer_application : relit resco.env, redémarre l'application et attend qu'elle réponde.
+redemarrer_application() {
+    load_env_file "$RESCO_ENV_FILE"
+    systemctl restart resco.service
+    wait_health 30 2 || die "L'application ne répond plus après le réglage : journalctl -u resco -n 100 --no-pager"
+}
+
+# --- Annuaire seul ---
+partie_annuaire() {
+    local release
+    release="$(installation_en_place)"
+    step "2/4 Vos réponses : connexion des agents par l'annuaire"
+    # Ce script n'existe que pour régler l'annuaire : la question « la régler / la modifier ? » est déjà répondue.
+    if [[ ! -v "REP[ANNUAIRE]" ]]; then REP[ANNUAIRE]=oui; fi
+    demander_annuaire
+    if [[ "${REP[ANNUAIRE]}" != "oui" ]]; then
+        log_info "ANNUAIRE=non : rien n'est modifié. Pour retirer la connexion par l'annuaire : docs/exploitation/annuaire-ldap.md, §16."
+        return 0
+    fi
+    recapitulatif
+    confirmer "Enregistrer cette connexion par l'annuaire ?"
+
+    step "3/4 Réglage"
+    jeton_masque_par_nginx ||
+        die "Connexion par l'annuaire NON réglée : $NGINX_DIR/snippets/resco-http.inc (adapté à la main) ne masque pas, dans le journal de nginx, le jeton du lien d'activation envoyé aux agents. Reportez-y la ligne « mdp_debut » de $release/deploy/nginx/resco-http.inc, puis : nginx -t && systemctl reload nginx, et relancez ce script (annuaire-ldap.md, §8, étape 1)."
+    regler_annuaire "$release"
+    redemarrer_application
+
+    step "4/4 Vérifications"
+    set +e
+    systemctl is-active --quiet resco.service
+    resultat $? "Application en service (resco.service)"
+    wait_health 5 2 2>/dev/null
+    resultat $? "Contrôle de santé /sante (application et pages)"
+    verifier_annuaire "$release"
+    set -e
+    SCRIPT_A_RELANCER="./deploy/regler-annuaire.sh"
+    bilan_partie "Connexion des agents par l'annuaire réglée : https://$(domaine_configure)/gestion/connexion (même page pour les comptes locaux)."
+}
+
+# --- Ouverture vers l'extérieur seule ---
+
+# frontal_en_place : adresses du relais de la DSI auxquelles le site nginx fait confiance (« a,b »), vide en mode
+# standard (nginx gère HTTPS lui-même).
+frontal_en_place() {
+    local site="$NGINX_DIR/sites-available/resco"
+    [[ -f "$site" ]] || return 0
+    frontal_adresses_relais "$site" | tr -d ' '
+}
+
+# meme_liste "a,b" "b,a" : 0 si les deux listes d'adresses contiennent les mêmes éléments.
+meme_liste() {
+    [[ "$(tr ',' '\n' <<<"$1" | sed '/^$/d' | sort -u)" == "$(tr ',' '\n' <<<"$2" | sed '/^$/d' | sort -u)" ]]
+}
+
+# ecrire_site_nginx VERSION NOM FRONTAL : réécrit le site nginx d'après le modèle livré : derrière le relais de la DSI
+# (FRONTAL = ses adresses : HTTP seulement, le relais gère le certificat) ou en mode standard (FRONTAL vide : nginx gère
+# HTTPS). L'ancien fichier est gardé à côté (resco.avant-<date>) ; tout est remis comme avant si nginx refuse.
+ecrire_site_nginx() {
+    local release="$1" nom="$2" frontal="$3" site="$NGINX_DIR/sites-available/resco" modele lignes="" ip sauvegarde
+    local inconnus_avant=0
+    local -a adresses=()
+    if [[ -n "$frontal" ]]; then modele="$release/deploy/nginx/resco-frontal.conf"; else modele="$release/deploy/nginx/resco.conf"; fi
+    [[ -f "$modele" ]] || die "Modèle nginx introuvable : $modele."
+    if [[ -n "$frontal" ]]; then
+        IFS=',' read -r -a adresses <<<"$frontal"
+        for ip in "${adresses[@]}"; do
+            ip="$(trim "$ip")"
+            if [[ -n "$ip" ]]; then lignes+="    set_real_ip_from $ip;"$'\n'; fi
+        done
+    fi
+    if nginx_unknown_names_enabled; then inconnus_avant=1; fi
+    sauvegarde=""
+    if [[ -f "$site" ]]; then
+        sauvegarde="$site.avant-$(date +%Y%m%d-%H%M%S)"
+        cp -p "$site" "$sauvegarde"
+    fi
+    NAME="$nom" LINES="$lignes" awk '
+        /# @FRONTAUX@/ { printf "%s", ENVIRON["LINES"]; next }
+        { gsub(/reservation\.exemple\.fr/, ENVIRON["NAME"]); print }' "$modele" >"$site"
+    chmod 0644 "$site"
+    ln -sfn "$site" "$NGINX_DIR/sites-enabled/resco"
+    if [[ -n "$frontal" ]]; then
+        # Derrière le relais, c'est lui qui reçoit tous les noms : le refus des noms inconnus n'a plus lieu d'être ici.
+        nginx_unknown_names_disable
+    else
+        if [[ "${REP[CERTIFICAT]:-temporaire}" != "dsi" ]] && { [[ ! -f "$TLS_DIR/fullchain.pem" || ! -f "$TLS_DIR/privkey.pem" ]] ||
+            ! certificat_couvre "$TLS_DIR/fullchain.pem" "$nom"; }; then
+            creer_certificat_temporaire "$nom"
+        fi
+        if ! est_adresse_ip "$nom"; then
+            nginx_unknown_names_install "$release"
+            nginx_unknown_names_enable
+            if ! nginx -t >/dev/null 2>&1 && [[ "$inconnus_avant" == "0" ]]; then
+                nginx_unknown_names_disable
+                log_warn "Un autre site de la machine est déjà le site « par défaut » de nginx : refus des noms inconnus non activé."
+            fi
+        fi
+    fi
+    if ! nginx -t; then
+        if [[ -n "$sauvegarde" ]]; then cp -p "$sauvegarde" "$site"; else rm -f -- "$site" "$NGINX_DIR/sites-enabled/resco"; fi
+        if [[ "$inconnus_avant" == "1" ]]; then nginx_unknown_names_enable; else nginx_unknown_names_disable; fi
+        die "nginx refuse le nouveau site (détail ci-dessus) : tout a été remis comme avant, le site fonctionne comme avant."
+    fi
+    systemctl reload nginx
+    if [[ -n "$frontal" ]]; then
+        log_info "Site nginx passé DERRIÈRE le relais de la DSI ($frontal) : HTTP, port 80 ; le relais gère le certificat HTTPS. Ancien fichier : ${sauvegarde:-aucun}."
+    else
+        log_info "Site nginx passé en mode standard : nginx gère HTTPS (ports 80 et 443). Ancien fichier : ${sauvegarde:-aucun}."
+    fi
+}
+
+partie_ouverture() {
+    local release ancien frontal_avant
+    release="$(installation_en_place)"
+    ancien="$(domaine_configure)"
+    frontal_avant="$(frontal_en_place)"
+    step "2/5 Vos réponses : ouverture vers l'extérieur"
+    log_info "Actuellement : site https://${ancien:-?}, $(if [[ -n "$frontal_avant" ]]; then printf 'derrière le relais de la DSI (%s)' "$frontal_avant"; else printf 'sans relais devant (nginx gère HTTPS)'; fi)."
+    if [[ ! -v "GARDES[FRONTAL]" ]]; then GARDES[FRONTAL]="$frontal_avant"; fi
+    demander_domaine
+    demander FRONTAL "Adresse IP du relais (frontal) de la DSI devant ce serveur (aucun = pas de relais : nginx gère HTTPS)" \
+        "${GARDES[FRONTAL]}" v_frontal
+    if [[ "$PREPARATION" == "1" ]]; then
+        demander RESEAU_ADMIN "Réseau d'administration SSH de la DSI, par exemple 192.0.2.0/24 (Entrée = aucun)" "" v_reseaux
+        local defaut_pf=non
+        if [[ -n "${REP[RESEAU_ADMIN]}" ]]; then defaut_pf=oui; fi
+        demander PARE_FEU "Installer le pare-feu (SSH depuis ce réseau seulement, 80 et 443) ? oui/non" "$defaut_pf" valide_oui_non
+        if [[ "${REP[PARE_FEU]}" == "oui" && -z "${REP[RESEAU_ADMIN]}" ]]; then
+            die "Le pare-feu fermerait SSH à tout le monde : indiquez RESEAU_ADMIN, ou répondez « non » pour PARE_FEU."
+        fi
+    fi
+    demander RESEAU_SUPERVISION "Réseau de la supervision autorisé à lire /sante (Entrée = aucun)" "" v_reseaux
+    if [[ -z "${REP[FRONTAL]}" ]]; then
+        demander_certificat
+    else
+        REP[CERTIFICAT]=frontal
+    fi
+    recapitulatif
+    if [[ -n "$ancien" && "${ancien,,}" != "${REP[DOMAINE],,}" ]]; then
+        printf '  Nom actuel du site : %s, remplacé par : %s\n' "$ancien" "${REP[DOMAINE]}" >&2
+    fi
+    if ! meme_liste "$frontal_avant" "${REP[FRONTAL]}"; then
+        printf '  Relais de la DSI : %s, remplacé par : %s\n' "${frontal_avant:-aucun}" "${REP[FRONTAL]:-aucun (nginx gère HTTPS)}" >&2
+    fi
+    printf '\n' >&2
+    confirmer "Appliquer ces réglages d'ouverture vers l'extérieur ?"
+
+    step "3/5 Pare-feu"
+    if [[ "$PREPARATION" != "1" ]]; then
+        log_info "Pare-feu : non modifié (--sans-preparation)."
+    elif [[ "${REP[PARE_FEU]}" == "oui" ]]; then
+        installer_pare_feu
+    else
+        if grep -qF "$NFT_MARK" "$NFT_FILE" 2>/dev/null && ! meme_liste "$frontal_avant" "${REP[FRONTAL]}"; then
+            log_warn "Le pare-feu écrit par l'assistant est toujours en place et correspond à l'ANCIEN réglage du relais : il peut bloquer le site. Répondez « oui » au pare-feu pour le refaire, ou faites-le adapter par la DSI ($NFT_FILE)."
+        else
+            log_info "Pare-feu : laissé à la DSI (installation.md, §3)."
+        fi
+    fi
+
+    step "4/5 Site, nom et certificat"
+    if [[ "${REP[CERTIFICAT]}" == "dsi" ]]; then installer_certificat_dsi; fi
+    if ! meme_liste "$frontal_avant" "${REP[FRONTAL]}"; then
+        ecrire_site_nginx "$release" "${ancien:-${REP[DOMAINE]}}" "${REP[FRONTAL]}"
+    fi
+    if [[ -n "$ancien" && "${ancien,,}" != "${REP[DOMAINE],,}" ]]; then
+        changer_domaine "$ancien" "${REP[DOMAINE]}"
+    elif [[ "${REP[CERTIFICAT]}" == "dsi" ]]; then
+        nginx -t && systemctl reload nginx
+    fi
+    if [[ -n "${REP[RESEAU_SUPERVISION]}" && -f "$NGINX_DIR/snippets/resco-locations.inc" ]]; then
+        autoriser_supervision "${REP[RESEAU_SUPERVISION]}"
+    fi
+    if [[ "${REP[CERTIFICAT]}" == "letsencrypt" ]]; then
+        if installer_letsencrypt; then certificat_definitif_hsts; fi
+    elif [[ "${REP[CERTIFICAT]}" == "dsi" || "${REP[CERTIFICAT]}" == "frontal" ]]; then
+        # Derrière le relais, c'est lui qui présente le vrai certificat : la durée HSTS courte d'un essai n'a plus lieu
+        # d'être.
+        certificat_definitif_hsts
+    elif [[ "${REP[CERTIFICAT]}" == "temporaire" ]] && certificat_temporaire_en_service "${REP[DOMAINE]}" &&
+        ! grep -qE '^RESCO_HSTS_SECONDS=' "$RESCO_ENV_FILE"; then
+        set_env_value RESCO_HSTS_SECONDS "$HSTS_COURT"
+    fi
+    redemarrer_application
+
+    step "5/5 Vérifications"
+    set +e
+    verifications "$release"
+    set -e
+    SCRIPT_A_RELANCER="./deploy/regler-ouverture.sh"
+    bilan "Ouverture vers l'extérieur réglée"
+}
+
+# --- Système seul (système d'exploitation, paquets, Python, base de données, heure, mises à jour) ---
+
+# PAQUETS_SYSTEME : paquets Debian indispensables au site (installés par deploy/install.sh et l'assistant).
+PAQUETS_SYSTEME=(python3 python3-venv postgresql nginx curl openssl ca-certificates nftables iproute2)
+
+# paquet_installe NOM : 0 si le paquet Debian est installé.
+paquet_installe() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
+
+# base_presente : 0 si le rôle et la base PostgreSQL de Rendevo existent (noms lus dans resco.env, sinon « resco »).
+base_presente() {
+    local base role
+    base="$(valeur_reglage RESCO_DB_NAME)"
+    role="$(valeur_reglage RESCO_DB_USER)"
+    base="${base:-resco}"
+    role="${role:-resco}"
+    [[ "$base" =~ ^[a-z][a-z0-9_]{1,62}$ && "$role" =~ ^[a-z][a-z0-9_]{1,62}$ ]] || return 1
+    [[ "$(pg_admin -d postgres -c "SELECT 1 FROM pg_roles WHERE rolname = '$role'" 2>/dev/null)" == "1" ]] &&
+        [[ "$(pg_admin -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$base'" 2>/dev/null)" == "1" ]]
+}
+
+partie_systeme() {
+    local release paquet manquants="" libre
+    release="$(current_release)"
+    step "2/5 Vos réponses : système"
+    demander SERVEURS_NTP "Serveur(s) de temps de la DSI, séparés par des espaces (Entrée = ceux de Debian)" "" v_ntp
+    demander MISES_A_JOUR_AUTO "Mises à jour de sécurité automatiques ? oui/non" "oui" valide_oui_non
+    recapitulatif
+    printf '  Paquets Debian installés ou complétés : %s\n\n' "${PAQUETS_SYSTEME[*]}" >&2
+    confirmer "Préparer le système avec ces réponses ?"
+
+    step "3/5 Paquets Debian (Python, PostgreSQL, nginx, outils)"
+    if [[ "${RESCO_SKIP_APT:-0}" != "1" ]]; then
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends "${PAQUETS_SYSTEME[@]}"
+    fi
+    python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 1)' ||
+        die "Python 3.13 est exigé (les bibliothèques de l'archive sont compilées pour lui). Trouvé : $(python3 --version 2>&1)."
+    require_command psql pg_dump pg_restore runuser
+
+    step "4/5 Base de données, heure et mises à jour"
+    if [[ "${RESCO_SKIP_APT:-0}" != "1" ]]; then
+        systemctl enable --now postgresql
+        for _ in $(seq 1 30); do
+            if pg_isready -q; then break; fi
+            sleep 1
+        done
+    fi
+    if [[ -n "$release" ]]; then systemctl enable --now nginx >/dev/null 2>&1 || true; fi
+    preparer_heure
+    preparer_mises_a_jour
+
+    step "5/5 Vérifications"
+    set +e
+    # shellcheck disable=SC1091
+    (. /etc/os-release && [[ "${ID:-}" == "debian" && "${VERSION_ID:-}" == "13" ]])
+    resultat $? "Système Debian 13 ($(. /etc/os-release 2>/dev/null; printf '%s' "${PRETTY_NAME:-inconnu}"))"
+    for paquet in "${PAQUETS_SYSTEME[@]}"; do
+        if ! paquet_installe "$paquet"; then manquants+="$paquet "; fi
+    done
+    egal "$manquants" ""
+    resultat $? "Paquets Debian présents : ${manquants:+manquent $manquants}${manquants:-${PAQUETS_SYSTEME[*]}}"
+    python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 1)'
+    resultat $? "Python 3.13 ($(python3 --version 2>&1))"
+    systemctl is-active --quiet postgresql
+    resultat $? "Base de données PostgreSQL en service"
+    pg_isready -q
+    resultat $? "PostgreSQL accepte les connexions (pg_isready)"
+    egal "$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)" yes
+    resultat $? "Heure synchronisée (NTP)"
+    if [[ "${REP[MISES_A_JOUR_AUTO]}" == "oui" ]]; then
+        paquet_installe unattended-upgrades && grep -qE 'Unattended-Upgrade[[:space:]]+"1"' /etc/apt/apt.conf.d/20auto-upgrades 2>/dev/null
+        resultat $? "Mises à jour de sécurité automatiques"
+    else
+        remarque "Mises à jour de sécurité automatiques : non (choisi aux questions)"
+    fi
+    libre="$(free_mb / 2>/dev/null)"
+    [[ "$libre" =~ ^[0-9]+$ ]] && ((libre >= 1024))
+    resultat $? "Espace disque libre : ${libre:-?} Mo (au moins 1024 Mo conseillés)"
+    if [[ -n "$release" ]]; then
+        base_presente
+        resultat $? "Base de Rendevo présente (rôle et base PostgreSQL)"
+        systemctl is-active --quiet nginx
+        resultat $? "Serveur web nginx en service"
+        systemctl is-active --quiet resco.service
+        resultat $? "Application en service (resco.service)"
+        wait_health 5 2 2>/dev/null
+        resultat $? "Contrôle de santé /sante (application et pages)"
+    else
+        remarque "Rendevo n'est pas encore installé : la base et l'application seront créées par l'installation complète (./deploy/assistant.sh)"
+    fi
+    set -e
+    SCRIPT_A_RELANCER="./deploy/regler-systeme.sh"
+    bilan_partie "Système prêt pour Rendevo."
+}
+
 # --- Programme principal ----------------------------------------------------------------
 # derriere_frontal : 0 si le site est publié par le relais de la DSI (réponse FRONTAL, ou, pour --changer-domaine qui ne
 # repose pas la question, site nginx en place sans HTTPS).
@@ -1599,7 +1933,7 @@ bilan() {
     if [[ "$RESULTATS_REMARQUES" -gt 0 ]]; then remarques="    Remarques : $RESULTATS_REMARQUES (! ci-dessus)"; fi
     printf '\n  Vérifications réussies : %s    Échecs : %s%s\n' "$RESULTATS_OK" "$RESULTATS_KO" "$remarques" >&2
     if [[ "$RESULTATS_KO" -gt 0 ]]; then
-        printf '  Échec (✗ ci-dessus) : relancez ./deploy/assistant.sh et corrigez la réponse en cause (Entrée garde les autres).\n' >&2
+        printf '  Échec (✗ ci-dessus) : relancez %s et corrigez la réponse en cause (Entrée garde les autres).\n' "$SCRIPT_A_RELANCER" >&2
     fi
     printf '\n  %s : https://%s\n' "$1" "${REP[DOMAINE]}" >&2
     printf '  Connexion des agents : https://%s/gestion/connexion\n\n' "${REP[DOMAINE]}" >&2
@@ -1686,6 +2020,12 @@ main() {
                 changer_seulement=1
                 shift
                 ;;
+            --partie)
+                PARTIE="${2:-}"
+                [[ "$PARTIE" == "annuaire" || "$PARTIE" == "ouverture" || "$PARTIE" == "systeme" ]] ||
+                    die "--partie attend annuaire, ouverture ou systeme."
+                shift 2
+                ;;
             --oui)
                 RESCO_ASSUME_YES=1
                 shift
@@ -1699,13 +2039,18 @@ main() {
     done
 
     require_root
-    journal="/root/resco-assistant-$(date +%Y%m%d-%H%M%S).log"
+    local total=8
+    case "$PARTIE" in
+        annuaire) total=4 ;;
+        ouverture | systeme) total=5 ;;
+    esac
+    journal="/root/resco-${PARTIE:+regler-$PARTIE}${PARTIE:-assistant}-$(date +%Y%m%d-%H%M%S).log"
     install -m 0600 /dev/null "$journal"
     exec > >(tee -a "$journal") 2> >(tee -a "$journal" >&2)
     log_info "Journal de l'assistant : $journal"
 
     # =========================================================================
-    step "1/8 Contrôles"
+    step "1/$total Contrôles"
     # =========================================================================
     if [[ "${RESCO_SKIP_OS_CHECK:-0}" != "1" ]]; then
         # shellcheck disable=SC1091
@@ -1726,7 +2071,7 @@ main() {
     log_info "Archive : Rendevo $(tr -d '[:space:]' <"$SRC_DIR/VERSION")"
 
     # =========================================================================
-    step "2/8 Vos réponses"
+    if [[ -z "$PARTIE" ]]; then step "2/8 Vos réponses"; fi
     # =========================================================================
     if [[ -n "$fichier_reponses" ]]; then
         lire_reponses "$fichier_reponses"
@@ -1741,6 +2086,13 @@ main() {
     fi
     if [[ "$changer_seulement" == "1" ]]; then
         changer_domaine_seulement
+        return 0
+    fi
+    if [[ -n "$PARTIE" ]]; then
+        "partie_$PARTIE"
+        if [[ -n "$fichier_reponses" ]] && contient_un_secret; then
+            log_warn "Supprimez maintenant le fichier de réponses, qui contient un mot de passe : shred -u $fichier_reponses"
+        fi
         return 0
     fi
     poser_les_questions
