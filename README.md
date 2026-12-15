@@ -136,8 +136,8 @@ scripts/build_release.sh --cle-signature ~/.ssh/resco-livraison
 #    SHA256SUMS et sa signature SHA256SUMS.sig. L'installation se fait sur le serveur avec deploy/install.sh
 #    ou deploy/upgrade.sh.
 # 3. Sans clé de signature (kit fabriqué dans un environnement éphémère) : le kit dist/kit-rendevo-<version>.zip
-#    contient tout et se vérifie tout seul sur le serveur (sha256sum -c SHA256SUMS répond OK) : rien à remettre
-#    à part.
+#    contient tout, rangé en serveur/ (ce qui sert sur le serveur) et documentation/ (ce qui se lit), et se
+#    vérifie tout seul sur le serveur (dans serveur/, sha256sum -c SHA256SUMS répond OK) : rien à remettre à part.
 ```
 
 Le script passe aussi les bibliothèques livrées à `pip-audit` et s'arrête si une faille connue est signalée

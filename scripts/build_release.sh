@@ -18,15 +18,23 @@
 #                                   tout réinstaller ou installer un serveur neuf. Il contient un dossier
 #                                   kit-rendevo-<version>/ (copié dans /root du serveur, puis « python3 -m zipfile -e
 #                                   kit-rendevo-<version>.zip /root » : tout arrive dans /root/kit-rendevo-<version>,
-#                                   rien ailleurs) avec : les deux archives, SHA256SUMS (et SHA256SUMS.sig), le script de
-#                                   mise à jour SANS QUESTION Rendevo-mise-a-jour-automatique-<version>.sh (fait depuis
-#                                   scripts/mise_a_jour_automatique.sh : il contient l'empreinte de l'archive
-#                                   d'installation), le dossier d'exploitation à imprimer
-#                                   (DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf, voir plus bas), les guides en texte
-#                                   (PROCEDURE-INSTALLATION.md, GUIDE-INSTALLATION-SIMPLE.md, GUIDE-MISE-A-JOUR-SIMPLE.md,
-#                                   GUIDE-TOUT-EFFACER-ET-REINSTALLER.md), le fichier de réponses à remplir
-#                                   (reponses-modele.conf, produit par deploy/assistant.sh --modele), la liste des
-#                                   domaines d'e-mails temporaires (domaines-email-temporaires.txt) et LISEZMOI.txt.
+#                                   rien ailleurs), rangé en deux parties :
+#                                     LISEZMOI.txt     par où commencer ;
+#                                     serveur/         ce qui sert sur le serveur : l'archive d'installation, le script
+#                                                      de mise à jour SANS QUESTION
+#                                                      Rendevo-mise-a-jour-automatique-<version>.sh (fait depuis
+#                                                      scripts/mise_a_jour_automatique.sh : il contient l'empreinte de
+#                                                      l'archive d'installation), le fichier de réponses à remplir
+#                                                      (reponses-modele.conf, produit par deploy/assistant.sh --modele),
+#                                                      la liste des domaines d'e-mails temporaires
+#                                                      (domaines-email-temporaires.txt) et SHA256SUMS (empreintes de
+#                                                      tous ces fichiers ; SHA256SUMS.sig si signé) ;
+#                                     documentation/   ce qui se lit : le dossier d'exploitation à imprimer
+#                                                      (DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf, voir plus bas), les
+#                                                      guides en texte (PROCEDURE-INSTALLATION.md,
+#                                                      GUIDE-INSTALLATION-SIMPLE.md, GUIDE-MISE-A-JOUR-SIMPLE.md,
+#                                                      GUIDE-TOUT-EFFACER-ET-REINSTALLER.md, GUIDE-ADMINISTRATEUR.md), et
+#                                                      code-source/ (le code source complet, à conserver).
 #
 # La version vient du fichier VERSION à la racine du dépôt.
 #
@@ -56,7 +64,8 @@
 # pip-audit -r requirements.txt --require-hashes --disable-pip).
 #
 # Vérification du kit : il se vérifie tout seul sur le serveur, rien n'est à remettre à part. Une fois décompressé,
-# « sha256sum -c SHA256SUMS » répond OK pour chaque archive (dossier d'exploitation, étapes A4, B5, C5), et le script
+# « sha256sum -c SHA256SUMS » lancé dans serveur/ répond OK pour chaque fichier (dossier d'exploitation, étapes A4,
+# B5, C5), et le script
 # de mise à jour vérifie l'archive avec l'empreinte écrite en lui. Cela repère un kit incomplet ou abîmé pendant une
 # copie ; la preuve que le kit vient de l'auteur, c'est la signature (ci-dessous). L'empreinte du kit entier est
 # affichée à la fin, pour mémoire.
@@ -410,9 +419,10 @@ if [[ -n "$SIGNING_KEY" ]]; then
     SIGNING_FINGERPRINT="$(sign_file "$SIGNING_KEY" "$OUTPUT_DIR/SHA256SUMS")"
 fi
 
-# make_zip <dossier> <fichier .zip> : fichiers du dossier rangés dans un dossier de même nom que le .zip (sans .zip),
-# dates figées comme les archives (une même version donne le même kit). « python3 -m zipfile -e kit.zip /root » donne
-# donc un seul dossier /root/<nom du kit>, rien d'autre. Module zipfile de Python : aucun outil de plus.
+# make_zip <dossier> <fichier .zip> : fichiers du dossier (et de ses sous-dossiers) rangés dans un dossier de même nom
+# que le .zip (sans .zip), dates figées comme les archives (une même version donne le même kit). « python3 -m zipfile
+# -e kit.zip /root » donne donc un seul dossier /root/<nom du kit>, rien d'autre. Module zipfile de Python : aucun
+# outil de plus.
 make_zip() {
     rm -f -- "$2"
     python3 -I - "$1" "$2" "$SOURCE_DATE_EPOCH" <<'PYEOF'
@@ -425,17 +435,29 @@ source, destination, epoch = sys.argv[1], sys.argv[2], int(sys.argv[3])
 stamp = time.gmtime(max(epoch, 315532800))[:6]  # le format zip ne connaît pas les dates d'avant 1980
 folder = os.path.basename(destination)[: -len(".zip")] + "/"
 temporary = destination + ".en-cours"
-with zipfile.ZipFile(temporary, "w") as kit:
-    info = zipfile.ZipInfo(folder, date_time=stamp)
+
+
+def add_folder(kit, name):
+    info = zipfile.ZipInfo(name, date_time=stamp)
     info.external_attr = (0o40755 << 16) | 0x10
     kit.writestr(info, b"")
-    for name in sorted(os.listdir(source)):
-        info = zipfile.ZipInfo(folder + name, date_time=stamp)
-        # Les archives .tar.gz sont déjà compressées : rangées telles quelles.
-        info.compress_type = zipfile.ZIP_STORED if name.endswith(".gz") else zipfile.ZIP_DEFLATED
-        info.external_attr = (0o755 if name.endswith(".sh") else 0o644) << 16
-        with open(os.path.join(source, name), "rb") as handle:
-            kit.writestr(info, handle.read())
+
+
+with zipfile.ZipFile(temporary, "w") as kit:
+    add_folder(kit, folder)
+    for root, dirs, files in os.walk(source):
+        dirs.sort()
+        relative = os.path.relpath(root, source)
+        prefix = folder if relative == "." else folder + relative.replace(os.sep, "/") + "/"
+        for name in dirs:
+            add_folder(kit, prefix + name + "/")
+        for name in sorted(files):
+            info = zipfile.ZipInfo(prefix + name, date_time=stamp)
+            # Les archives .tar.gz sont déjà compressées : rangées telles quelles.
+            info.compress_type = zipfile.ZIP_STORED if name.endswith(".gz") else zipfile.ZIP_DEFLATED
+            info.external_attr = (0o755 if name.endswith(".sh") else 0o644) << 16
+            with open(os.path.join(root, name), "rb") as handle:
+                kit.writestr(info, handle.read())
 os.replace(temporary, destination)
 PYEOF
 }
@@ -454,70 +476,89 @@ if grep -qE '@(VERSION|EMPREINTE)@' "$WORK/$AUTO_SCRIPT" || ! grep -qxF "EMPREIN
     die "Script de mise à jour sans question mal formé (scripts/mise_a_jour_automatique.sh)."
 fi
 
-# --- 5 ter. Le kit (.zip) remis à la DSI : tout au même endroit --------------------------------------------------------
+# --- 5 ter. Le kit (.zip) remis à la DSI : tout au même endroit, en deux parties ---------------------------------------
 # Un seul fichier pour tout (mise à jour, réinstallation, serveur neuf), copié dans /root du serveur et décompressé
-# dans /root/kit-rendevo-<version> : rien n'est rangé ailleurs. Ce que décrivent le dossier d'exploitation et les
-# guides (installation pas à pas, §4 ; guide d'installation simple, partie 3 ; guide de mise à jour simple).
+# dans /root/kit-rendevo-<version> : rien n'est rangé ailleurs. Deux parties bien séparées : serveur/ (ce qui sert sur
+# le serveur) et documentation/ (ce qui se lit). Ce que décrivent le dossier d'exploitation et les guides
+# (installation pas à pas, §4 ; guide d'installation simple, partie 3 ; guide de mise à jour simple).
 KIT="kit-rendevo-$VERSION.zip"
 step "Kit : $OUTPUT_DIR/$KIT"
 KIT_DIR="$WORK/kit"
-mkdir -p "$KIT_DIR"
-cp "$OUTPUT_DIR/$NAME.tar.gz" "$OUTPUT_DIR/$SRC_NAME.tar.gz" "$OUTPUT_DIR/SHA256SUMS" "$KIT_DIR/"
-if [[ -f "$OUTPUT_DIR/SHA256SUMS.sig" ]]; then cp "$OUTPUT_DIR/SHA256SUMS.sig" "$KIT_DIR/"; fi
-install -m 0755 "$WORK/$AUTO_SCRIPT" "$KIT_DIR/$AUTO_SCRIPT"
-cp "$STAGE/docs/exploitation/installation-pas-a-pas.md" "$KIT_DIR/PROCEDURE-INSTALLATION.md"
-cp "$STAGE/docs/exploitation/guide-installation-simple.md" "$KIT_DIR/GUIDE-INSTALLATION-SIMPLE.md"
-cp "$STAGE/docs/exploitation/guide-mise-a-jour-simple.md" "$KIT_DIR/GUIDE-MISE-A-JOUR-SIMPLE.md"
-cp "$STAGE/docs/exploitation/repartir-de-zero.md" "$KIT_DIR/GUIDE-TOUT-EFFACER-ET-REINSTALLER.md"
-cp "$STAGE/docs/utilisateur/guide-administrateur.md" "$KIT_DIR/GUIDE-ADMINISTRATEUR.md"
-cp "$STAGE/docs/exploitation/domaines-email-temporaires.txt" "$KIT_DIR/"
+KIT_SERVEUR="$KIT_DIR/serveur"
+KIT_DOC="$KIT_DIR/documentation"
+mkdir -p "$KIT_SERVEUR" "$KIT_DOC/code-source"
+# Partie « serveur » : tout ce qui sert sur le serveur, vérifié par un SHA256SUMS qui lui est propre.
+cp "$OUTPUT_DIR/$NAME.tar.gz" "$KIT_SERVEUR/"
+install -m 0755 "$WORK/$AUTO_SCRIPT" "$KIT_SERVEUR/$AUTO_SCRIPT"
+bash "$STAGE/deploy/assistant.sh" --modele >"$KIT_SERVEUR/reponses-modele.conf"
+grep -q '^DOMAINE=' "$KIT_SERVEUR/reponses-modele.conf" ||
+    die "Modèle du fichier de réponses vide ou incomplet (deploy/assistant.sh --modele)."
+cp "$STAGE/docs/exploitation/domaines-email-temporaires.txt" "$KIT_SERVEUR/"
+(cd "$KIT_SERVEUR" &&
+    sha256sum "$NAME.tar.gz" "$AUTO_SCRIPT" reponses-modele.conf domaines-email-temporaires.txt >SHA256SUMS)
+if [[ -n "$SIGNING_KEY" ]]; then sign_file "$SIGNING_KEY" "$KIT_SERVEUR/SHA256SUMS" >/dev/null; fi
+# Partie « documentation » : ce qui se lit, et le code source complet à conserver.
+cp "$OUTPUT_DIR/$SRC_NAME.tar.gz" "$KIT_DOC/code-source/"
+cp "$STAGE/docs/exploitation/installation-pas-a-pas.md" "$KIT_DOC/PROCEDURE-INSTALLATION.md"
+cp "$STAGE/docs/exploitation/guide-installation-simple.md" "$KIT_DOC/GUIDE-INSTALLATION-SIMPLE.md"
+cp "$STAGE/docs/exploitation/guide-mise-a-jour-simple.md" "$KIT_DOC/GUIDE-MISE-A-JOUR-SIMPLE.md"
+cp "$STAGE/docs/exploitation/repartir-de-zero.md" "$KIT_DOC/GUIDE-TOUT-EFFACER-ET-REINSTALLER.md"
+cp "$STAGE/docs/utilisateur/guide-administrateur.md" "$KIT_DOC/GUIDE-ADMINISTRATEUR.md"
 DOSSIER=""
-DOSSIER_NOM="le dossier d'exploitation en PDF"
+DOSSIER_FICHIER="(dossier d'exploitation en PDF : absent de ce kit d'essai)"
 if [[ "$DOSSIER_PDF" == "1" ]]; then
     # Fabriqué depuis le dépôt (propre, vérifié plus haut) : la source du dossier n'est pas dans l'archive d'installation.
     DOSSIER="$("$REPO_DIR/scripts/fabriquer_dossier_pdf.sh" --sortie "$WORK/dossier" | tail -n 1)"
     [[ -f "$DOSSIER" ]] || die "Dossier d'exploitation en PDF non fabriqué (scripts/fabriquer_dossier_pdf.sh)."
-    cp "$DOSSIER" "$KIT_DIR/"
-    DOSSIER_NOM="$(basename "$DOSSIER")"
+    cp "$DOSSIER" "$KIT_DOC/"
+    DOSSIER_FICHIER="$(basename "$DOSSIER")"
 fi
-bash "$STAGE/deploy/assistant.sh" --modele >"$KIT_DIR/reponses-modele.conf"
-grep -q '^DOMAINE=' "$KIT_DIR/reponses-modele.conf" ||
-    die "Modèle du fichier de réponses vide ou incomplet (deploy/assistant.sh --modele)."
 cat >"$KIT_DIR/LISEZMOI.txt" <<EOF
 Rendevo $VERSION : le kit complet
 =================================
 
-Tout est dans ce kit : mise à jour, réinstallation complète, serveur neuf. Sur le serveur, il se copie dans /root
-et se décompresse dans /root/kit-rendevo-$VERSION ; rien n'est rangé ailleurs.
+Tout est dans ce kit : mise à jour, réinstallation complète, serveur neuf, réglage d'une partie. Sur le serveur, il
+se copie dans /root et se décompresse dans /root/kit-rendevo-$VERSION ; rien n'est rangé ailleurs.
 
-À suivre étape par étape : $DOSSIER_NOM (à imprimer).
-  Partie A : mettre à jour sans rien effacer (cas normal)
-  Partie B : tout effacer et réinstaller
-  Partie C : installer sur un serveur neuf
+Le kit est rangé en deux parties :
+
+  serveur/          CE QUI SERT SUR LE SERVEUR (on y travaille en root)
+    $NAME.tar.gz
+                    l'application et tous ses scripts : installation, mise à jour, réglages séparés
+                    (ouverture vers l'extérieur, annuaire, système), désinstallation
+    $AUTO_SCRIPT
+                    la mise à jour sans question (partie A)
+    reponses-modele.conf
+                    le fichier de réponses, pour une installation sans question
+    domaines-email-temporaires.txt
+                    les adresses e-mail jetables à bloquer (facultatif)
+    SHA256SUMS      les empreintes de tous ces fichiers (vérification du kit)
+
+  documentation/    CE QUI SE LIT (sur un poste, ou imprimé)
+    $DOSSIER_FICHIER
+                    le dossier d'exploitation, à suivre étape par étape :
+                      partie A : mettre à jour sans rien effacer (cas normal)
+                      partie B : tout effacer et réinstaller
+                      partie C : installer sur un serveur neuf
+    PROCEDURE-INSTALLATION.md, GUIDE-INSTALLATION-SIMPLE.md, GUIDE-MISE-A-JOUR-SIMPLE.md,
+    GUIDE-TOUT-EFFACER-ET-REINSTALLER.md
+                    les mêmes opérations, en texte
+    GUIDE-ADMINISTRATEUR.md
+                    l'utilisation de l'administration (réglages, textes du site, comptes), à remettre à la
+                    personne qui administre le site
+    code-source/    le code source complet, remis à chaque version : à conserver, inutile pour installer
 
 Sur le serveur, en root (su -), toujours dans cet ordre :
-  1. Décompresser le kit :
-         python3 -m zipfile -e kit-rendevo-$VERSION.zip /root && cd /root/kit-rendevo-$VERSION
+  1. Décompresser le kit, puis entrer dans sa partie « serveur » :
+         python3 -m zipfile -e kit-rendevo-$VERSION.zip /root && cd /root/kit-rendevo-$VERSION/serveur
   2. Vérifier le kit :
          sha256sum -c SHA256SUMS
      Chaque ligne doit se terminer par OK (ou Réussi). Autre chose : s'arrêter, ne rien installer, recopier le kit.
   3. Mettre à jour (partie A) :
          bash $AUTO_SCRIPT
-     Réinstaller ou installer (parties B et C) :
+     Pour tout le reste (réinstaller, installer, régler une partie), décompresser l'application :
          tar xzf $NAME.tar.gz && cd $NAME
-     puis la suite de la partie B ou C.
-
-Contenu du kit :
-  - $NAME.tar.gz : l'application, ses scripts et sa documentation complète (dossier docs/) ;
-  - $SRC_NAME.tar.gz : le code source complet, remis à chaque version (à conserver) ;
-  - SHA256SUMS : les empreintes des deux archives (sha256sum -c SHA256SUMS doit répondre OK) ;
-  - $AUTO_SCRIPT : la mise à jour sans question (partie A) ;
-  - GUIDE-MISE-A-JOUR-SIMPLE.md, GUIDE-INSTALLATION-SIMPLE.md, GUIDE-TOUT-EFFACER-ET-REINSTALLER.md,
-    PROCEDURE-INSTALLATION.md : les mêmes opérations, en texte ;
-  - GUIDE-ADMINISTRATEUR.md : l'utilisation de l'administration (réglages, textes du site, comptes), à remettre à
-    la personne qui administre le site ;
-  - reponses-modele.conf : le fichier de réponses pour une installation sans question ;
-  - domaines-email-temporaires.txt : les adresses e-mail jetables à bloquer (facultatif).
+     puis la suite du dossier d'exploitation (par exemple ./deploy/assistant.sh ou ./deploy/regler-annuaire.sh).
 EOF
 make_zip "$KIT_DIR" "$OUTPUT_DIR/$KIT"
 zip_content() { python3 -I -c 'import sys, zipfile; print(", ".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$1"; }
@@ -555,8 +596,8 @@ cat >&2 <<EOF
 
 ======================================================================================================================
  Kit à remettre : $KIT (il contient tout ; rien d'autre à envoyer).
- Sur le serveur, une fois décompressé dans /root/kit-rendevo-$VERSION :  sha256sum -c SHA256SUMS
- doit répondre OK pour chaque archive (dossier d'exploitation, étapes A4, B5, C5).
+ Sur le serveur, une fois décompressé, dans /root/kit-rendevo-$VERSION/serveur :  sha256sum -c SHA256SUMS
+ doit répondre OK pour chaque fichier (dossier d'exploitation, étapes A4, B5, C5).
  Empreinte du kit, pour mémoire : $KIT_SHA256
 ======================================================================================================================
 EOF

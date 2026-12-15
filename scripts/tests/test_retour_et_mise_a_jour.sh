@@ -146,7 +146,7 @@ logged "0.4.0 manage.py migrate --noinput core 0003_blocage_annulation_masse" &&
 [[ "$(line_of "essai_retour_arriere")" -lt "$(line_of "sauvegarde")" ]] && ok "essai à blanc AVANT la sauvegarde" || fail "ordre inattendu"
 [[ "$(readlink -f "$PREFIX/current")" == "$PREFIX/releases/0.3.0" ]] && ok "version 0.3.0 en service" || fail "lien current non basculé"
 # Migrations de 0.4.0 annulées : rollback.sh refuserait d'y revenir (cas 6), upgrade.sh le fait.
-grep -q "cd /root/kit-rendevo-0.4.0/resco-0.4.0 && ./deploy/upgrade.sh" "$WORK/out" && ! grep -q "rollback.sh 0.4.0" "$WORK/out" &&
+grep -q "cd /root/kit-rendevo-0.4.0/serveur/resco-0.4.0 && ./deploy/upgrade.sh" "$WORK/out" && ! grep -q "rollback.sh 0.4.0" "$WORK/out" &&
     ok "pour revenir à 0.4.0, le message donne upgrade.sh (plus rollback.sh)" || fail "message de retour : $(tail -4 "$WORK/out")"
 [[ -L "$WORK/sbin/resco-backup" && ! -e "$WORK/sbin/resco-copie-hors-serveur" ]] &&
     ok "raccourcis : ceux des scripts de la version remise en service" || fail "raccourcis : $(ls -l "$WORK/sbin" 2>&1)"
@@ -174,7 +174,7 @@ fresh_install 0.3.0 0.4.0
 printf '%s\n' "$PLAN_04_EN_ATTENTE" >"$PREFIX/releases/0.4.0/plan"
 run "$REPO/deploy/rollback.sh" 0.4.0
 [[ "$RC" -eq 1 ]] && ok "refusé (code 1 : rien de changé)" || fail "code $RC (voir $WORK/out)"
-grep -q "2 migration(s) que la base n'a pas encore" "$WORK/out" && grep -q "cd /root/kit-rendevo-0.4.0/resco-0.4.0 && ./deploy/upgrade.sh" "$WORK/out" &&
+grep -q "2 migration(s) que la base n'a pas encore" "$WORK/out" && grep -q "cd /root/kit-rendevo-0.4.0/serveur/resco-0.4.0 && ./deploy/upgrade.sh" "$WORK/out" &&
     ok "message : migrations manquantes, commande upgrade.sh donnée" || fail "message : $(cat "$WORK/out")"
 ! grep -q "Confirmer le retour" "$WORK/out" && ok "refus avant la question de confirmation" || fail "question posée avant le refus"
 ! logged "sauvegarde" && ! logged "systemctl" && ! logged "manage.py migrate" &&
@@ -202,7 +202,7 @@ printf '%s\n' "$PLAN_04_EN_ATTENTE" >"$PREFIX/releases/0.4.0/plan"
 run "$REPO/deploy/rollback.sh" 0.3.0
 [[ "$RC" -eq 0 && "$(readlink -f "$PREFIX/current")" == "$PREFIX/releases/0.3.0" ]] && ok "retour vers 0.3.0 (même schéma appliqué)" || fail "code $RC $(tail -5 "$WORK/out")"
 ! logged "manage.py migrate" && ok "aucune migration annulée" || fail "migration annulée : $(cat "$WORK/log")"
-grep -q "cd /root/kit-rendevo-0.4.0/resco-0.4.0 && ./deploy/upgrade.sh" "$WORK/out" && ! grep -q "rollback.sh 0.4.0" "$WORK/out" &&
+grep -q "cd /root/kit-rendevo-0.4.0/serveur/resco-0.4.0 && ./deploy/upgrade.sh" "$WORK/out" && ! grep -q "rollback.sh 0.4.0" "$WORK/out" &&
     ok "pour revenir à 0.4.0, le message donne upgrade.sh (jamais la commande qui laisserait le site en erreur)" || fail "message : $(tail -4 "$WORK/out")"
 
 echo "== 8. upgrade.sh réussie : raccourcis posés sur un serveur qui n'en avait que quatre"
@@ -271,7 +271,7 @@ DRY_RUN_VERDICTS="ok ok" run "$REPO/deploy/rollback.sh"
     ok "rollback.sh : la 0.7.0-rc1 (version précédente) est remise en service" || { fail "code $RC"; tail -20 "$WORK/out"; }
 logged "0.7.0-rc2 manage.py migrate --noinput core 0025_rappels_cloche_et_fenetre" &&
     ok "migrations 0028, 0027 et 0026 annulées avec le code de la rc2 (base ramenée à core 0025)" || fail "annulation absente : $(cat "$WORK/log")"
-grep -q "cd /root/kit-rendevo-0.7.0-rc2/resco-0.7.0-rc2 && ./deploy/upgrade.sh" "$WORK/out" && ! grep -q "rollback.sh 0.7.0-rc2" "$WORK/out" &&
+grep -q "cd /root/kit-rendevo-0.7.0-rc2/serveur/resco-0.7.0-rc2 && ./deploy/upgrade.sh" "$WORK/out" && ! grep -q "rollback.sh 0.7.0-rc2" "$WORK/out" &&
     ok "pour revenir à la 0.7.0-rc2, le message donne upgrade.sh" || fail "message : $(tail -4 "$WORK/out")"
 
 echo "== 10. upgrade.sh : archive au même numéro que la version en service"

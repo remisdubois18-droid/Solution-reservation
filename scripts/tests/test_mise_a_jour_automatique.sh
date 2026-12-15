@@ -119,8 +119,8 @@ SH
 make_kit "$WORK/reference.tar.gz"
 EMPREINTE="$(sha256sum "$WORK/reference.tar.gz" | cut -c1-64)"
 put_kit() { mkdir -p "$(dirname "$1")" && cp "$WORK/reference.tar.gz" "$1"; }
-# Là où le kit kit-rendevo-<version>.zip est décompressé sur le serveur (dossier d'exploitation).
-KIT_DIR="$WORK/root/kit-rendevo-$VERSION"
+# Là où l'archive est rangée dans le kit kit-rendevo-<version>.zip décompressé sur le serveur (partie serveur/).
+KIT_DIR="$WORK/root/kit-rendevo-$VERSION/serveur"
 AUTO="$WORK/livraison/Rendevo-mise-a-jour-automatique-$VERSION.sh"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$EMPREINTE/g" "$REPO/scripts/mise_a_jour_automatique.sh" >"$AUTO"
 # shellcheck disable=SC2016  # texte cherché tel quel dans build_release.sh

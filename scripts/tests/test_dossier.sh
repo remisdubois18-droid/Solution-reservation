@@ -190,20 +190,25 @@ echo "== 5. Un seul kit, tout dans /root"
 B="$REPO/scripts/build_release.sh"
 grep -qF -- '--sans-dossier-pdf)' "$B" && grep -qF '"$REPO_DIR/scripts/fabriquer_dossier_pdf.sh" --verifier' "$B" &&
     ok "build_release.sh : outils vérifiés au début, --sans-dossier-pdf possible" || fail "build_release.sh : vérification des outils absente"
-[[ "$(grep -cF 'cp "$DOSSIER" "$KIT_DIR/"' "$B")" -eq 1 ]] && ok "PDF copié dans le kit" || fail "PDF pas copié dans le kit"
+[[ "$(grep -cF 'cp "$DOSSIER" "$KIT_DOC/"' "$B")" -eq 1 ]] && ok "PDF copié dans la partie documentation/ du kit" ||
+    fail "PDF pas copié dans le kit"
+grep -qxF 'KIT_SERVEUR="$KIT_DIR/serveur"' "$B" && grep -qxF 'KIT_DOC="$KIT_DIR/documentation"' "$B" &&
+    grep -qF '**`serveur/`**' "$D" && grep -qF '**`documentation/`**' "$D" &&
+    ok "kit rangé en deux parties, serveur/ et documentation/, comme l'annexe 1" || fail "parties du kit : build_release.sh et l'annexe 1 diffèrent"
 grep -qxF 'KIT="kit-rendevo-$VERSION.zip"' "$B" && grep -qF 'kit-rendevo-@VERSION@.zip' "$D" &&
     ! grep -qE 'Rendevo-kit-installation|Rendevo-mise-a-jour-[0-9@]' "$D" &&
     ok "nom du kit : kit-rendevo-<version>.zip, le même partout" || fail "nom du kit différent entre build_release.sh et le dossier"
 grep -qxF 'AUTO_SCRIPT="Rendevo-mise-a-jour-automatique-$VERSION.sh"' "$B" &&
-    grep -qF 'install -m 0755 "$WORK/$AUTO_SCRIPT" "$KIT_DIR/$AUTO_SCRIPT"' "$B" &&
+    grep -qF 'install -m 0755 "$WORK/$AUTO_SCRIPT" "$KIT_SERVEUR/$AUTO_SCRIPT"' "$B" &&
     grep -qF 'bash Rendevo-mise-a-jour-automatique-@VERSION@.sh' "$D" &&
     ok "script de mise à jour rangé dans le kit, sous le nom cité" || fail "script de mise à jour : pas dans le kit, ou autre nom"
 ABSENTS=""
 for f in GUIDE-MISE-A-JOUR-SIMPLE.md GUIDE-TOUT-EFFACER-ET-REINSTALLER.md GUIDE-INSTALLATION-SIMPLE.md GUIDE-ADMINISTRATEUR.md \
-    PROCEDURE-INSTALLATION.md reponses-modele.conf domaines-email-temporaires.txt LISEZMOI.txt SHA256SUMS; do
+    PROCEDURE-INSTALLATION.md reponses-modele.conf domaines-email-temporaires.txt SHA256SUMS; do
     grep -qF "| \`$f\`" "$D" || ABSENTS+=" $f (annexe 1)"
     grep -qF "$f" "$B" || ABSENTS+=" $f (build_release.sh)"
 done
+grep -qF '`LISEZMOI.txt`' "$D" && grep -qF 'LISEZMOI.txt' "$B" || ABSENTS+=" LISEZMOI.txt"
 [[ -z "$ABSENTS" ]] && ok "fichiers de l'annexe 1 mis dans le kit par la construction" || fail "annexe 1 et kit différents :$ABSENTS"
 grep -qF 'python3 -m zipfile -e kit-rendevo-@VERSION@.zip /root && cd /root/kit-rendevo-@VERSION@' "$D" &&
     grep -qF 'folder = os.path.basename(destination)[: -len(".zip")] + "/"' "$B" &&

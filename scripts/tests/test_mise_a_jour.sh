@@ -168,7 +168,7 @@ maj
 [[ "$RC" -eq 1 && "$OUT" == *"--tout, --debian ou --rendevo"* ]] && ok "sans choix ni écran : refus clair" || fail "sans choix : $RC $OUT"
 maj --debian --rendevo
 [[ "$RC" -eq 1 && "$OUT" == *"une seule action"* ]] && ok "deux actions : refus" || fail "deux actions : $RC $OUT"
-make_kit 0.7.0 "$WORK/root/kit-rendevo-0.7.0/resco-0.7.0.tar.gz"
+make_kit 0.7.0 "$WORK/root/kit-rendevo-0.7.0/serveur/resco-0.7.0.tar.gz"
 FAKE_APT_SIM="$SIM_3" maj --etat
 [[ "$RC" -eq 0 && "$OUT" == *"Rendevo en service : 0.7.0-rc2"*"resco-0.7.0.tar.gz (version 0.7.0)"*"en attente : 3"* ]] &&
     ok "état : version, kit, mises à jour en attente" || fail "état : $OUT"
@@ -230,7 +230,7 @@ reset_kits
 make_kit 0.7.0-rc3 "$WORK/root/kit-rendevo-0.7.0-rc3/resco-0.7.0-rc3.tar.gz"
 make_kit 0.7.0 "$WORK/root/livraisons/0.7.0/resco-0.7.0.tar.gz"
 make_kit 0.6.0 "$WORK/root/resco-0.6.0.tar.gz"
-make_kit 0.9.0 "$WORK/root/kit-rendevo-0.9.0/resco-0.9.0-source.tar.gz"
+make_kit 0.9.0 "$WORK/root/kit-rendevo-0.9.0/documentation/code-source/resco-0.9.0-source.tar.gz"
 KIT="$WORK/root/livraisons/0.7.0/resco-0.7.0.tar.gz"
 BON="$(empreinte "$KIT")"
 
@@ -291,7 +291,7 @@ maj --rendevo --oui
 [[ "$RC" -eq 0 && "$OUT" == *"aucun nouveau kit"* ]] && ok "aucun kit : rien à faire (code 0)" || fail "aucun kit : $RC $OUT"
 
 make_installed 0.7.0-rc2
-# Kit décompressé tel que livré : le SHA256SUMS à côté de l'archive suffit, sans question ni --empreinte.
+# Kit d'avant la 0.7.0-rc12 (tout à la racine du kit) : le SHA256SUMS à côté de l'archive suffit.
 reset_kits
 KD="$WORK/root/kit-rendevo-0.7.0"
 make_kit 0.7.0 "$KD/resco-0.7.0.tar.gz"
@@ -299,7 +299,19 @@ make_kit 0.7.0 "$KD/resco-0.7.0-source.tar.gz"
 (cd "$KD" && sha256sum resco-0.7.0.tar.gz resco-0.7.0-source.tar.gz >SHA256SUMS)
 maj --rendevo --oui
 [[ "$RC" -eq 0 && "$OUT" == *"Empreinte du kit conforme (fichier SHA256SUMS du kit)."*"✓ version 0.7.0 en service"* ]] &&
-    ok "SHA256SUMS du kit : archive vérifiée toute seule, sans empreinte à donner" || fail "SHA256SUMS du kit : $RC $OUT"
+    ok "kit rangé à l'ancienne : archive vérifiée toute seule" || fail "kit à l'ancienne : $RC $OUT"
+make_installed 0.7.0-rc2
+# Kit décompressé tel que livré (0.7.0-rc12 et suivantes) : l'archive et son SHA256SUMS dans serveur/, les sources dans
+# documentation/code-source/ ; vérifié sans question ni --empreinte.
+reset_kits
+KD="$WORK/root/kit-rendevo-0.7.0/serveur"
+make_kit 0.7.0 "$KD/resco-0.7.0.tar.gz"
+make_kit 0.7.0 "$WORK/root/kit-rendevo-0.7.0/documentation/code-source/resco-0.7.0-source.tar.gz"
+echo "réponses" >"$KD/reponses-modele.conf"
+(cd "$KD" && sha256sum resco-0.7.0.tar.gz reponses-modele.conf >SHA256SUMS)
+maj --rendevo --oui
+[[ "$RC" -eq 0 && "$OUT" == *"$KD/resco-0.7.0.tar.gz"*"Empreinte du kit conforme (fichier SHA256SUMS du kit)."*"✓ version 0.7.0 en service"* ]] &&
+    ok "SHA256SUMS de la partie serveur/ du kit : archive vérifiée toute seule, sans empreinte à donner" || fail "SHA256SUMS du kit : $RC $OUT"
 make_installed 0.7.0-rc2
 echo "abîmé" >>"$KD/resco-0.7.0.tar.gz"
 maj --rendevo --oui

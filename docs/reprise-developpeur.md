@@ -1161,6 +1161,23 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
   `docs/maquette/captures-0.7.0-rc3/` (avec son `README.md`).
 
+### Version 0.7.0-rc12 : ce qui change pour un développeur
+
+Douzième version candidate : la 0.7.0-rc11, avec un kit rangé en deux parties. Aucune migration, aucun changement de
+l'application.
+
+- **`scripts/build_release.sh`** : le kit `kit-rendevo-<version>.zip` contient `LISEZMOI.txt`, `serveur/` (archive
+  d'installation, script de mise à jour sans question, `reponses-modele.conf`, `domaines-email-temporaires.txt`, et
+  un `SHA256SUMS` propre à ces quatre fichiers, signé avec `--cle-signature`) et `documentation/` (dossier
+  d'exploitation en PDF, guides, `code-source/` avec l'archive des sources). `make_zip` range aussi les
+  sous-dossiers. `dist/` ne change pas (deux archives, `SHA256SUMS` des deux, signature).
+- **Scripts** : aucun changement de fonctionnement. `resco-mise-a-jour` et le script de mise à jour sans question
+  cherchaient déjà le kit sur trois niveaux de dossiers dans `/root`, et `SHA256SUMS` à côté de l'archive.
+  `deploy/rollback.sh` cite le dossier de l'archive d'une version selon le rangement de son kit (`dossier_du_kit` :
+  `serveur/` depuis la 0.7.0-rc12, la racine du kit avant). En-têtes et messages : `/root/kit-rendevo-<version>/serveur`.
+- **Tests** : `scripts/tests/test_mise_a_jour.sh` et `scripts/tests/test_mise_a_jour_automatique.sh` utilisent le
+  nouveau rangement ; ordre des versions 0.7.0-rc11 < 0.7.0-rc12 < 0.7.0 (`scripts/tests/test_versions.sh`).
+
 ### Version 0.7.0-rc11 : ce qui change pour un développeur
 
 Onzième version candidate : la 0.7.0-rc10, plus trois scripts de réglage séparés. Aucune migration.
@@ -2107,15 +2124,17 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
 3. `scripts/build_release.sh` → `dist/resco-<version>.tar.gz` (à installer), `resco-<version>-source.tar.gz` (code
    source complet remis à la collectivité, ENF-02), `SHA256SUMS` (et `SHA256SUMS.sig` avec `--cle-signature`), et le
    **kit**, `dist/kit-rendevo-<version>.zip`, le seul fichier remis à la DSI, pour tout (installation, mise à jour,
-   réinstallation) : un dossier `kit-rendevo-<version>/` (décompressé dans `/root` du serveur, rien ailleurs) avec les
-   deux archives, les empreintes, le **script de mise à jour sans question** `Rendevo-mise-a-jour-automatique-<version>.sh`
-   (`scripts/mise_a_jour_automatique.sh` avec la version et l'empreinte de l'archive d'installation écrites dedans),
-   le dossier d'exploitation en PDF (`DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf`), les guides en texte
-   (`PROCEDURE-INSTALLATION.md`, `GUIDE-INSTALLATION-SIMPLE.md`, `GUIDE-MISE-A-JOUR-SIMPLE.md`,
-   `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`), `reponses-modele.conf` (`deploy/assistant.sh --modele`),
-   `domaines-email-temporaires.txt` et `LISEZMOI.txt` (installation pas à pas, §4 ; dossier d'exploitation, annexe 1).
-   Le kit se vérifie tout seul sur le serveur, rien n'est à remettre à part : `sha256sum -c SHA256SUMS`, dans son
-   dossier, répond `OK` (dossier d'exploitation, étapes A4, B5, C5), et le script de mise à jour vérifie l'archive
+   réinstallation) : un dossier `kit-rendevo-<version>/` (décompressé dans `/root` du serveur, rien ailleurs) rangé
+   en deux parties, plus `LISEZMOI.txt`. **`serveur/`** : l'archive d'installation, le **script de mise à jour sans
+   question** `Rendevo-mise-a-jour-automatique-<version>.sh` (`scripts/mise_a_jour_automatique.sh` avec la version et
+   l'empreinte de l'archive d'installation écrites dedans), `reponses-modele.conf` (`deploy/assistant.sh --modele`),
+   `domaines-email-temporaires.txt`, et un `SHA256SUMS` propre à ces quatre fichiers (signé avec `--cle-signature`).
+   **`documentation/`** : le dossier d'exploitation en PDF (`DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf`), les guides
+   en texte (`PROCEDURE-INSTALLATION.md`, `GUIDE-INSTALLATION-SIMPLE.md`, `GUIDE-MISE-A-JOUR-SIMPLE.md`,
+   `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`, `GUIDE-ADMINISTRATEUR.md`) et `code-source/` (l'archive des sources)
+   (installation pas à pas, §4 ; dossier d'exploitation, annexe 1).
+   Le kit se vérifie tout seul sur le serveur, rien n'est à remettre à part : `sha256sum -c SHA256SUMS`, dans
+   `serveur/`, répond `OK` (dossier d'exploitation, étapes A4, B5, C5), et le script de mise à jour vérifie l'archive
    avec l'empreinte écrite en lui.
    L'intégration continue produit les mêmes fichiers, sans le PDF (`--sans-dossier-pdf`).
    **Le dossier d'exploitation** (`docs/exploitation/dossier-exploitation.md`, charte documentaire de la DSI) est mis

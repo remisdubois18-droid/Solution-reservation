@@ -17,8 +17,8 @@
 # change pas de version majeure. Après : Rendevo est redémarré, puis contrôlé (page /sante).
 #
 # RENDEVO : le kit resco-<version>.tar.gz est cherché dans /root, où le kit kit-rendevo-<version>.zip est décompressé
-# (/root/kit-rendevo-<version>/) ; s'il y en a plusieurs, le plus récent. Il est d'abord copié dans un dossier réservé à root, puis
-# vérifié AVANT d'être ouvert :
+# (/root/kit-rendevo-<version>/serveur/) ; s'il y en a plusieurs, le plus récent. Il est d'abord copié dans un dossier
+# réservé à root, puis vérifié AVANT d'être ouvert :
 #   - si la DSI a installé la clé de l'auteur (/etc/resco/signataires-autorises) et que SHA256SUMS et
 #     SHA256SUMS.sig sont à côté du kit : signature vérifiée (resco-verifier-livraison) ;
 #   - sinon, avec le SHA256SUMS rangé à côté de l'archive dans le kit : vérifiée toute seule, sans question ;

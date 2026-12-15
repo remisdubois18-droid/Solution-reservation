@@ -55,6 +55,16 @@ DEPLOY_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=scripts/lib/release.sh
 . "$DEPLOY_DIR/../scripts/lib/release.sh"
 
+# dossier_du_kit VERSION : là où l'archive de cette version est rangée dans son kit décompressé. Depuis la 0.7.0-rc12,
+# dans la partie serveur/ du kit ; avant, à la racine du kit.
+dossier_du_kit() {
+    if [[ -d "/root/kit-rendevo-$1/serveur" || ! -d "/root/kit-rendevo-$1" ]]; then
+        printf '/root/kit-rendevo-%s/serveur' "$1"
+    else
+        printf '/root/kit-rendevo-%s' "$1"
+    fi
+}
+
 usage() {
     sed -n '3,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | head -n -1
 }
@@ -137,8 +147,8 @@ if [[ -n "$PENDING_TARGET" ]]; then
         log_error "La version $TARGET_VERSION a besoin de $(wc -l <<<"$PENDING_TARGET") migration(s) que la base n'a pas encore : ce script ne les applique pas."
         log_error "Pour passer à la version $TARGET_VERSION, relancez sa mise à jour, depuis le dossier de son archive décompressée"
         log_error "(dossier resco-$TARGET_VERSION, à côté de resco-$TARGET_VERSION.tar.gz, dans le kit décompressé dans /root) :"
-        log_error "    cd /root/kit-rendevo-$TARGET_VERSION/resco-$TARGET_VERSION && ./deploy/upgrade.sh"
-        log_error "Dossier effacé :  cd /root/kit-rendevo-$TARGET_VERSION && tar xzf resco-$TARGET_VERSION.tar.gz && cd resco-$TARGET_VERSION"
+        log_error "    cd $(dossier_du_kit "$TARGET_VERSION")/resco-$TARGET_VERSION && ./deploy/upgrade.sh"
+        log_error "Dossier effacé :  cd $(dossier_du_kit "$TARGET_VERSION") && tar xzf resco-$TARGET_VERSION.tar.gz && cd resco-$TARGET_VERSION"
         exit 1
     fi
 fi
@@ -225,7 +235,7 @@ if wait_health 30 2; then
         # de cette version.
         log_info "Pour revenir à la version $CURRENT_VERSION : relancez sa mise à jour depuis le dossier de son archive décompressée"
         log_info "(dossier resco-$CURRENT_VERSION, dans le kit décompressé dans /root) :"
-        log_info "    cd /root/kit-rendevo-$CURRENT_VERSION/resco-$CURRENT_VERSION && ./deploy/upgrade.sh"
+        log_info "    cd $(dossier_du_kit "$CURRENT_VERSION")/resco-$CURRENT_VERSION && ./deploy/upgrade.sh"
     else
         log_info "Pour revenir à la version $CURRENT_VERSION : $TARGET/deploy/rollback.sh $CURRENT_VERSION"
     fi

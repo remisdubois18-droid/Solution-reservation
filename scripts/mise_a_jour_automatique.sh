@@ -3,11 +3,11 @@
 # Rendevo — mise à jour complète du serveur, SANS AUCUNE QUESTION : logiciels de Debian, puis Rendevo @VERSION@.
 #
 # Ce script est fabriqué pour une seule version par scripts/build_release.sh : il contient l'empreinte de l'archive
-# resco-@VERSION@.tar.gz, rangée avec lui dans le kit kit-rendevo-@VERSION@.zip. Rien à taper ni à comparer : cette
-# empreinte est vérifiée toute seule.
+# resco-@VERSION@.tar.gz, rangée avec lui (dossier serveur/) dans le kit kit-rendevo-@VERSION@.zip. Rien à taper
+# ni à comparer : cette empreinte est vérifiée toute seule.
 #
 # À lancer en root, sur le serveur où Rendevo est déjà installé, une fois le kit décompressé dans /root :
-#     cd /root/kit-rendevo-@VERSION@
+#     cd /root/kit-rendevo-@VERSION@/serveur
 #     bash Rendevo-mise-a-jour-automatique-@VERSION@.sh
 #
 # L'archive resco-@VERSION@.tar.gz est cherchée à côté de ce script, puis dans /root.
@@ -93,7 +93,7 @@ for dir in $RESCO_KIT_DIRS; do
     done < <(find "$dir" -maxdepth 3 -type f -name "$KIT_NAME" -print0 2>/dev/null)
 done
 if [[ "${#CANDIDATES[@]}" -eq 0 ]]; then
-    stop "Kit $KIT_NAME introuvable. Décompressez de nouveau le kit dans /root (python3 -m zipfile -e kit-rendevo-$VERSION.zip /root), puis relancez depuis le dossier /root/kit-rendevo-$VERSION."
+    stop "Kit $KIT_NAME introuvable. Décompressez de nouveau le kit dans /root (python3 -m zipfile -e kit-rendevo-$VERSION.zip /root), puis relancez depuis le dossier /root/kit-rendevo-$VERSION/serveur."
 fi
 KIT=""
 for file in "${CANDIDATES[@]}"; do

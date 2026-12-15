@@ -14,6 +14,34 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [0.7.0-rc12] - 2026-12-15
+
+> **Douzième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc11, avec un **kit
+> rangé en deux parties**. **Aucune migration, aucun changement de l'application.** Elle n'est pas destinée à la
+> production tant que la recette n'est pas terminée.
+
+### Modifié
+
+- Kit `kit-rendevo-<version>.zip` rangé en deux parties bien séparées, plus `LISEZMOI.txt` (par où commencer) :
+  `serveur/` contient ce qui sert sur le serveur (l'archive d'installation, le script de mise à jour sans question,
+  `reponses-modele.conf`, `domaines-email-temporaires.txt`, et un `SHA256SUMS` qui vérifie ces quatre fichiers) ;
+  `documentation/` contient ce qui se lit (le dossier d'exploitation en PDF, les guides, et `code-source/` avec
+  l'archive des sources à conserver). Les commandes se lancent depuis `/root/kit-rendevo-<version>/serveur`.
+- Dossier d'exploitation (version 0.8), guides et procédures : chemins `/root/kit-rendevo-<version>/serveur`, quatre
+  lignes `OK` à la vérification du kit, annexe 1 en deux tableaux.
+- `deploy/rollback.sh` : le dossier cité pour relancer une mise à jour suit le rangement du kit de la version visée
+  (`serveur/` depuis la 0.7.0-rc12, racine du kit avant).
+
+### Corrigé
+
+- Guide de mise à jour simple : les nouveautés de la 0.7.0-rc10 portaient le numéro de la version suivante ; celles
+  de la 0.7.0-rc11 manquaient.
+
+### Mise à jour
+
+- Aucune migration, aucune variable nouvelle. `resco-mise-a-jour` et le script de mise à jour sans question trouvent
+  le kit dans son nouveau rangement comme dans l'ancien. Retour vers la 0.7.0-rc11 sans perte.
+
 ## [0.7.0-rc11] - 2026-12-14
 
 > **Onzième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc10, plus **trois
