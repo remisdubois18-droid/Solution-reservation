@@ -1161,6 +1161,18 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
   `docs/maquette/captures-0.7.0-rc3/` (avec son `README.md`).
 
+### Version 1.0.0 : ce qui change pour un développeur
+
+Première version stable : la 0.7.0-rc12 figée comme base de référence. Aucune migration, aucun changement de code
+de l'application.
+
+- **Numéro** : `VERSION` vaut 1.0.0 ; ordre 0.7.0-rc12 < 0.7.0 < 1.0.0 (`scripts/tests/test_versions.sh`). Les
+  versions suivantes suivent SemVer : correctif 1.0.x, nouveauté compatible 1.x.0.
+- **Dossier d'exploitation** : version 1.0, validée (pastille verte : `.pastille.vert` dans
+  `scripts/dossier/style.css`).
+- **Base de référence** : toute évolution part de cette version ; une modification passe par la rubrique « Non
+  publié » du `CHANGELOG.md`, puis un nouveau numéro et un nouveau kit.
+
 ### Version 0.7.0-rc12 : ce qui change pour un développeur
 
 Douzième version candidate : la 0.7.0-rc11, avec un kit rangé en deux parties. Aucune migration, aucun changement de

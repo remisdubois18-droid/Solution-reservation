@@ -14,6 +14,29 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [1.0.0] - 2026-12-15
+
+> **Première version stable** : la 0.7.0-rc12, éprouvée en service à l'issue de la recette de la DSI, figée comme base
+> de référence. **Aucune migration, aucun changement de l'application.** Les versions de recette 0.7.0-rc1 à
+> 0.7.0-rc12, décrites ci-dessous, en font toutes partie.
+
+### Modifié
+
+- Numéro de version 1.0.0 (kit `kit-rendevo-1.0.0.zip`, archive `resco-1.0.0.tar.gz`, script
+  `Rendevo-mise-a-jour-automatique-1.0.0.sh`).
+- Dossier d'exploitation en version 1.0 (validée) ; guides et procédures au numéro 1.0.0.
+
+### Corrigé
+
+- Dossier d'exploitation : emplacement des trois scripts de réglage et de la désinstallation précisé
+  (`serveur/resco-<version>` du kit) ; guide d'installation simple : la vérification du kit affiche quatre lignes `OK`.
+
+### Mise à jour
+
+- Depuis la 0.7.0-rc12 : aucune migration, aucune variable nouvelle ; mise à jour par la partie A du dossier
+  d'exploitation. Retour vers la 0.7.0-rc12 sans perte. Depuis une version plus ancienne, les notes des versions de
+  recette s'appliquent aussi.
+
 ## [0.7.0-rc12] - 2026-12-15
 
 > **Douzième version candidate pour la recette interne de la DSI** : tout le contenu de la 0.7.0-rc11, avec un **kit

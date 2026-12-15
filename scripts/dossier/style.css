@@ -143,6 +143,7 @@ h3.sans-numero {
     border-radius: 8pt;
 }
 .pastille.orange { background: var(--orange); }
+.pastille.vert { background: var(--vert); color: #FFFFFF; }
 span.rouge { color: var(--rouge); font-weight: bold; }
 
 /* --- Commandes et résultats ------------------------------------------------------------------------------------- */
