@@ -4,7 +4,7 @@
 # IRRÉVERSIBLE.
 #
 # À lancer en root, depuis le dossier d'une archive décompressée (celle du kit) :
-#     cd /root/kit-rendevo-<version>/serveur/resco-<version> && ./deploy/desinstaller.sh
+#     cd /root/kit-RESCO-<version>/serveur/resco-<version> && ./deploy/desinstaller.sh
 #
 # Supprime, après confirmation (taper le nom du site) :
 #   - les services (application, tâches planifiées, purge, sauvegarde, contrôle de l'annuaire) ;
@@ -518,9 +518,9 @@ main() {
     fi
     local restes_kits
     # shellcheck disable=SC2086  # LIEUX_DES_KITS : liste de dossiers séparés par des espaces
-    # Un dossier de kit décompressé (/root/kit-rendevo-<version>) est cité seul, sans tout ce qu'il contient.
-    restes_kits="$(find $LIEUX_DES_KITS -maxdepth 3 \( -type d -name 'kit-rendevo-*' -prune \) -print \
-        -o \( -name 'kit-rendevo-*.zip' -o -name 'resco-*.tar.gz' -o -name 'resco-[0-9]*' -type d \
+    # Un dossier de kit décompressé (/root/kit-RESCO-<version>) est cité seul, sans tout ce qu'il contient.
+    restes_kits="$(find $LIEUX_DES_KITS -maxdepth 3 \( -type d -name 'kit-RESCO-*' -prune \) -print \
+        -o \( -name 'kit-RESCO-*.zip' -o -name 'resco-*.tar.gz' -o -name 'resco-[0-9]*' -type d \
         -o -name 'Rendevo-*.zip' -o -name 'Rendevo-mise-a-jour-automatique-*.sh' -o -name 'rendevo-*.chiffre' \
         -o -name 'resco-assistant-*.log' \) -print 2>/dev/null | sort | tr '\n' ' ')"
     if [[ -n "$restes_kits" ]]; then

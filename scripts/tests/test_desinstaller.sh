@@ -225,9 +225,9 @@ EOF
     printf '# Écrit par deploy/assistant.sh (Rendevo)\n[Time]\nNTP=ntp1.ville.local ntp2.ville.local\n' >"$S/timesyncd/resco.conf"
     printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >"$S/20auto-upgrades"
 
-    mkdir -p "$S/root/kit-rendevo-$version/resco-$version" "$S/root/rendevo-a-copier"
-    echo kit >"$S/root/kit-rendevo-$version.zip"
-    echo kit >"$S/root/kit-rendevo-$version/resco-$version.tar.gz"
+    mkdir -p "$S/root/kit-RESCO-$version/resco-$version" "$S/root/rendevo-a-copier"
+    echo kit >"$S/root/kit-RESCO-$version.zip"
+    echo kit >"$S/root/kit-RESCO-$version/resco-$version.tar.gz"
     echo copie >"$S/root/rendevo-a-copier/rendevo-cles-20261208.chiffre"
 
     echo "$USAGER" >"$NOTES/usagers"
@@ -311,8 +311,8 @@ grep -q "systemctl disable --now" "$NOTES/commandes" && grep -q "systemctl reloa
 gardes=""
 for p in systemd/autre.service nginx/sites-available/autre nginx/snippets/autre.inc log/nginx/access.log \
     sbin/resco-backup sbin/autre-outil nftables.conf timesyncd/resco.conf 20auto-upgrades tls/fullchain.pem \
-    tls/privkey.pem etc/resco/signataires-autorises root/kit-rendevo-0.7.0-rc5.zip \
-    root/kit-rendevo-0.7.0-rc5/resco-0.7.0-rc5.tar.gz; do
+    tls/privkey.pem etc/resco/signataires-autorises root/kit-RESCO-0.7.0-rc5.zip \
+    root/kit-RESCO-0.7.0-rc5/resco-0.7.0-rc5.tar.gz; do
     [[ -e "$S/$p" ]] || gardes+=" $p"
 done
 [[ -z "$gardes" ]] && ok "gardés : autres sites et services, commande de la DSI, pare-feu, heure, mises à jour, certificat, clé de confiance, kit" ||
@@ -324,10 +324,10 @@ if diff <(grep -vF "$MARK_HOSTS" "$WORK/hosts.avant") "$S/hosts" >/dev/null && !
 else
     fail "/etc/hosts : $(cat "$S/hosts")"
 fi
-[[ "$OUT" == *"$S/root/kit-rendevo-0.7.0-rc5 "* && "$OUT" == *"$S/root/kit-rendevo-0.7.0-rc5.zip"* &&
+[[ "$OUT" == *"$S/root/kit-RESCO-0.7.0-rc5 "* && "$OUT" == *"$S/root/kit-RESCO-0.7.0-rc5.zip"* &&
     "$OUT" == *"rendevo-cles-20261208.chiffre"* && "$OUT" == *"./deploy/assistant.sh"* ]] &&
     ok "rappels : kit, copies encore présents, commande de réinstallation" || fail "rappels : $OUT"
-[[ "$OUT" != *"kit-rendevo-0.7.0-rc5/resco-0.7.0-rc5"* ]] &&
+[[ "$OUT" != *"kit-RESCO-0.7.0-rc5/resco-0.7.0-rc5"* ]] &&
     ok "rappels : le dossier du kit est cité seul, sans ce qu'il contient" || fail "rappels : $OUT"
 
 echo "== 3. Réglages gardés"

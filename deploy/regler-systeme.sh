@@ -4,7 +4,7 @@
 # fonctionne, sans toucher aux réglages du site ni aux données.
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
-#     cd /root/kit-rendevo-1.1.0/serveur/resco-1.1.0
+#     cd /root/kit-RESCO-1.1.0/serveur/resco-1.1.0
 #     ./deploy/regler-systeme.sh
 #
 # Ce qu'il fait (peut être lancé avant l'installation, ou après, autant de fois que nécessaire) :

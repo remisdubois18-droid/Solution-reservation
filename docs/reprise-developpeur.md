@@ -1150,7 +1150,7 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   « Version 0.7.0-rc3 ».
 - **Mise à jour sans question** : `scripts/mise_a_jour_automatique.sh` est un modèle (`@VERSION@`, `@EMPREINTE@`) ;
   `scripts/build_release.sh` le remplit pour chaque version (`Rendevo-mise-a-jour-automatique-<version>.sh`) et le
-  range dans le kit (`dist/kit-rendevo-<version>.zip`, depuis la 0.7.0-rc5). Le script ne fait que trouver et vérifier
+  range dans le kit (`dist/kit-RESCO-<version>.zip`, depuis la 0.7.0-rc5). Le script ne fait que trouver et vérifier
   le kit, puis lance `scripts/mise_a_jour.sh` **du kit** avec `--tout --oui --kit --empreinte --redemarrer` : toute
   règle de mise à jour se change dans `mise_a_jour.sh`, pas dans le modèle. Son dossier de travail s'appelle
   `automatique.*` (jamais `rendevo-*`, que `mise_a_jour.sh` retire). Test : `scripts/tests/test_mise_a_jour_automatique.sh`
@@ -1200,7 +1200,7 @@ de l'application.
 Douzième version candidate : la 0.7.0-rc11, avec un kit rangé en deux parties. Aucune migration, aucun changement de
 l'application.
 
-- **`scripts/build_release.sh`** : le kit `kit-rendevo-<version>.zip` contient `LISEZMOI.txt`, `serveur/` (archive
+- **`scripts/build_release.sh`** : le kit `kit-RESCO-<version>.zip` contient `LISEZMOI.txt`, `serveur/` (archive
   d'installation, script de mise à jour sans question, `reponses-modele.conf`, `domaines-email-temporaires.txt`, et
   un `SHA256SUMS` propre à ces quatre fichiers, signé avec `--cle-signature`) et `documentation/` (dossier
   d'exploitation en PDF, guides, `code-source/` avec l'archive des sources). `make_zip` range aussi les
@@ -1208,7 +1208,7 @@ l'application.
 - **Scripts** : aucun changement de fonctionnement. `resco-mise-a-jour` et le script de mise à jour sans question
   cherchaient déjà le kit sur trois niveaux de dossiers dans `/root`, et `SHA256SUMS` à côté de l'archive.
   `deploy/rollback.sh` cite le dossier de l'archive d'une version selon le rangement de son kit (`dossier_du_kit` :
-  `serveur/` depuis la 0.7.0-rc12, la racine du kit avant). En-têtes et messages : `/root/kit-rendevo-<version>/serveur`.
+  `serveur/` depuis la 0.7.0-rc12, la racine du kit avant). En-têtes et messages : `/root/kit-RESCO-<version>/serveur`.
 - **Tests** : `scripts/tests/test_mise_a_jour.sh` et `scripts/tests/test_mise_a_jour_automatique.sh` utilisent le
   nouveau rangement ; ordre des versions 0.7.0-rc11 < 0.7.0-rc12 < 0.7.0 (`scripts/tests/test_versions.sh`).
 
@@ -2157,8 +2157,8 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
 2. Valider (`git commit`) : `scripts/build_release.sh` refuse de construire depuis un dépôt modifié.
 3. `scripts/build_release.sh` → `dist/resco-<version>.tar.gz` (à installer), `resco-<version>-source.tar.gz` (code
    source complet remis à la collectivité, ENF-02), `SHA256SUMS` (et `SHA256SUMS.sig` avec `--cle-signature`), et le
-   **kit**, `dist/kit-rendevo-<version>.zip`, le seul fichier remis à la DSI, pour tout (installation, mise à jour,
-   réinstallation) : un dossier `kit-rendevo-<version>/` (décompressé dans `/root` du serveur, rien ailleurs) rangé
+   **kit**, `dist/kit-RESCO-<version>.zip`, le seul fichier remis à la DSI, pour tout (installation, mise à jour,
+   réinstallation) : un dossier `kit-RESCO-<version>/` (décompressé dans `/root` du serveur, rien ailleurs) rangé
    en deux parties, plus `LISEZMOI.txt`. **`serveur/`** : l'archive d'installation, le **script de mise à jour sans
    question** `Rendevo-mise-a-jour-automatique-<version>.sh` (`scripts/mise_a_jour_automatique.sh` avec la version et
    l'empreinte de l'archive d'installation écrites dedans), `reponses-modele.conf` (`deploy/assistant.sh --modele`),

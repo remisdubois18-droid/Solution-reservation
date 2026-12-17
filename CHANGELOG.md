@@ -39,6 +39,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 - **Procédure d'exploitation en Word**, modifiable : le kit contient la procédure validée par la DSI,
   `PRJ-RESCO-Procedure-Exploitation-v1.0.docx` (étapes A, C, B, D, E, F), à la place du dossier en PDF.
+- **Kit renommé `kit-RESCO-<version>.zip`** (dossier `kit-RESCO-<version>/`), comme demandé par la DSI ; procédure
+  Word, guides et scripts mis au nouveau nom.
 - **Premier administrateur jamais pré-rempli** : son adresse e-mail et son nom ne sont plus gardés par
   `deploy/desinstaller.sh` (ni lus sur l'installation en place) et ne sont plus proposés entre crochets par
   l'assistant, même s'ils sont dans un fichier gardé par une version précédente ; ils se tapent à chaque installation.

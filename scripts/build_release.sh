@@ -14,10 +14,10 @@
 #   SHA256SUMS                      empreintes des deux archives (à transmettre avec elles).
 #   SHA256SUMS.sig                  signature de SHA256SUMS par l'auteur, si une clé de signature est
 #                                   fournie (voir « Signature » ci-dessous et docs/exploitation/signature.md).
-#   kit-rendevo-<version>.zip      LE KIT remis à la DSI, TOUT AU MÊME ENDROIT : un seul fichier pour mettre à jour,
+#   kit-RESCO-<version>.zip      LE KIT remis à la DSI, TOUT AU MÊME ENDROIT : un seul fichier pour mettre à jour,
 #                                   tout réinstaller ou installer un serveur neuf. Il contient un dossier
-#                                   kit-rendevo-<version>/ (copié dans /root du serveur, puis « python3 -m zipfile -e
-#                                   kit-rendevo-<version>.zip /root » : tout arrive dans /root/kit-rendevo-<version>,
+#                                   kit-RESCO-<version>/ (copié dans /root du serveur, puis « python3 -m zipfile -e
+#                                   kit-RESCO-<version>.zip /root » : tout arrive dans /root/kit-RESCO-<version>,
 #                                   rien ailleurs), rangé en deux parties :
 #                                     LISEZMOI.txt     par où commencer ;
 #                                     serveur/         ce qui sert sur le serveur : l'archive d'installation, le script
@@ -157,12 +157,12 @@ fi
 if [[ "$DOSSIER_WORD" == "1" ]]; then
     # Vérifiée dès le début : la procédure validée par la DSI, au numéro de ce kit.
     [[ -f "$REPO_DIR/$PROCEDURE_WORD" ]] || die "Procédure d'exploitation absente : $PROCEDURE_WORD."
-    python3 -I - "$REPO_DIR/$PROCEDURE_WORD" "kit-rendevo-$VERSION.zip" <<'PYEOF' ||
+    python3 -I - "$REPO_DIR/$PROCEDURE_WORD" "kit-RESCO-$VERSION.zip" <<'PYEOF' ||
 import sys, zipfile
 texte = zipfile.ZipFile(sys.argv[1]).read("word/document.xml").decode("utf-8")
 sys.exit(0 if sys.argv[2] in texte else 1)
 PYEOF
-        die "La procédure $PROCEDURE_WORD ne cite pas kit-rendevo-$VERSION.zip : mettez-la au numéro de ce kit."
+        die "La procédure $PROCEDURE_WORD ne cite pas kit-RESCO-$VERSION.zip : mettez-la au numéro de ce kit."
 else
     log_warn "--sans-dossier : le kit n'aura PAS la procédure d'exploitation en Word. Ne le remettez pas à la DSI."
 fi
@@ -485,10 +485,10 @@ fi
 
 # --- 5 ter. Le kit (.zip) remis à la DSI : tout au même endroit, en deux parties ---------------------------------------
 # Un seul fichier pour tout (mise à jour, réinstallation, serveur neuf), copié dans /root du serveur et décompressé
-# dans /root/kit-rendevo-<version> : rien n'est rangé ailleurs. Deux parties bien séparées : serveur/ (ce qui sert sur
+# dans /root/kit-RESCO-<version> : rien n'est rangé ailleurs. Deux parties bien séparées : serveur/ (ce qui sert sur
 # le serveur) et documentation/ (ce qui se lit). Ce que décrivent le dossier d'exploitation et les guides
 # (installation pas à pas, §4 ; guide d'installation simple, partie 3 ; guide de mise à jour simple).
-KIT="kit-rendevo-$VERSION.zip"
+KIT="kit-RESCO-$VERSION.zip"
 step "Kit : $OUTPUT_DIR/$KIT"
 KIT_DIR="$WORK/kit"
 KIT_SERVEUR="$KIT_DIR/serveur"
@@ -526,7 +526,7 @@ Rendevo $VERSION : le kit complet
 =================================
 
 Tout est dans ce kit : mise à jour, réinstallation complète, serveur neuf, réglage d'une partie. Sur le serveur, il
-se copie dans /root et se décompresse dans /root/kit-rendevo-$VERSION ; rien n'est rangé ailleurs.
+se copie dans /root et se décompresse dans /root/kit-RESCO-$VERSION ; rien n'est rangé ailleurs.
 
 Le kit est rangé en deux parties :
 
@@ -560,7 +560,7 @@ Le kit est rangé en deux parties :
 
 Sur le serveur, en root (su -), toujours dans cet ordre :
   1. Décompresser le kit, puis entrer dans sa partie « serveur » :
-         python3 -m zipfile -e kit-rendevo-$VERSION.zip /root && cd /root/kit-rendevo-$VERSION/serveur
+         python3 -m zipfile -e kit-RESCO-$VERSION.zip /root && cd /root/kit-RESCO-$VERSION/serveur
   2. Vérifier le kit :
          sha256sum -c SHA256SUMS
      Chaque ligne doit se terminer par OK (ou Réussi). Autre chose : s'arrêter, ne rien installer, recopier le kit.
@@ -606,7 +606,7 @@ cat >&2 <<EOF
 
 ======================================================================================================================
  Kit à remettre : $KIT (il contient tout ; rien d'autre à envoyer).
- Sur le serveur, une fois décompressé, dans /root/kit-rendevo-$VERSION/serveur :  sha256sum -c SHA256SUMS
+ Sur le serveur, une fois décompressé, dans /root/kit-RESCO-$VERSION/serveur :  sha256sum -c SHA256SUMS
  doit répondre OK pour chaque fichier (procédure d'exploitation, étapes A4, B4, C4).
  Empreinte du kit, pour mémoire : $KIT_SHA256
 ======================================================================================================================

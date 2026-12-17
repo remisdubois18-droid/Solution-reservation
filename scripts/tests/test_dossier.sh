@@ -205,9 +205,9 @@ grep -qF -- '--sans-dossier | ' "$B" && grep -qF 'PROCEDURE_WORD="docs/exploitat
 grep -qxF 'KIT_SERVEUR="$KIT_DIR/serveur"' "$B" && grep -qxF 'KIT_DOC="$KIT_DIR/documentation"' "$B" &&
     grep -qF '**`serveur/`**' "$D" && grep -qF '**`documentation/`**' "$D" &&
     ok "kit rangé en deux parties, serveur/ et documentation/, comme l'annexe 1" || fail "parties du kit : build_release.sh et l'annexe 1 diffèrent"
-grep -qxF 'KIT="kit-rendevo-$VERSION.zip"' "$B" && grep -qF 'kit-rendevo-@VERSION@.zip' "$D" &&
+grep -qxF 'KIT="kit-RESCO-$VERSION.zip"' "$B" && grep -qF 'kit-RESCO-@VERSION@.zip' "$D" &&
     ! grep -qE 'Rendevo-kit-installation|Rendevo-mise-a-jour-[0-9@]' "$D" &&
-    ok "nom du kit : kit-rendevo-<version>.zip, le même partout" || fail "nom du kit différent entre build_release.sh et le dossier"
+    ok "nom du kit : kit-RESCO-<version>.zip, le même partout" || fail "nom du kit différent entre build_release.sh et le dossier"
 grep -qxF 'AUTO_SCRIPT="Rendevo-mise-a-jour-automatique-$VERSION.sh"' "$B" &&
     grep -qF 'install -m 0755 "$WORK/$AUTO_SCRIPT" "$KIT_SERVEUR/$AUTO_SCRIPT"' "$B" &&
     grep -qF 'bash Rendevo-mise-a-jour-automatique-@VERSION@.sh' "$D" &&
@@ -220,9 +220,9 @@ for f in GUIDE-MISE-A-JOUR-SIMPLE.md GUIDE-TOUT-EFFACER-ET-REINSTALLER.md GUIDE-
 done
 grep -qF '`LISEZMOI.txt`' "$D" && grep -qF 'LISEZMOI.txt' "$B" || ABSENTS+=" LISEZMOI.txt"
 [[ -z "$ABSENTS" ]] && ok "fichiers de l'annexe 1 mis dans le kit par la construction" || fail "annexe 1 et kit différents :$ABSENTS"
-grep -qF 'python3 -m zipfile -e kit-rendevo-@VERSION@.zip /root && cd /root/kit-rendevo-@VERSION@' "$D" &&
+grep -qF 'python3 -m zipfile -e kit-RESCO-@VERSION@.zip /root && cd /root/kit-RESCO-@VERSION@' "$D" &&
     grep -qF 'folder = os.path.basename(destination)[: -len(".zip")] + "/"' "$B" &&
-    ok "kit décompressé dans /root/kit-rendevo-<version> : un seul dossier" || fail "décompression du kit : commande ou dossier racine du .zip changés"
+    ok "kit décompressé dans /root/kit-RESCO-<version> : un seul dossier" || fail "décompression du kit : commande ou dossier racine du .zip changés"
 HORS_ROOT="$(grep -nE '/home|WinSCP' "$D" || true)"
 [[ -z "$HORS_ROOT" ]] && ok "rien à déposer hors de /root (ni /home, ni WinSCP)" || fail "dépôt hors de /root : $HORS_ROOT"
 # Le kit se vérifie tout seul : « sha256sum -c SHA256SUMS » aux étapes A4, B5 et C5, juste après la décompression,

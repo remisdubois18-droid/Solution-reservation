@@ -3,7 +3,7 @@
 # rendevo-fiche-infos.sh — relève, sur le serveur Rendevo, les informations de la « fiche des valeurs propres à
 # Montluçon » (dossier d'exploitation, fin de la section 2).
 #
-#   Usage, en root :   bash /root/kit-rendevo-<version>/serveur/rendevo-fiche-infos.sh
+#   Usage, en root :   bash /root/kit-RESCO-<version>/serveur/rendevo-fiche-infos.sh
 #   (le script est rangé dans la partie serveur/ du kit, à côté de l'archive d'installation)
 #
 # Ne modifie RIEN sur le serveur. N'écrit AUCUN mot de passe ni aucune clé. Le résultat s'affiche à l'écran et est
