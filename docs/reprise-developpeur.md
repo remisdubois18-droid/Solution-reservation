@@ -1150,7 +1150,7 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   « Version 0.7.0-rc3 ».
 - **Mise à jour sans question** : `scripts/mise_a_jour_automatique.sh` est un modèle (`@VERSION@`, `@EMPREINTE@`) ;
   `scripts/build_release.sh` le remplit pour chaque version (`Rendevo-mise-a-jour-automatique-<version>.sh`) et le
-  range dans le kit (`dist/kit-rendevo-<version>.zip`, depuis la 0.7.0-rc5). Le script ne fait que trouver et vérifier
+  range dans le kit (`dist/kit-RESCO-<version>.zip`, depuis la 0.7.0-rc5). Le script ne fait que trouver et vérifier
   le kit, puis lance `scripts/mise_a_jour.sh` **du kit** avec `--tout --oui --kit --empreinte --redemarrer` : toute
   règle de mise à jour se change dans `mise_a_jour.sh`, pas dans le modèle. Son dossier de travail s'appelle
   `automatique.*` (jamais `rendevo-*`, que `mise_a_jour.sh` retire). Test : `scripts/tests/test_mise_a_jour_automatique.sh`
@@ -1190,8 +1190,8 @@ de l'application.
 
 - **Numéro** : `VERSION` vaut 1.0.0 ; ordre 0.7.0-rc12 < 0.7.0 < 1.0.0 (`scripts/tests/test_versions.sh`). Les
   versions suivantes suivent SemVer : correctif 1.0.x, nouveauté compatible 1.x.0.
-- **Dossier d'exploitation** : version 1.0, validée (pastille verte : `.pastille.vert` dans
-  `scripts/dossier/style.css`).
+- **Dossier d'exploitation** : version 1.0, validée (pastille verte : `.pastille.vert`, mise en forme par
+  `scripts/dossier/filtre-word.lua` et `scripts/dossier/mise-en-forme-word.py`).
 - **Base de référence** : toute évolution part de cette version ; une modification passe par la rubrique « Non
   publié » du `CHANGELOG.md`, puis un nouveau numéro et un nouveau kit.
 
@@ -1200,7 +1200,7 @@ de l'application.
 Douzième version candidate : la 0.7.0-rc11, avec un kit rangé en deux parties. Aucune migration, aucun changement de
 l'application.
 
-- **`scripts/build_release.sh`** : le kit `kit-rendevo-<version>.zip` contient `LISEZMOI.txt`, `serveur/` (archive
+- **`scripts/build_release.sh`** : le kit `kit-RESCO-<version>.zip` contient `LISEZMOI.txt`, `serveur/` (archive
   d'installation, script de mise à jour sans question, `reponses-modele.conf`, `domaines-email-temporaires.txt`, et
   un `SHA256SUMS` propre à ces quatre fichiers, signé avec `--cle-signature`) et `documentation/` (dossier
   d'exploitation en PDF, guides, `code-source/` avec l'archive des sources). `make_zip` range aussi les
@@ -1208,7 +1208,7 @@ l'application.
 - **Scripts** : aucun changement de fonctionnement. `resco-mise-a-jour` et le script de mise à jour sans question
   cherchaient déjà le kit sur trois niveaux de dossiers dans `/root`, et `SHA256SUMS` à côté de l'archive.
   `deploy/rollback.sh` cite le dossier de l'archive d'une version selon le rangement de son kit (`dossier_du_kit` :
-  `serveur/` depuis la 0.7.0-rc12, la racine du kit avant). En-têtes et messages : `/root/kit-rendevo-<version>/serveur`.
+  `serveur/` depuis la 0.7.0-rc12, la racine du kit avant). En-têtes et messages : `/root/kit-RESCO-<version>/serveur`.
 - **Tests** : `scripts/tests/test_mise_a_jour.sh` et `scripts/tests/test_mise_a_jour_automatique.sh` utilisent le
   nouveau rangement ; ordre des versions 0.7.0-rc11 < 0.7.0-rc12 < 0.7.0 (`scripts/tests/test_versions.sh`).
 
@@ -2157,25 +2157,26 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
 2. Valider (`git commit`) : `scripts/build_release.sh` refuse de construire depuis un dépôt modifié.
 3. `scripts/build_release.sh` → `dist/resco-<version>.tar.gz` (à installer), `resco-<version>-source.tar.gz` (code
    source complet remis à la collectivité, ENF-02), `SHA256SUMS` (et `SHA256SUMS.sig` avec `--cle-signature`), et le
-   **kit**, `dist/kit-rendevo-<version>.zip`, le seul fichier remis à la DSI, pour tout (installation, mise à jour,
-   réinstallation) : un dossier `kit-rendevo-<version>/` (décompressé dans `/root` du serveur, rien ailleurs) rangé
+   **kit**, `dist/kit-RESCO-<version>.zip`, le seul fichier remis à la DSI, pour tout (installation, mise à jour,
+   réinstallation) : un dossier `kit-RESCO-<version>/` (décompressé dans `/root` du serveur, rien ailleurs) rangé
    en deux parties, plus `LISEZMOI.txt`. **`serveur/`** : l'archive d'installation, le **script de mise à jour sans
    question** `Rendevo-mise-a-jour-automatique-<version>.sh` (`scripts/mise_a_jour_automatique.sh` avec la version et
    l'empreinte de l'archive d'installation écrites dedans), `reponses-modele.conf` (`deploy/assistant.sh --modele`),
-   `domaines-email-temporaires.txt`, et un `SHA256SUMS` propre à ces quatre fichiers (signé avec `--cle-signature`).
-   **`documentation/`** : le dossier d'exploitation en PDF (`DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf`), les guides
+   `domaines-email-temporaires.txt`, `rendevo-fiche-infos.sh` (fiche des valeurs propres à Montluçon, lecture seule), et
+   un `SHA256SUMS` propre à ces cinq fichiers (signé avec `--cle-signature`).
+   **`documentation/`** : la procédure d'exploitation validée par la DSI (`PRJ-RESCO-Procedure-Exploitation-v1.0.docx`, Word, dans `docs/exploitation/`), les guides
    en texte (`PROCEDURE-INSTALLATION.md`, `GUIDE-INSTALLATION-SIMPLE.md`, `GUIDE-MISE-A-JOUR-SIMPLE.md`,
    `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`, `GUIDE-ADMINISTRATEUR.md`) et `code-source/` (l'archive des sources)
    (installation pas à pas, §4 ; dossier d'exploitation, annexe 1).
    Le kit se vérifie tout seul sur le serveur, rien n'est à remettre à part : `sha256sum -c SHA256SUMS`, dans
    `serveur/`, répond `OK` (dossier d'exploitation, étapes A4, B5, C5), et le script de mise à jour vérifie l'archive
    avec l'empreinte écrite en lui.
-   L'intégration continue produit les mêmes fichiers, sans le PDF (`--sans-dossier-pdf`).
+   L'intégration continue produit les mêmes fichiers, sans le document Word (`--sans-dossier`).
    **Le dossier d'exploitation** (`docs/exploitation/dossier-exploitation.md`, charte documentaire de la DSI) est mis
-   en PDF par `scripts/fabriquer_dossier_pdf.sh`, que la construction appelle : en-tête et pied de page de la charte,
-   numéros de page du sommaire, `@VERSION@` remplacé par le contenu de `VERSION`. Il faut sur le poste : pandoc, node
-   avec playwright (et son Chromium), pdftotext (poppler-utils), la police Calibri ou Carlito
-   (fonts-crosextra-carlito) ; absents, la construction s'arrête dès le début. À chaque version : relire la section 1
+   en Word, modifiable, par `scripts/fabriquer_dossier_word.sh`, que la construction appelle (pandoc avec
+   `scripts/dossier/filtre-word.lua`, puis `scripts/dossier/mise-en-forme-word.py` : A4, Calibri, en-tête et pied de
+   page de la charte, sommaire de Word, `@VERSION@` remplacé par le contenu de `VERSION`). Il faut sur le poste :
+   pandoc et python-docx (`requirements-dev.txt`) ; absents, la construction s'arrête dès le début. À chaque version : relire la section 1
    (« Ce qui change dans la version … », titre et sommaire à la nouvelle version) ; à chaque changement du dossier
    lui-même : sa version (`version-document`, ligne du tableau des versions). `scripts/tests/test_dossier.sh` vérifie
    ces versions, le sommaire, que chaque message cité existe encore mot pour mot dans les scripts (un message changé

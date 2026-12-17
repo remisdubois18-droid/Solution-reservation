@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Test du dossier d'exploitation (docs/exploitation/dossier-exploitation.md), remis en PDF dans le kit.
+# Test du dossier d'exploitation (docs/exploitation/dossier-exploitation.md), remis en Word (modifiable) dans le kit.
 #
 # Garanties vérifiées :
 #   1. versions cohérentes : version du document (en-tête « version-document ») = première ligne du tableau des
@@ -11,10 +11,11 @@
 #      écrans de Rendevo : un message changé dans un script sans le dossier fait échouer ce test ;
 #   4. les commandes resco-… citées sont des raccourcis posés par l'installation (scripts/lib/release.sh) ;
 #   5. un seul kit, tout au même endroit : le nom du kit et du script de mise à jour sont ceux de la construction, le
-#      PDF et chaque fichier de l'annexe 1 y sont mis (le PDF sauf avec --sans-dossier-pdf, en intégration continue),
+#      document Word et chaque fichier de l'annexe 1 y sont mis (le document sauf avec --sans-dossier, en intégration
+#      continue), la fiche des valeurs propres à Montluçon comprise,
 #      et le dossier ne fait rien déposer hors de /root ;
-#   6. si les outils sont là (pandoc, node avec playwright, pdftotext, Carlito ou Calibri) : le PDF est fabriqué, au
-#      format A4, nommé selon la charte, avec l'en-tête et le pied de page sur chaque page et le sommaire numéroté.
+#   6. si les outils sont là (pandoc, python-docx) : le document Word est fabriqué, au format A4, nommé selon la
+#      charte, avec l'en-tête et le pied de page de la charte et la fiche des valeurs propres à Montluçon.
 #      Sinon ce contrôle est sauté (l'intégration continue n'a pas ces outils).
 #
 # Prérequis : bash, coreutils, grep. Usage :  scripts/tests/test_dossier.sh
@@ -195,31 +196,33 @@ grep -qF "systemctl enable --now resco-ldap-check.timer" "$D" && [[ -f "$REPO/de
 
 echo "== 5. Un seul kit, tout dans /root"
 B="$REPO/scripts/build_release.sh"
-grep -qF -- '--sans-dossier-pdf)' "$B" && grep -qF '"$REPO_DIR/scripts/fabriquer_dossier_pdf.sh" --verifier' "$B" &&
-    ok "build_release.sh : outils vérifiés au début, --sans-dossier-pdf possible" || fail "build_release.sh : vérification des outils absente"
-[[ "$(grep -cF 'cp "$DOSSIER" "$KIT_DOC/"' "$B")" -eq 1 ]] && ok "PDF copié dans la partie documentation/ du kit" ||
-    fail "PDF pas copié dans le kit"
+grep -qF -- '--sans-dossier | ' "$B" && grep -qF 'PROCEDURE_WORD="docs/exploitation/PRJ-RESCO-Procedure-Exploitation-v1.0.docx"' "$B" &&
+    [[ -f "$REPO/docs/exploitation/PRJ-RESCO-Procedure-Exploitation-v1.0.docx" ]] &&
+    ok "build_release.sh : procédure validée (PRJ-RESCO) mise dans le kit, --sans-dossier possible" ||
+    fail "build_release.sh : procédure d'exploitation validée absente du kit"
+[[ "$(grep -cF 'cp "$DOSSIER" "$KIT_DOC/"' "$B")" -eq 1 ]] && ok "document Word copié dans la partie documentation/ du kit" ||
+    fail "document Word pas copié dans le kit"
 grep -qxF 'KIT_SERVEUR="$KIT_DIR/serveur"' "$B" && grep -qxF 'KIT_DOC="$KIT_DIR/documentation"' "$B" &&
     grep -qF '**`serveur/`**' "$D" && grep -qF '**`documentation/`**' "$D" &&
     ok "kit rangé en deux parties, serveur/ et documentation/, comme l'annexe 1" || fail "parties du kit : build_release.sh et l'annexe 1 diffèrent"
-grep -qxF 'KIT="kit-rendevo-$VERSION.zip"' "$B" && grep -qF 'kit-rendevo-@VERSION@.zip' "$D" &&
+grep -qxF 'KIT="kit-RESCO-$VERSION.zip"' "$B" && grep -qF 'kit-RESCO-@VERSION@.zip' "$D" &&
     ! grep -qE 'Rendevo-kit-installation|Rendevo-mise-a-jour-[0-9@]' "$D" &&
-    ok "nom du kit : kit-rendevo-<version>.zip, le même partout" || fail "nom du kit différent entre build_release.sh et le dossier"
+    ok "nom du kit : kit-RESCO-<version>.zip, le même partout" || fail "nom du kit différent entre build_release.sh et le dossier"
 grep -qxF 'AUTO_SCRIPT="Rendevo-mise-a-jour-automatique-$VERSION.sh"' "$B" &&
     grep -qF 'install -m 0755 "$WORK/$AUTO_SCRIPT" "$KIT_SERVEUR/$AUTO_SCRIPT"' "$B" &&
     grep -qF 'bash Rendevo-mise-a-jour-automatique-@VERSION@.sh' "$D" &&
     ok "script de mise à jour rangé dans le kit, sous le nom cité" || fail "script de mise à jour : pas dans le kit, ou autre nom"
 ABSENTS=""
 for f in GUIDE-MISE-A-JOUR-SIMPLE.md GUIDE-TOUT-EFFACER-ET-REINSTALLER.md GUIDE-INSTALLATION-SIMPLE.md GUIDE-ADMINISTRATEUR.md \
-    PROCEDURE-INSTALLATION.md reponses-modele.conf domaines-email-temporaires.txt SHA256SUMS; do
+    PROCEDURE-INSTALLATION.md reponses-modele.conf domaines-email-temporaires.txt rendevo-fiche-infos.sh SHA256SUMS; do
     grep -qF "| \`$f\`" "$D" || ABSENTS+=" $f (annexe 1)"
     grep -qF "$f" "$B" || ABSENTS+=" $f (build_release.sh)"
 done
 grep -qF '`LISEZMOI.txt`' "$D" && grep -qF 'LISEZMOI.txt' "$B" || ABSENTS+=" LISEZMOI.txt"
 [[ -z "$ABSENTS" ]] && ok "fichiers de l'annexe 1 mis dans le kit par la construction" || fail "annexe 1 et kit différents :$ABSENTS"
-grep -qF 'python3 -m zipfile -e kit-rendevo-@VERSION@.zip /root && cd /root/kit-rendevo-@VERSION@' "$D" &&
+grep -qF 'python3 -m zipfile -e kit-RESCO-@VERSION@.zip /root && cd /root/kit-RESCO-@VERSION@' "$D" &&
     grep -qF 'folder = os.path.basename(destination)[: -len(".zip")] + "/"' "$B" &&
-    ok "kit décompressé dans /root/kit-rendevo-<version> : un seul dossier" || fail "décompression du kit : commande ou dossier racine du .zip changés"
+    ok "kit décompressé dans /root/kit-RESCO-<version> : un seul dossier" || fail "décompression du kit : commande ou dossier racine du .zip changés"
 HORS_ROOT="$(grep -nE '/home|WinSCP' "$D" || true)"
 [[ -z "$HORS_ROOT" ]] && ok "rien à déposer hors de /root (ni /home, ni WinSCP)" || fail "dépôt hors de /root : $HORS_ROOT"
 # Le kit se vérifie tout seul : « sha256sum -c SHA256SUMS » aux étapes A4, B5 et C5, juste après la décompression,
@@ -234,32 +237,48 @@ A_PART="$(grep -nE 'reçue[s]? à part|reçue[s]? \*\*à part|fold -w4' "$D" "$R
 [[ "$VERIF_OK" == "1" && -z "$A_PART" ]] && grep -qF '         sha256sum -c SHA256SUMS' "$B" &&
     ok "kit vérifié par sha256sum -c SHA256SUMS (A4, B5, C5, LISEZMOI), plus d'empreinte reçue à part" ||
     fail "vérification du kit : étapes $VERIF_OK, empreinte à part : $A_PART"
-grep -qF 'run: scripts/build_release.sh --sans-dossier-pdf' "$REPO/.github/workflows/ci.yml" &&
-    ok "intégration continue : --sans-dossier-pdf" || fail "intégration continue : construction sans --sans-dossier-pdf"
+grep -qF 'run: scripts/build_release.sh --sans-dossier' "$REPO/.github/workflows/ci.yml" &&
+    ok "intégration continue : --sans-dossier" || fail "intégration continue : construction sans --sans-dossier"
 
-echo "== 6. PDF"
-if "$REPO/scripts/fabriquer_dossier_pdf.sh" --verifier 2>/dev/null; then
-    PDF="$("$REPO/scripts/fabriquer_dossier_pdf.sh" --sortie "$WORK/pdf" 2>"$WORK/fabrication.log" | tail -n 1)"
-    if [[ "$PDF" == "$WORK/pdf/DSI_Dossier-Exploitation-Rendevo_v$VDOC.pdf" && -f "$PDF" ]]; then
-        ok "PDF fabriqué : $(basename "$PDF")"
-        pdfinfo "$PDF" 2>/dev/null | grep -qE '^Page size:[[:space:]]+595(\.[0-9]+)? x 842' && ok "format A4" ||
-            fail "format : $(pdfinfo "$PDF" 2>/dev/null | grep '^Page size')"
-        PAGES="$(pdfinfo "$PDF" 2>/dev/null | sed -n 's/^Pages:[[:space:]]*//p')"
-        pdftotext -layout "$PDF" "$WORK/pdf.txt"
-        [[ "$(grep -c "Dossier d'exploitation — Rendevo $VERSION" "$WORK/pdf.txt")" -eq "$PAGES" ]] &&
-            [[ "$(grep -cE "Version $VDOC\$" "$WORK/pdf.txt")" -eq "$PAGES" ]] &&
-            [[ "$(grep -c "Usage interne" "$WORK/pdf.txt")" -eq "$PAGES" ]] &&
-            ok "en-tête (Version $VDOC) et pied de page (Usage interne, Rendevo $VERSION) sur les $PAGES pages" ||
-            fail "en-tête ou pied de page absent d'une page ($PAGES pages)"
-        grep -qE '@[A-Z]+@|§REPERE§' "$WORK/pdf.txt" && fail "valeur non remplacée ou repère resté dans le PDF" ||
-            ok "aucune valeur à remplacer ni repère dans le PDF"
-        grep -qE "Annexe 2 — Commandes du serveur +[0-9]+$" "$WORK/pdf.txt" && ok "sommaire numéroté" ||
-            fail "sommaire sans numéros de page"
+echo "== 6. Document Word"
+if "$REPO/scripts/fabriquer_dossier_word.sh" --verifier 2>/dev/null; then
+    DOCX="$("$REPO/scripts/fabriquer_dossier_word.sh" --sortie "$WORK/word" 2>"$WORK/fabrication.log" | tail -n 1)"
+    if [[ "$DOCX" == "$WORK/word/DSI_Dossier-Exploitation-Rendevo_v$VDOC.docx" && -f "$DOCX" ]]; then
+        ok "document Word fabriqué : $(basename "$DOCX")"
+        if [[ -n "${RESCO_PYTHON:-}" ]]; then PY="$RESCO_PYTHON"
+        elif [[ -x "$REPO/.venv/bin/python" ]]; then PY="$REPO/.venv/bin/python"
+        else PY=python3; fi
+        CONTROLE="$("$PY" -I - "$DOCX" "$VERSION" "$VDOC" <<'PYEOF'
+import sys
+
+import docx
+
+chemin, version, version_doc = sys.argv[1:]
+d = docx.Document(chemin)
+s = d.sections[0]
+print("A4" if (round(s.page_width.cm, 1), round(s.page_height.cm, 1)) == (21.0, 29.7) else "pas A4")
+entete = " ".join(c.text for t in s.header.tables for r in t.rows for c in r.cells)
+pied = " ".join(c.text for t in s.footer.tables for r in t.rows for c in r.cells)
+print("entete" if f"Version {version_doc}" in entete and "Mairie de Montluçon" in entete else "entete absent")
+print("pied" if "Usage interne" in pied and f"Rendevo {version}" in pied else "pied absent")
+texte = "\n".join(p.text for p in d.paragraphs)
+print("valeur" if "@VERSION@" in texte or "@DOCVERSION@" in texte else "propre")
+print("fiche" if "Fiche des valeurs propres à Montluçon" in texte else "sans fiche")
+PYEOF
+)"
+        grep -qx "A4" <<<"$CONTROLE" && ok "format A4" || fail "format : $CONTROLE"
+        grep -qx "entete" <<<"$CONTROLE" && grep -qx "pied" <<<"$CONTROLE" &&
+            ok "en-tête (Version $VDOC) et pied de page (Usage interne, Rendevo $VERSION)" ||
+            fail "en-tête ou pied de page absent : $CONTROLE"
+        grep -qx "propre" <<<"$CONTROLE" && ok "aucune valeur à remplacer dans le document" ||
+            fail "valeur non remplacée dans le document"
+        grep -qx "fiche" <<<"$CONTROLE" && ok "fiche des valeurs propres à Montluçon présente" ||
+            fail "fiche des valeurs propres à Montluçon absente"
     else
-        fail "PDF non fabriqué : $(tail -n 5 "$WORK/fabrication.log")"
+        fail "document Word non fabriqué : $(tail -n 5 "$WORK/fabrication.log")"
     fi
 else
-    echo "  - sauté : outils absents (pandoc, node avec playwright, pdftotext, police Carlito ou Calibri)"
+    echo "  - sauté : outils absents (pandoc, python-docx)"
 fi
 
 echo

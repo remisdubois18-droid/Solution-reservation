@@ -16,8 +16,8 @@
 # Les fichiers de réglage modifiés à la main sont gardés (--force-confold), aucun paquet n'est retiré, et Debian ne
 # change pas de version majeure. Après : Rendevo est redémarré, puis contrôlé (page /sante).
 #
-# RENDEVO : le kit resco-<version>.tar.gz est cherché dans /root, où le kit kit-rendevo-<version>.zip est décompressé
-# (/root/kit-rendevo-<version>/serveur/) ; s'il y en a plusieurs, le plus récent. Il est d'abord copié dans un dossier
+# RENDEVO : le kit resco-<version>.tar.gz est cherché dans /root, où le kit kit-RESCO-<version>.zip est décompressé
+# (/root/kit-RESCO-<version>/serveur/) ; s'il y en a plusieurs, le plus récent. Il est d'abord copié dans un dossier
 # réservé à root, puis vérifié AVANT d'être ouvert :
 #   - si la DSI a installé la clé de l'auteur (/etc/resco/signataires-autorises) et que SHA256SUMS et
 #     SHA256SUMS.sig sont à côté du kit : signature vérifiée (resco-verifier-livraison) ;
@@ -444,7 +444,7 @@ update_rendevo() {
     fi
     if [[ -z "$KIT" ]]; then KIT="$(find_newest_kit)"; fi
     if [[ -z "$KIT" ]]; then
-        log_info "Aucun kit de Rendevo sur le serveur (fichier resco-<version>.tar.gz dans /root : décompressez-y le kit kit-rendevo-<version>.zip)."
+        log_info "Aucun kit de Rendevo sur le serveur (fichier resco-<version>.tar.gz dans /root : décompressez-y le kit kit-RESCO-<version>.zip)."
         RENDEVO_RESULT="✓ rien à faire : aucun nouveau kit (version $current en service)"
         return 0
     fi

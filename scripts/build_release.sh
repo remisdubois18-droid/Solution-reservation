@@ -14,10 +14,10 @@
 #   SHA256SUMS                      empreintes des deux archives (à transmettre avec elles).
 #   SHA256SUMS.sig                  signature de SHA256SUMS par l'auteur, si une clé de signature est
 #                                   fournie (voir « Signature » ci-dessous et docs/exploitation/signature.md).
-#   kit-rendevo-<version>.zip      LE KIT remis à la DSI, TOUT AU MÊME ENDROIT : un seul fichier pour mettre à jour,
+#   kit-RESCO-<version>.zip      LE KIT remis à la DSI, TOUT AU MÊME ENDROIT : un seul fichier pour mettre à jour,
 #                                   tout réinstaller ou installer un serveur neuf. Il contient un dossier
-#                                   kit-rendevo-<version>/ (copié dans /root du serveur, puis « python3 -m zipfile -e
-#                                   kit-rendevo-<version>.zip /root » : tout arrive dans /root/kit-rendevo-<version>,
+#                                   kit-RESCO-<version>/ (copié dans /root du serveur, puis « python3 -m zipfile -e
+#                                   kit-RESCO-<version>.zip /root » : tout arrive dans /root/kit-RESCO-<version>,
 #                                   rien ailleurs), rangé en deux parties :
 #                                     LISEZMOI.txt     par où commencer ;
 #                                     serveur/         ce qui sert sur le serveur : l'archive d'installation, le script
@@ -27,10 +27,11 @@
 #                                                      l'archive d'installation), le fichier de réponses à remplir
 #                                                      (reponses-modele.conf, produit par deploy/assistant.sh --modele),
 #                                                      la liste des domaines d'e-mails temporaires
-#                                                      (domaines-email-temporaires.txt) et SHA256SUMS (empreintes de
+#                                                      (domaines-email-temporaires.txt), la fiche des valeurs propres à
+#                                                      Montluçon (rendevo-fiche-infos.sh) et SHA256SUMS (empreintes de
 #                                                      tous ces fichiers ; SHA256SUMS.sig si signé) ;
-#                                     documentation/   ce qui se lit : le dossier d'exploitation à imprimer
-#                                                      (DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf, voir plus bas), les
+#                                     documentation/   ce qui se lit : la procédure d'exploitation en Word, modifiable
+#                                                      (PRJ-RESCO-Procedure-Exploitation-v1.0.docx, voir plus bas), les
 #                                                      guides en texte (PROCEDURE-INSTALLATION.md,
 #                                                      GUIDE-INSTALLATION-SIMPLE.md, GUIDE-MISE-A-JOUR-SIMPLE.md,
 #                                                      GUIDE-TOUT-EFFACER-ET-REINSTALLER.md, GUIDE-ADMINISTRATEUR.md), et
@@ -50,21 +51,20 @@
 #     scripts/build_release.sh --cle-signature ~/.ssh/resco-livraison    construction signée
 #     scripts/build_release.sh --sans-audit    construit même si pip-audit signale des failles (en connaissance de
 #                                              cause : à noter dans le CHANGELOG)
-#     scripts/build_release.sh --sans-dossier-pdf
-#                                              kit SANS le dossier d'exploitation en PDF (intégration continue, poste
+#     scripts/build_release.sh --sans-dossier
+#                                              kit SANS le dossier d'exploitation en Word (intégration continue, poste
 #                                              sans les outils ci-dessous) : à ne jamais remettre à la DSI
 #
-# Dossier d'exploitation : docs/exploitation/dossier-exploitation.md, mis en PDF par scripts/fabriquer_dossier_pdf.sh
-# (charte documentaire de la DSI) et mis dans le kit. Outils nécessaires sur le poste qui construit : pandoc,
-# node avec playwright, pdftotext, la police Calibri ou Carlito ; absents, la construction s'arrête au début (sauf
-# avec --sans-dossier-pdf).
+# Procédure d'exploitation : docs/exploitation/PRJ-RESCO-Procedure-Exploitation-v1.0.docx, le document Word validé
+# par la DSI (modèle de la procédure d'Activités Seniors), mis tel quel dans le kit (--sans-dossier : kit sans elle).
+# Le dossier détaillé (docs/exploitation/dossier-exploitation.md, scripts/fabriquer_dossier_word.sh) reste dans le dépôt.
 #
 # Failles connues : les bibliothèques livrées sont passées à pip-audit (requirements-dev.txt ; il faut Internet). Une
 # faille connue arrête la construction ; pip-audit absent : simple avertissement (lancez-le alors à la main :
 # pip-audit -r requirements.txt --require-hashes --disable-pip).
 #
 # Vérification du kit : il se vérifie tout seul sur le serveur, rien n'est à remettre à part. Une fois décompressé,
-# « sha256sum -c SHA256SUMS » lancé dans serveur/ répond OK pour chaque fichier (dossier d'exploitation, étapes A4,
+# « sha256sum -c SHA256SUMS » lancé dans serveur/ répond OK pour chaque fichier (procédure d'exploitation, étapes A4,
 # B5, C5), et le script
 # de mise à jour vérifie l'archive avec l'empreinte écrite en lui. Cela repère un kit incomplet ou abîmé pendant une
 # copie ; la preuve que le kit vient de l'auteur, c'est la signature (ci-dessous). L'empreinte du kit entier est
@@ -104,7 +104,9 @@ ALLOW_DIRTY=0
 SKIP_AUDIT=0
 OUTPUT_DIR="$REPO_DIR/dist"
 SIGNING_KEY="${RESCO_SIGNING_KEY:-}"
-DOSSIER_PDF=1
+DOSSIER_WORD=1
+# Procédure d'exploitation validée par la DSI (Word, modifiable), remise telle quelle dans documentation/ du kit.
+PROCEDURE_WORD="docs/exploitation/PRJ-RESCO-Procedure-Exploitation-v1.0.docx"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --allow-dirty)
@@ -124,12 +126,12 @@ while [[ $# -gt 0 ]]; do
             SIGNING_KEY="$2"
             shift 2
             ;;
-        --sans-dossier-pdf)
-            DOSSIER_PDF=0
+        --sans-dossier | --sans-dossier-pdf)
+            DOSSIER_WORD=0
             shift
             ;;
         --procedure-pdf)
-            die "L'option --procedure-pdf n'existe plus : le dossier d'exploitation en PDF est fabriqué et mis dans le kit tout seul (scripts/fabriquer_dossier_pdf.sh)."
+            die "L'option --procedure-pdf n'existe plus : la procédure d'exploitation en Word est mise dans le kit toute seule."
             ;;
         -h | --help | --aide)
             usage
@@ -152,12 +154,17 @@ if [[ -n "$SIGNING_KEY" ]]; then
 else
     log_warn "Aucune clé de signature (--cle-signature ou RESCO_SIGNING_KEY) : les archives ne seront pas signées."
 fi
-if [[ "$DOSSIER_PDF" == "1" ]]; then
-    # Vérifié dès le début (après la clé de signature) : inutile de construire pendant des minutes pour s'arrêter à la fin.
-    "$REPO_DIR/scripts/fabriquer_dossier_pdf.sh" --verifier ||
-        die "Le dossier d'exploitation en PDF ne peut pas être fabriqué sur ce poste (outils absents ci-dessus). Installez-les, ou construisez avec --sans-dossier-pdf (kit à ne pas remettre à la DSI)."
+if [[ "$DOSSIER_WORD" == "1" ]]; then
+    # Vérifiée dès le début : la procédure validée par la DSI, au numéro de ce kit.
+    [[ -f "$REPO_DIR/$PROCEDURE_WORD" ]] || die "Procédure d'exploitation absente : $PROCEDURE_WORD."
+    python3 -I - "$REPO_DIR/$PROCEDURE_WORD" "kit-RESCO-$VERSION.zip" <<'PYEOF' ||
+import sys, zipfile
+texte = zipfile.ZipFile(sys.argv[1]).read("word/document.xml").decode("utf-8")
+sys.exit(0 if sys.argv[2] in texte else 1)
+PYEOF
+        die "La procédure $PROCEDURE_WORD ne cite pas kit-RESCO-$VERSION.zip : mettez-la au numéro de ce kit."
 else
-    log_warn "--sans-dossier-pdf : le kit n'aura PAS le dossier d'exploitation en PDF. Ne le remettez pas à la DSI."
+    log_warn "--sans-dossier : le kit n'aura PAS la procédure d'exploitation en Word. Ne le remettez pas à la DSI."
 fi
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Ce n'est pas un dépôt git : impossible de lister les fichiers."
 
@@ -205,9 +212,9 @@ done >"$ALL_LIST"
 # faux fournisseur OpenID Connect des tests (e2e/faux_fournisseur_oidc.py : il importe accounts/tests/, exclu ;
 # il reste dans l'archive source), lanceur de la cible du scan ZAP (scripts/zap/demarrer_cible.sh : il crée des
 # données de démonstration ; scan.sh et regles.conf restent livrés, pour un scan de la recette), ancienne maquette,
-# source du dossier d'exploitation et ses outils de mise en page (le PDF fabriqué est dans le kit ; la source reste
+# source du dossier d'exploitation et ses outils de mise en page (le document Word fabriqué est dans le kit ; la source reste
 # dans l'archive source), éventuels résultats de construction.
-EXCLUDE='(^|/)tests/|^scripts/dossier/|^scripts/fabriquer_dossier_pdf\.sh$|^docs/exploitation/dossier-exploitation\.md$|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
+EXCLUDE='(^|/)tests/|^scripts/dossier/|^scripts/fabriquer_dossier_word\.sh$|^docs/exploitation/dossier-exploitation\.md$|^docs/exploitation/PRJ-.*\.docx$|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
 while IFS= read -r -d '' path; do
     if [[ ! "$path" =~ $EXCLUDE ]]; then printf '%s\0' "$path"; fi
 done <"$ALL_LIST" >"$RUNTIME_LIST"
@@ -478,10 +485,10 @@ fi
 
 # --- 5 ter. Le kit (.zip) remis à la DSI : tout au même endroit, en deux parties ---------------------------------------
 # Un seul fichier pour tout (mise à jour, réinstallation, serveur neuf), copié dans /root du serveur et décompressé
-# dans /root/kit-rendevo-<version> : rien n'est rangé ailleurs. Deux parties bien séparées : serveur/ (ce qui sert sur
+# dans /root/kit-RESCO-<version> : rien n'est rangé ailleurs. Deux parties bien séparées : serveur/ (ce qui sert sur
 # le serveur) et documentation/ (ce qui se lit). Ce que décrivent le dossier d'exploitation et les guides
 # (installation pas à pas, §4 ; guide d'installation simple, partie 3 ; guide de mise à jour simple).
-KIT="kit-rendevo-$VERSION.zip"
+KIT="kit-RESCO-$VERSION.zip"
 step "Kit : $OUTPUT_DIR/$KIT"
 KIT_DIR="$WORK/kit"
 KIT_SERVEUR="$KIT_DIR/serveur"
@@ -494,8 +501,11 @@ bash "$STAGE/deploy/assistant.sh" --modele >"$KIT_SERVEUR/reponses-modele.conf"
 grep -q '^DOMAINE=' "$KIT_SERVEUR/reponses-modele.conf" ||
     die "Modèle du fichier de réponses vide ou incomplet (deploy/assistant.sh --modele)."
 cp "$STAGE/docs/exploitation/domaines-email-temporaires.txt" "$KIT_SERVEUR/"
+# Fiche des valeurs propres à Montluçon (lecture seule, sans secret) : prise dans le dépôt, à côté de l'archive.
+install -m 0755 "$REPO_DIR/scripts/rendevo-fiche-infos.sh" "$KIT_SERVEUR/rendevo-fiche-infos.sh"
 (cd "$KIT_SERVEUR" &&
-    sha256sum "$NAME.tar.gz" "$AUTO_SCRIPT" reponses-modele.conf domaines-email-temporaires.txt >SHA256SUMS)
+    sha256sum "$NAME.tar.gz" "$AUTO_SCRIPT" rendevo-fiche-infos.sh reponses-modele.conf domaines-email-temporaires.txt \
+        >SHA256SUMS)
 if [[ -n "$SIGNING_KEY" ]]; then sign_file "$SIGNING_KEY" "$KIT_SERVEUR/SHA256SUMS" >/dev/null; fi
 # Partie « documentation » : ce qui se lit, et le code source complet à conserver.
 cp "$OUTPUT_DIR/$SRC_NAME.tar.gz" "$KIT_DOC/code-source/"
@@ -505,11 +515,9 @@ cp "$STAGE/docs/exploitation/guide-mise-a-jour-simple.md" "$KIT_DOC/GUIDE-MISE-A
 cp "$STAGE/docs/exploitation/repartir-de-zero.md" "$KIT_DOC/GUIDE-TOUT-EFFACER-ET-REINSTALLER.md"
 cp "$STAGE/docs/utilisateur/guide-administrateur.md" "$KIT_DOC/GUIDE-ADMINISTRATEUR.md"
 DOSSIER=""
-DOSSIER_FICHIER="(dossier d'exploitation en PDF : absent de ce kit d'essai)"
-if [[ "$DOSSIER_PDF" == "1" ]]; then
-    # Fabriqué depuis le dépôt (propre, vérifié plus haut) : la source du dossier n'est pas dans l'archive d'installation.
-    DOSSIER="$("$REPO_DIR/scripts/fabriquer_dossier_pdf.sh" --sortie "$WORK/dossier" | tail -n 1)"
-    [[ -f "$DOSSIER" ]] || die "Dossier d'exploitation en PDF non fabriqué (scripts/fabriquer_dossier_pdf.sh)."
+DOSSIER_FICHIER="(procédure d'exploitation en Word : absent de ce kit d'essai)"
+if [[ "$DOSSIER_WORD" == "1" ]]; then
+    DOSSIER="$REPO_DIR/$PROCEDURE_WORD"
     cp "$DOSSIER" "$KIT_DOC/"
     DOSSIER_FICHIER="$(basename "$DOSSIER")"
 fi
@@ -518,7 +526,7 @@ Rendevo $VERSION : le kit complet
 =================================
 
 Tout est dans ce kit : mise à jour, réinstallation complète, serveur neuf, réglage d'une partie. Sur le serveur, il
-se copie dans /root et se décompresse dans /root/kit-rendevo-$VERSION ; rien n'est rangé ailleurs.
+se copie dans /root et se décompresse dans /root/kit-RESCO-$VERSION ; rien n'est rangé ailleurs.
 
 Le kit est rangé en deux parties :
 
@@ -532,11 +540,13 @@ Le kit est rangé en deux parties :
                     le fichier de réponses, pour une installation sans question
     domaines-email-temporaires.txt
                     les adresses e-mail jetables à bloquer (facultatif)
+    rendevo-fiche-infos.sh
+                    la fiche des valeurs propres à Montluçon, relevée sur le serveur (ne modifie rien)
     SHA256SUMS      les empreintes de tous ces fichiers (vérification du kit)
 
   documentation/    CE QUI SE LIT (sur un poste, ou imprimé)
     $DOSSIER_FICHIER
-                    le dossier d'exploitation, à suivre étape par étape :
+                    la procédure d'exploitation (Word, modifiable), à suivre étape par étape :
                       partie A : mettre à jour sans rien effacer (cas normal)
                       partie B : tout effacer et réinstaller
                       partie C : installer sur un serveur neuf
@@ -550,7 +560,7 @@ Le kit est rangé en deux parties :
 
 Sur le serveur, en root (su -), toujours dans cet ordre :
   1. Décompresser le kit, puis entrer dans sa partie « serveur » :
-         python3 -m zipfile -e kit-rendevo-$VERSION.zip /root && cd /root/kit-rendevo-$VERSION/serveur
+         python3 -m zipfile -e kit-RESCO-$VERSION.zip /root && cd /root/kit-RESCO-$VERSION/serveur
   2. Vérifier le kit :
          sha256sum -c SHA256SUMS
      Chaque ligne doit se terminer par OK (ou Réussi). Autre chose : s'arrêter, ne rien installer, recopier le kit.
@@ -558,7 +568,7 @@ Sur le serveur, en root (su -), toujours dans cet ordre :
          bash $AUTO_SCRIPT
      Pour tout le reste (réinstaller, installer, régler une partie), décompresser l'application :
          tar xzf $NAME.tar.gz && cd $NAME
-     puis la suite du dossier d'exploitation (par exemple ./deploy/assistant.sh ou ./deploy/regler-annuaire.sh).
+     puis la suite de la procédure d'exploitation (par exemple ./deploy/assistant.sh ou ./deploy/regler-annuaire.sh).
 EOF
 make_zip "$KIT_DIR" "$OUTPUT_DIR/$KIT"
 zip_content() { python3 -I -c 'import sys, zipfile; print(", ".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$1"; }
@@ -596,8 +606,8 @@ cat >&2 <<EOF
 
 ======================================================================================================================
  Kit à remettre : $KIT (il contient tout ; rien d'autre à envoyer).
- Sur le serveur, une fois décompressé, dans /root/kit-rendevo-$VERSION/serveur :  sha256sum -c SHA256SUMS
- doit répondre OK pour chaque fichier (dossier d'exploitation, étapes A4, B5, C5).
+ Sur le serveur, une fois décompressé, dans /root/kit-RESCO-$VERSION/serveur :  sha256sum -c SHA256SUMS
+ doit répondre OK pour chaque fichier (procédure d'exploitation, étapes A4, B4, C4).
  Empreinte du kit, pour mémoire : $KIT_SHA256
 ======================================================================================================================
 EOF

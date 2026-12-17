@@ -58,10 +58,10 @@ DEPLOY_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # dossier_du_kit VERSION : là où l'archive de cette version est rangée dans son kit décompressé. Depuis la 0.7.0-rc12,
 # dans la partie serveur/ du kit ; avant, à la racine du kit.
 dossier_du_kit() {
-    if [[ -d "/root/kit-rendevo-$1/serveur" || ! -d "/root/kit-rendevo-$1" ]]; then
-        printf '/root/kit-rendevo-%s/serveur' "$1"
+    if [[ -d "/root/kit-RESCO-$1/serveur" || ! -d "/root/kit-RESCO-$1" ]]; then
+        printf '/root/kit-RESCO-%s/serveur' "$1"
     else
-        printf '/root/kit-rendevo-%s' "$1"
+        printf '/root/kit-RESCO-%s' "$1"
     fi
 }
 

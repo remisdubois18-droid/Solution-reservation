@@ -143,7 +143,7 @@ jobs:
       - name: Désinstallation complète et réinstallation avec les réglages gardés (deploy/desinstaller.sh)
         run: scripts/tests/test_desinstaller.sh
 
-      # Sans pandoc ni navigateur ici : le PDF n'est pas fabriqué (il l'est sur le poste qui construit la livraison).
+      # Sans pandoc ni python-docx ici : le dossier Word n'est pas fabriqué (il l'est sur le poste qui construit la livraison).
       - name: Dossier d'exploitation (versions, sommaire, messages cités présents dans les scripts)
         run: scripts/tests/test_dossier.sh
 
@@ -174,9 +174,9 @@ jobs:
       - name: Audit des dépendances d'exécution (failles connues)
         run: .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip
 
-      # --sans-dossier-pdf : pas de pandoc ni de navigateur ici. Ce kit sert aux essais, jamais à la DSI.
-      - name: Archive de livraison (avec wheelhouse pour Debian 13) et kit unique (kit-rendevo-<version>.zip)
-        run: scripts/build_release.sh --sans-dossier-pdf
+      # --sans-dossier : pas de pandoc ni de python-docx ici. Ce kit sert aux essais, jamais à la DSI.
+      - name: Archive de livraison (avec wheelhouse pour Debian 13) et kit unique (kit-RESCO-<version>.zip)
+        run: scripts/build_release.sh --sans-dossier
 
       - name: Dépôt de l'archive (artefact téléchargeable)
         uses: actions/upload-artifact@v4
@@ -185,7 +185,7 @@ jobs:
           path: |
             dist/resco-*.tar.gz
             dist/SHA256SUMS
-            dist/kit-rendevo-*.zip
+            dist/kit-RESCO-*.zip
           if-no-files-found: error
           retention-days: 30
 

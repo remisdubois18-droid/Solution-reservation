@@ -135,7 +135,7 @@ scripts/build_release.sh --cle-signature ~/.ssh/resco-livraison
 # 2. dist/ contient resco-<version>.tar.gz (à installer), resco-<version>-source.tar.gz (code source complet),
 #    SHA256SUMS et sa signature SHA256SUMS.sig. L'installation se fait sur le serveur avec deploy/install.sh
 #    ou deploy/upgrade.sh.
-# 3. Sans clé de signature (kit fabriqué dans un environnement éphémère) : le kit dist/kit-rendevo-<version>.zip
+# 3. Sans clé de signature (kit fabriqué dans un environnement éphémère) : le kit dist/kit-RESCO-<version>.zip
 #    contient tout, rangé en serveur/ (ce qui sert sur le serveur) et documentation/ (ce qui se lit), et se
 #    vérifie tout seul sur le serveur (dans serveur/, sha256sum -c SHA256SUMS répond OK) : rien à remettre à part.
 ```
