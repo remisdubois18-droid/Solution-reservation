@@ -196,8 +196,10 @@ grep -qF "systemctl enable --now resco-ldap-check.timer" "$D" && [[ -f "$REPO/de
 
 echo "== 5. Un seul kit, tout dans /root"
 B="$REPO/scripts/build_release.sh"
-grep -qF -- '--sans-dossier | ' "$B" && grep -qF '"$REPO_DIR/scripts/fabriquer_dossier_word.sh" --verifier' "$B" &&
-    ok "build_release.sh : outils vérifiés au début, --sans-dossier possible" || fail "build_release.sh : vérification des outils absente"
+grep -qF -- '--sans-dossier | ' "$B" && grep -qF 'PROCEDURE_WORD="docs/exploitation/PRJ-RESCO-Procedure-Exploitation-v1.0.docx"' "$B" &&
+    [[ -f "$REPO/docs/exploitation/PRJ-RESCO-Procedure-Exploitation-v1.0.docx" ]] &&
+    ok "build_release.sh : procédure validée (PRJ-RESCO) mise dans le kit, --sans-dossier possible" ||
+    fail "build_release.sh : procédure d'exploitation validée absente du kit"
 [[ "$(grep -cF 'cp "$DOSSIER" "$KIT_DOC/"' "$B")" -eq 1 ]] && ok "document Word copié dans la partie documentation/ du kit" ||
     fail "document Word pas copié dans le kit"
 grep -qxF 'KIT_SERVEUR="$KIT_DIR/serveur"' "$B" && grep -qxF 'KIT_DOC="$KIT_DIR/documentation"' "$B" &&
