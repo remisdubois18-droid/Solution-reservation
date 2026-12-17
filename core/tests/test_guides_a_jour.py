@@ -9,7 +9,8 @@ ponctuels ou prioritaires. Ces tests lisent les documents :
 
 - aucun ancien nom (core/tests/test_noms_retenus.py, OLD_NAMES, et les anciens chemins de menu ci-dessous), quelle que
   soit la casse, dans docs/utilisateur, docs/exploitation et le README ; le sigle « DPO » reste permis une fois par
-  document, entre parenthèses après « délégué à la protection des données » ;
+  document, entre parenthèses après « délégué à la protection des données » ; un nom de site ou d'adresse e-mail
+  (choisi par la collectivité) n'est pas lu comme un mot ;
 - aucun lien vers une ancre absente (`fichier.md#ancre` ou `#ancre`), ancres calculées comme GitHub ;
 - les boutons cités pour fermer une période et pour ajouter des horaires habituels sont ceux des pages ;
 - la règle des durées dit le cas des horaires habituels ajoutés par-dessus des créneaux d'une autre durée, et ne
@@ -57,9 +58,15 @@ def read(path):
     return text
 
 
+# Nom de site ou d'adresse e-mail (« planning-des-messagers.montlucon.fr ») : choisi par la collectivité, ce n'est pas
+# un mot du vocabulaire de l'application ; il est retiré avant la recherche des anciens noms.
+NOM_DE_DOMAINE = re.compile(r"\b[\w-]+(?:\.[\w-]+)*\.(?:fr|com|org|net|eu|local)\b", re.IGNORECASE)
+
+
 def old_names_in(text):
     text = text.replace("délégué à la protection des données (DPO)", "")
     text = text.replace("Délégué à la protection des données (DPO)", "")
+    text = NOM_DE_DOMAINE.sub("", text)
     found = []
     for pattern in OLD_NAMES + DOC_OLD_NAMES:
         found += [match.group(0) for match in re.finditer(pattern, text, re.IGNORECASE)]
@@ -124,10 +131,13 @@ class AnciensNomsDesGuidesTests(SimpleTestCase):
             "cliquez sur **Envoyer le lien d'activation** dans sa fiche",
             "valider avec le DPO",
             "les plannings",
+            "le planning de la semaine, sur planning-des-messagers.montlucon.fr",
         ):
             with self.subTest(text=text):
                 self.assertNotEqual(old_names_in(text), [])
         for text in (
+            "site `planning-des-messagers.montlucon.fr`",
+            "https://planning-des-messagers.montlucon.fr/gestion/connexion",
             "**M'envoyer le lien d'activation**",
             "**Envoyer le lien d'activation du téléphone**",
             "le délégué à la protection des données (DPO)",

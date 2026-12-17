@@ -31,6 +31,15 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - Dossier d'exploitation : emplacement des trois scripts de réglage et de la désinstallation précisé
   (`serveur/resco-<version>` du kit) ; guide d'installation simple : la vérification du kit affiche quatre lignes `OK`.
 
+### Documentation du kit (17/12/2026)
+
+- Dossier d'exploitation 1.1 : nouveau nom du site `planning-des-messagers.montlucon.fr`, à changer une seule fois
+  sur le serveur avec `./deploy/regler-ouverture.sh` (étape D4) ; annuaire réglé dès l'installation (étape C7) ;
+  réglage du système avec `./deploy/regler-systeme.sh` (étape F6) ; plus de durée annoncée avant le mot de passe de
+  l'administrateur. Guide de mise à jour simple : nouveau nom du site.
+- Kit `kit-rendevo-1.0.0.zip` refait avec cette documentation : sa partie `serveur/` est celle du 15/12/2026, octet
+  pour octet (mêmes empreintes dans `SHA256SUMS`). L'application et la mise à jour ne changent pas.
+
 ### Mise à jour
 
 - Depuis la 0.7.0-rc12 : aucune migration, aucune variable nouvelle ; mise à jour par la partie A du dossier
