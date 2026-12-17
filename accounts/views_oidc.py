@@ -68,7 +68,7 @@ OIDC_EXPIRED_MESSAGE = (
 )
 OIDC_UNAVAILABLE_MESSAGE = (
     "Le service de connexion de Microsoft ne répond pas pour le moment. Réessayez dans quelques minutes ; si cela "
-    "dure, prévenez votre administrateur. Les administrateurs peuvent toujours se connecter avec leur compte local."
+    "dure, prévenez votre administrateur. Un administrateur en compte local peut toujours se connecter."
 )
 OIDC_OUT_OF_SERVICE_MESSAGE = (
     "La connexion par le compte Microsoft est momentanément indisponible. Prévenez votre administrateur."

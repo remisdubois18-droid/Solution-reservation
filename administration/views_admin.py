@@ -318,6 +318,11 @@ def task_groups(request):
                     reverse("administration:users"),
                     "Elle ne pourra plus se connecter.",
                 ),
+                Task(
+                    "Savoir ce que chaque rôle peut voir, modifier, supprimer",
+                    reverse("administration:roles"),
+                    "Droits de chaque rôle.",
+                ),
             ],
         ),
         (

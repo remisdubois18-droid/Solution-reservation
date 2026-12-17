@@ -8,7 +8,6 @@ import uuid
 from io import StringIO
 
 from django.contrib.auth.hashers import make_password
-from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
@@ -24,12 +23,15 @@ Role = StaffUser.Role
 MIGRATION = "0002_staffuser_auth_source"
 BEFORE = [("core", "0001_initial")]
 NEW_COLUMNS = ("auth_source", "external_id", "ldap_failures", "ldap_locked_until")
+# Contraintes posées par la migration 0002. La dernière, « administrateur = compte local », est retirée par la
+# migration 0035 (version 1.1.0) : un administrateur peut être relié à l'annuaire ou à Microsoft.
 CONSTRAINTS = (
     "staffuser_external_id_unique",
     "staffuser_external_id_matches_source",
     "staffuser_ldap_no_password",
     "staffuser_admin_is_local",
 )
+REMOVED_CONSTRAINTS = ("staffuser_admin_is_local",)
 # Faux secret TOTP (base32) : seule sa présence compte ici.
 FAKE_TOTP_SECRET = "A" * 32
 _counter = itertools.count(1)
@@ -140,11 +142,14 @@ class ConstraintTests(TestCase):
     def assertRefused(self, constraint):
         return self.assertRaisesMessage(IntegrityError, constraint)
 
-    def test_les_quatre_contraintes_existent_en_base(self):
+    def test_les_trois_contraintes_existent_en_base(self):
         with connection.cursor() as cursor:
             names = set(connection.introspection.get_constraints(cursor, StaffUser._meta.db_table))
         for name in CONSTRAINTS:
-            self.assertIn(name, names)
+            if name in REMOVED_CONSTRAINTS:
+                self.assertNotIn(name, names)
+            else:
+                self.assertIn(name, names)
 
     def test_deux_comptes_sur_la_meme_entree_refuses(self):
         first = make_ldap_user()
@@ -191,20 +196,24 @@ class ConstraintTests(TestCase):
         with self.assertRefused("staffuser_ldap_no_password"), transaction.atomic():
             user.save()
 
-    def test_administrateur_annuaire_refuse(self):
-        with self.assertRefused("staffuser_admin_is_local"), transaction.atomic():
-            make_ldap_user(role=Role.ADMIN)
+    # Version 1.1.0 : la contrainte « administrateur = compte local » (staffuser_admin_is_local) est retirée. Le
+    # compte de secours est gardé par l'application (dernier administrateur local actif : accounts.services,
+    # administration.forms_admin.check_admin_guard ; tests dans test_admin_ldap et test_services_ldap).
+    def test_administrateur_annuaire_permis(self):
+        admin = make_ldap_user(role=Role.ADMIN)
+        self.assertEqual((admin.role, admin.auth_source), (Role.ADMIN, AuthSource.LDAP))
 
-    def test_compte_annuaire_promu_administrateur_refuse(self):
+    def test_compte_annuaire_promu_administrateur_permis(self):
         user = make_ldap_user(role=Role.MANAGER)
-        with self.assertRefused("staffuser_admin_is_local"), transaction.atomic():
-            StaffUser.objects.filter(pk=user.pk).update(role=Role.ADMIN)
+        StaffUser.objects.filter(pk=user.pk).update(role=Role.ADMIN)
+        user.refresh_from_db()
+        self.assertEqual(user.role, Role.ADMIN)
 
     def test_administrateur_local_permis(self):
         admin = make_user(role=Role.ADMIN)
         self.assertTrue(admin.is_local)
 
-    def test_contrainte_administrateur_verifiee_aussi_par_le_modele(self):
+    def test_administrateur_annuaire_valide_par_le_modele(self):
         user = StaffUser(
             email="admin.annuaire@example.invalid",
             full_name="Admin annuaire",
@@ -213,8 +222,8 @@ class ConstraintTests(TestCase):
             external_id=new_external_id(),
             password=make_password(None),
         )
-        with self.assertRaises(ValidationError):
-            user.validate_constraints()
+        user.validate_constraints()  # aucune contrainte ne le refuse
+        self.assertNotIn("staffuser_admin_is_local", [c.name for c in StaffUser._meta.constraints])
 
 
 class InvitedTests(TestCase):

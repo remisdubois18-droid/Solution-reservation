@@ -95,10 +95,12 @@ class CreateTests(OidcAdminTestCase):
         self.client.post(url("user_create"), self.create_payload(oidc_subject=f" {OID.upper()} "))
         self.assertEqual(StaffUser.objects.get(email="nouveau.prof@example.invalid").external_id, PINNED)
 
-    def test_administrateur_refuse(self):
+    def test_un_administrateur_peut_etre_un_compte_microsoft(self):
+        # Version 1.1.0 : permis, tant qu'il reste un administrateur local actif (ici, celui qui crée le compte).
         response = self.client.post(url("user_create"), self.create_payload(role=Role.ADMIN, teacher=""))
-        self.assertContains(response, "Un administrateur doit avoir un compte local")
-        self.assertFalse(StaffUser.objects.filter(email="nouveau.prof@example.invalid").exists())
+        self.assertRedirects(response, url("users"), fetch_redirect_response=False)
+        account = StaffUser.objects.get(email="nouveau.prof@example.invalid")
+        self.assertEqual((account.role, account.auth_source, account.external_id), (Role.ADMIN, Source.OIDC, PINNED))
 
     def test_identifiant_invalide(self):
         for value in ("", "agent@ville.example", "1234"):
@@ -305,7 +307,8 @@ class AccountPageTests(OidcAdminTestCase):
             self.assertIn(kind, EVENT_LABELS)
         self.assertIn("staff_oidc_welcome", MAIL_KIND_LABELS)
 
-    def test_administrateur_ne_peut_pas_passer_un_compte_microsoft_administrateur(self):
+    def test_un_compte_microsoft_devient_administrateur(self):
+        # Version 1.1.0 : permis (le compte qui agit reste l'administrateur local de secours).
         self.oidc_agent()
         data = {
             "email": self.agent.email,
@@ -315,4 +318,6 @@ class AccountPageTests(OidcAdminTestCase):
             "all_teachers": "on",
         }
         response = self.client.post(url("user_edit", pk=self.agent.pk), data)
-        self.assertContains(response, "Un administrateur doit avoir un compte local")
+        self.assertRedirects(response, url("user_edit", pk=self.agent.pk))
+        self.agent.refresh_from_db()
+        self.assertEqual((self.agent.role, self.agent.auth_source), (Role.ADMIN, Source.OIDC))

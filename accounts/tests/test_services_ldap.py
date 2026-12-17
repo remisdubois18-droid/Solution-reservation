@@ -290,20 +290,32 @@ class SwitchToDirectoryTests(ServicesLdapTestCase):
         self.switch(stale)
         self.assertUnchanged(self.user, full_name="Nom changé ailleurs", contacts_scope="all", auth_source="ldap")
 
-    def test_administrateur_refuse(self):
+    def test_administrateur_relie_a_l_annuaire(self):
+        # Version 1.1.0 : un administrateur peut se connecter par l'annuaire, tant qu'un autre administrateur local
+        # actif reste (ici self.admin, le compte de secours).
         admin = make_agent(role=StaffUser.Role.ADMIN)
-        with self.assertRaisesMessage(ValueError, services.ADMIN_MUST_BE_LOCAL):
-            self.switch(admin)
-        self.assertUnchanged(admin, auth_source="local", external_id="")
-        self.assertTrue(StaffUser.objects.get(pk=admin.pk).check_password(PASSWORD))
-        self.assertEqual(self.emails(admin), [])
+        self.switch(admin)
+        self.assertUnchanged(admin, auth_source="ldap", role=StaffUser.Role.ADMIN)
+        self.assertFalse(StaffUser.objects.get(pk=admin.pk).has_usable_password())
+
+    def test_dernier_administrateur_local_refuse(self):
+        # Seul administrateur local actif : c'est le compte de secours si l'annuaire ne répond plus.
+        StaffUser.objects.filter(pk=self.user.pk).update(role=StaffUser.Role.ADMIN)
+        StaffUser.objects.filter(pk=self.admin.pk).update(role=StaffUser.Role.MANAGER)
+        make_ldap_agent(role=StaffUser.Role.ADMIN)  # un administrateur de l'annuaire ne compte pas comme secours
+        with self.assertRaisesMessage(ValueError, services.last_local_admin_message()):
+            self.switch()  # l'objet dit encore professeur : le rôle est relu en base, sous verrou
+        self.assertUnchanged(self.user, auth_source="local", external_id="")
+        self.assertTrue(StaffUser.objects.get(pk=self.user.pk).check_password(PASSWORD))
+        self.assertEqual(self.emails(self.user), [])
         self.assertFalse(SecurityEvent.objects.exists())
 
-    def test_role_relu_en_base(self):
-        StaffUser.objects.filter(pk=self.user.pk).update(role=StaffUser.Role.ADMIN)  # l'objet dit encore professeur
-        with self.assertRaisesMessage(ValueError, services.ADMIN_MUST_BE_LOCAL):
-            self.switch()
-        self.assertUnchanged(self.user, auth_source="local")
+    def test_administrateur_desactive_relie(self):
+        # Un administrateur désactivé n'est pas un compte de secours : le relier ne retire rien.
+        StaffUser.objects.filter(pk=self.user.pk).update(role=StaffUser.Role.ADMIN, is_active=False)
+        StaffUser.objects.filter(pk=self.admin.pk).update(role=StaffUser.Role.MANAGER)
+        self.switch()
+        self.assertUnchanged(self.user, auth_source="ldap")
 
     def test_identifiant_absent_ou_mal_forme(self):
         guid = str(uuid.uuid4())

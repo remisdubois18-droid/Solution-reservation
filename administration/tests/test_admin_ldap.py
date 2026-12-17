@@ -321,16 +321,13 @@ class AccountCreationTests(AdminLdapTestCase):
         self.assertFalse(OutboundEmail.objects.exists())
         self.assertFalse(self.events("admin_user_created").exists())
 
-    def test_un_administrateur_doit_etre_un_compte_local(self):
-        response = self.create(role="admin")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["form"].errors["auth_mode"], [services.ADMIN_MUST_BE_LOCAL])
-        self.lookup.assert_not_called()
-        self.assertFalse(StaffUser.objects.filter(email="nouvel.agent@example.fr").exists())
-        # Le même administrateur, en compte local : accepté.
-        self.assertRedirects(self.create(role="admin", auth_mode="local"), url("users"))
-        self.assertEqual(StaffUser.objects.get(email="nouvel.agent@example.fr").auth_source, LOCAL)
-
+    def test_un_administrateur_peut_etre_un_compte_de_l_annuaire(self):
+        # Version 1.1.0 : un administrateur peut se connecter par l'annuaire (self.admin reste le compte de secours).
+        self.assertRedirects(self.create(role="admin"), url("users"))
+        account = StaffUser.objects.get(email="nouvel.agent@example.fr")
+        self.assertEqual((account.role, account.auth_source), (Role.ADMIN, LDAP))
+        self.lookup.assert_called_once()
+        self.assertFalse(account.has_usable_password())
     def test_l_annuaire_n_est_interroge_que_pour_un_formulaire_correct(self):
         response = self.create(role="professor", teacher="")
         self.assertContains(response, "doit être associé à un professeur")
@@ -504,15 +501,28 @@ class AccountEditTests(AdminLdapTestCase):
         self.assertEqual(self.ldap_agent.full_name, "Nouveau Nom")
         self.assertEqual((self.ldap_agent.external_id, self.ldap_agent.ldap_failures), (relinked, 2))
 
-    def test_un_compte_de_l_annuaire_ne_devient_pas_administrateur(self):
+    def test_un_compte_de_l_annuaire_devient_administrateur(self):
+        # Version 1.1.0 : permis, sans interroger l'annuaire (modification ordinaire).
         response = self.edit(self.ldap_agent, role="admin")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(services.ADMIN_MUST_BE_LOCAL, response.context["form"].errors["role"])
+        self.assertRedirects(response, url("user_edit", pk=self.ldap_agent.pk))
         self.ldap_agent.refresh_from_db()
-        self.assertEqual(self.ldap_agent.role, Role.READER)
+        self.assertEqual((self.ldap_agent.role, self.ldap_agent.auth_source), (Role.ADMIN, LDAP))
 
+    def test_le_dernier_administrateur_local_garde_son_role(self):
+        # Un administrateur de l'annuaire peut retirer le rôle à un autre administrateur, sauf au dernier
+        # administrateur local actif : c'est le compte de secours si l'annuaire ne répond plus.
+        StaffUser.objects.filter(pk=self.ldap_agent.pk).update(role=Role.ADMIN)
+        self.ldap_agent.refresh_from_db()
+        self.assertEqual(self.edit(self.ldap_agent, role="manager").status_code, 302)  # pas le compte de secours
+        StaffUser.objects.filter(pk=self.ldap_agent.pk).update(role=Role.ADMIN)
+        login(self.client, self.ldap_agent)  # un administrateur de l'annuaire agit
+        response = self.edit(self.admin, role="manager")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(services.last_local_admin_message(), response.context["form"].errors["role"])
+        self.assertEqual(StaffUser.objects.get(pk=self.admin.pk).role, Role.ADMIN)
     def test_relie_a_l_annuaire_pendant_qu_on_le_nommait_administrateur(self):
-        """La contrainte de base refuse ; l'erreur est expliquée au lieu d'une erreur 500."""
+        """Version 1.1.0 : permis. La source posée entre-temps par la bascule est gardée (le formulaire ne l'écrit
+        jamais), et le rôle est enregistré."""
         form = AccountForm(
             account_data(email=self.agent.email, full_name=self.agent.full_name, role="admin"),
             instance=StaffUser.objects.get(pk=self.agent.pk),
@@ -522,12 +532,10 @@ class AccountEditTests(AdminLdapTestCase):
         StaffUser.objects.filter(pk=self.agent.pk).update(
             auth_source=LDAP, external_id=new_external_id(), password="!relie-entre-temps"
         )
-        with self.assertRaises(IntegrityError), transaction.atomic():
+        with transaction.atomic():
             form.save()
-        self.assertTrue(form.explain_conflict())
-        self.assertEqual(form.errors["role"], [services.ADMIN_MUST_BE_LOCAL])
-        self.assertEqual(StaffUser.objects.get(pk=self.agent.pk).role, Role.READER)
-
+        fresh = StaffUser.objects.get(pk=self.agent.pk)
+        self.assertEqual((fresh.role, fresh.auth_source), (Role.ADMIN, LDAP))
     def test_adresse_prise_entre_temps(self):
         with email_checks_passed():
             response = self.edit(self.ldap_agent, email=self.agent.email)
@@ -666,13 +674,15 @@ class AccountPageTests(AdminLdapTestCase):
         self.assertContains(response, "Relier de nouveau à l'annuaire")
         self.assertContains(response, url("user_ldap_unlink", pk=agent.pk))
 
-    def test_un_administrateur_n_est_jamais_propose_a_l_annuaire(self):
+    def test_un_administrateur_peut_etre_relie_a_l_annuaire_sauf_le_dernier_local(self):
         other_admin = self.make_agent(role=Role.ADMIN)
         response = self.client.get(url("user_edit", pk=other_admin.pk))
-        self.assertNotContains(response, url("user_ldap_link", pk=other_admin.pk))
-        self.assertFalse(views_admin.account_actions(other_admin, self.admin, timeutils.now())["can_ldap_link"])
-
-
+        self.assertContains(response, url("user_ldap_link", pk=other_admin.pk))
+        now = timeutils.now()
+        self.assertTrue(views_admin.account_actions(other_admin, self.admin, now)["can_ldap_link"])
+        StaffUser.objects.filter(pk=other_admin.pk).update(is_active=False)  # self.admin : dernier administrateur local
+        self.assertFalse(views_admin.account_actions(self.admin, self.admin, now)["can_ldap_link"])
+        self.assertNotContains(self.client.get(url("user_edit", pk=self.admin.pk)), url("user_ldap_link", pk=self.admin.pk))
 class UnlockTests(AdminLdapTestCase):
     def setUp(self):
         super().setUp()
@@ -898,7 +908,7 @@ class LinkPageTests(AdminLdapTestCase):
 
     def test_conflits_au_moment_de_l_enregistrement(self):
         for error, field in [
-            (ValueError(services.ADMIN_MUST_BE_LOCAL), "__all__"),
+            (ValueError(services.ENTRY_ALREADY_LINKED), "__all__"),
             (IntegrityError("staffuser_external_id_unique"), "address"),
         ]:
             with self.subTest(error=type(error).__name__):
@@ -908,18 +918,22 @@ class LinkPageTests(AdminLdapTestCase):
                 self.assertTrue(response.context["form"].errors[field])
         self.assertTrue(StaffUser.objects.get(pk=self.agent.pk).is_local)
 
-    def test_un_administrateur_reste_local(self):
+    def test_le_dernier_administrateur_local_reste_local(self):
+        # Un autre administrateur local existe : un administrateur peut être relié à l'annuaire (version 1.1.0).
         other_admin = self.make_agent(role=Role.ADMIN)
-        page = self.client.get(url("user_ldap_link", pk=other_admin.pk))
+        self.assertEqual(self.link(other_admin).status_code, 302)
+        self.assertEqual(StaffUser.objects.get(pk=other_admin.pk).auth_source, LDAP)
+        # self.admin est maintenant le dernier administrateur local actif : c'est le compte de secours.
+        self.lookup.reset_mock()
+        page = self.client.get(url("user_ldap_link", pk=self.admin.pk))
         self.assertEqual(page.status_code, 200)
-        self.assertContains(page, "Un administrateur doit avoir un compte local")
+        self.assertContains(page, "dernier administrateur local actif")
         self.assertNotContains(page, 'name="address"')
-        response = self.link(other_admin)
-        self.assertRedirects(response, url("user_edit", pk=other_admin.pk))
-        self.assertIn(services.ADMIN_MUST_BE_LOCAL, messages_of(response))
+        response = self.link(self.admin)
+        self.assertRedirects(response, url("user_edit", pk=self.admin.pk))
+        self.assertIn(services.last_local_admin_message(), messages_of(response))
         self.lookup.assert_not_called()
-        self.assertTrue(StaffUser.objects.get(pk=other_admin.pk).is_local)
-
+        self.assertTrue(StaffUser.objects.get(pk=self.admin.pk).is_local)
     def test_compte_desactive(self):
         self.agent.is_active = False
         self.agent.save(update_fields=["is_active"])

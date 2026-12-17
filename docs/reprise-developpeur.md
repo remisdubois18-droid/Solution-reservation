@@ -1161,6 +1161,28 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
   `docs/maquette/captures-0.7.0-rc3/` (avec son `README.md`).
 
+### Version 1.1.0 : ce qui change pour un développeur
+
+Nouveautés compatibles : administrateur relié à l'annuaire ou au compte Microsoft, mode de connexion à l'ajout d'un
+professeur, page « Droits de chaque rôle ».
+
+- **Administrateur hors compte local** : la contrainte `staffuser_admin_is_local` est retirée (migration réversible
+  `core 0035_administrateur_annuaire` ; son retour échoue tant qu'un administrateur n'est pas local, ce que l'essai
+  à blanc de `rollback.sh` détecte). La règle devient « au moins un administrateur actif en compte local » (le compte
+  de secours), tenue par l'application : `accounts.services.last_local_admin` (avec verrou dans
+  `switch_auth_source`) et `last_local_admin_message`, et `administration.forms_admin.check_admin_guard` (changement de
+  rôle, désactivation, suppression). `ldap_check` et `oidc_check` comptaient déjà les seuls administrateurs locaux.
+- **« Ajouter un professeur »** : `TeacherCreateForm` reçoit les mêmes champs de connexion que `AccountForm`
+  (`add_connection_fields` : « Mode de connexion », « Adresse dans l'annuaire », « ID d'objet », seulement si
+  l'annuaire ou Microsoft est en service). `teacher_create` crée le compte puis appelle `switch_auth_source`
+  (e-mail d'activation) ou `send_invitation` (compte local) ; un conflit d'unicité passe par
+  `TeacherCreateForm.explain_conflict`.
+- **Tableau des droits** : `administration/roles.py` est la seule source du tableau (page
+  `administration:roles`, gabarit `admin_roles.html`). Le §2.2 bis du guide de l'administrateur en reprend chaque
+  ligne mot pour mot : `administration/tests/test_admin_droits_roles.py` le vérifie, et confronte les cases aux
+  fonctions de `core/permissions.py`. Une règle de droits qui change se change donc à trois endroits : le code, `roles.py`
+  et le guide (les tests signalent l'oubli).
+
 ### Version 1.0.0 : ce qui change pour un développeur
 
 Première version stable : la 0.7.0-rc12 figée comme base de référence. Aucune migration, aucun changement de code
@@ -1609,7 +1631,7 @@ aucune clé dans `/sante`, `ldap3` jamais importée.
 | Où | Quoi |
 |---|---|
 | `resco/settings.py` | Bloc « Annuaire LDAP (facultatif) » : les neuf réglages `RESCO_LDAP_*`, en chaînes brutes (valeur absente = chaîne vide). C'est `directory.py` qui convertit, borne et rapporte. |
-| `core/models.py`, `core/migrations/0002_staffuser_auth_source.py` | `StaffUser.AuthSource` (`local`, `ldap`), `auth_source`, `external_id` (`objectGUID:<uuid>` ou `entryUUID:<uuid>`), `ldap_failures`, `ldap_locked_until` ; quatre contraintes (identifiant unique, identifiant présent si et seulement si source `ldap`, mot de passe local inutilisable hors source `local`, administrateur = compte local) ; `is_local`, `is_invited`, `StaffUser.objects.invited()` ; `set_password` refusé hors source `local`. |
+| `core/models.py`, `core/migrations/0002_staffuser_auth_source.py` | `StaffUser.AuthSource` (`local`, `ldap`), `auth_source`, `external_id` (`objectGUID:<uuid>` ou `entryUUID:<uuid>`), `ldap_failures`, `ldap_locked_until` ; quatre contraintes (identifiant unique, identifiant présent si et seulement si source `ldap`, mot de passe local inutilisable hors source `local`, administrateur = compte local, cette dernière retirée en 1.1.0 par la `0035`) ; `is_local`, `is_invited`, `StaffUser.objects.invited()` ; `set_password` refusé hors source `local`. |
 | `core/security.py`, `core/views.py`, `core/context_processors.py` | `LDAP_INCIDENT_EVENTS` ; clé `checks.ldap_incidents_15min` de `/sante` (sans changer `status`) ; variable de gabarit `ldap_enabled`. |
 | `accounts/apps.py` | Contrôle Django `resco.W101` (avertissement, jamais une erreur : il bloquerait `migrate`) par problème de configuration. |
 | `accounts/directory.py` | `is_enabled`, `config_problems`, `lock_policy` (seule définition du budget N et de la durée de suspension), `lookup`, `find_entry`, `authenticate`, `diagnose`, `reset_state` ; fabrique de connexion durcie ; résolution bornée du nom du contrôleur (`_resolve_within`) ; disjoncteur (`_trip`, `_breaker_result`) ; listes blanches de `detail`. |
@@ -1954,7 +1976,7 @@ domaine et n'ouvre plus de flux vers l'annuaire interne. SAML est déconseillé 
 que la règle du projet est « rien n'est compilé ».
 
 **Ce qui sert tel quel** : la source du compte (`auth_source`, extensible) et l'identifiant externe générique
-(`external_id`, 128 caractères, unique par source) ; « administrateur = compte local » ; les gardes fondées sur
+(`external_id`, 128 caractères, unique par source) ; « au moins un administrateur local » ; les gardes fondées sur
 `is_local` ; la double authentification obligatoire et ses fonctions (`start_pre_mfa`, `mfa_verify`,
 `complete_login`) ; `end_sessions` ; l'export complet, qui ne sort que `auth_source`.
 
@@ -1968,7 +1990,7 @@ que la règle du projet est « rien n'est compilé ».
      collectivité"`) ;
    - **étendez la contrainte `staffuser_external_id_matches_source`** : elle n'énumère que `local` et `ldap`, et la
      base refuse tout compte d'une autre source tant qu'elle n'est pas modifiée ;
-   - `staffuser_ldap_no_password`, `staffuser_admin_is_local` et `set_password` traitent déjà toute source différente
+   - `staffuser_ldap_no_password`, `last_local_admin` et `set_password` traitent déjà toute source différente
      de `local` ; l'unicité `(auth_source, external_id)` aussi ;
    - définissez « en attente » pour la nouvelle source **à deux endroits identiques** : `is_invited` (Python) et
      `StaffUserManager.invited()` (requête). Un test compare les deux.

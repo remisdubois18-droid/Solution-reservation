@@ -68,9 +68,11 @@ réinitialiser votre double authentification ; s'il n'y en a pas, la DSI peut le
 à droite, puis « Mes codes de secours » : nombre de codes restants et génération de nouveaux codes (avec le code de
 votre application).
 
-Un compte administrateur est **toujours un compte local** (mot de passe propre à l'application), même si la
-connexion par l'annuaire de la collectivité est mise en service : c'est le compte de secours quand l'annuaire est en
-panne (§2.6).
+Un compte administrateur peut être un compte local (mot de passe propre à l'application) ou, si la DSI a mis en
+service la connexion par l'annuaire ou par le compte Microsoft, un compte de l'annuaire ou un compte Microsoft. Mais
+il reste toujours **au moins un administrateur actif en compte local** : c'est le compte de secours quand l'annuaire
+ou Microsoft ne répond plus (§2.6). L'application refuse de retirer ce dernier administrateur local (changement de
+rôle, désactivation, suppression ou passage à l'annuaire).
 
 > **Conseil** : créez dès le départ **un second compte administrateur** (par exemple pour un suppléant désigné par
 > la direction). Le projet est exposé au risque d'un seul administrateur, sans suppléant : un second compte évite une
@@ -230,8 +232,17 @@ commencer par là. Quatre groupes de champs.
 - **Compte de l'espace agents** (à l'ajout seulement) : **adresse e-mail professionnelle** du professeur
   (obligatoire), case **« Voir aussi tous les agendas de ses collègues (sans les gérer) »** (décochée : il ne voit
   que son agenda) et **coordonnées des familles** de ses rendez-vous. Le compte (rôle Professeur, relié à ce
-  professeur) est créé en même temps et reçoit une **invitation** pour choisir son mot de passe : sans compte, le
-  professeur ne peut ni confirmer, ni déplacer, ni annuler ses rendez-vous. **La personne a déjà un compte** (même
+  professeur) est créé en même temps : sans compte, le professeur ne peut ni confirmer, ni déplacer, ni annuler ses
+  rendez-vous. Si la DSI a mis en service la connexion par l'annuaire ou par le compte Microsoft, choisissez aussi le
+  **« Mode de connexion »**, comme pour « Créer un compte » (§2.3 et §2.6) :
+  - **Compte local** : le professeur reçoit une **invitation** pour choisir son mot de passe ;
+  - **Annuaire de la collectivité** : laissez **« Adresse dans l'annuaire »** vide si c'est l'adresse e-mail saisie
+    au-dessus. L'application cherche le professeur dans l'annuaire ; le message de confirmation donne le nom de
+    l'entrée trouvée (**vérifiez que c'est bien lui**). Il reçoit un **e-mail d'activation** : il y saisit le mot de
+    passe de sa session, puis active sa double authentification ;
+  - **Compte Microsoft de la collectivité** : saisissez son « ID d'objet » (§2.7). Il reçoit un e-mail d'activation.
+
+  Sans annuaire ni Microsoft, le compte est un compte local, avec une invitation. **La personne a déjà un compte** (même
   adresse e-mail, par exemple un administrateur qui enseigne aussi) : la page le dit, avec le nom et le rôle du
   compte, et propose la case **« Relier ce professeur à ce compte »** ; cochez-la, puis **Ajouter ce professeur**. La
   fiche est reliée à ce compte, sans nouveau compte ni invitation : la personne se connecte comme d'habitude. Un
@@ -418,6 +429,78 @@ l'agenda. L'historique du rendez-vous dit qui l'a saisi.
   Gestionnaire qui utilise la même adresse que l'adresse de notification du professeur (par exemple une directrice
   qui enseigne, avec un seul compte) est la même personne : elle ne reçoit pas d'e-mail pour ses propres actions.
 
+### 2.2 bis Qui peut faire quoi ?
+
+Le même tableau est dans l'application : Administration → **Comptes** → **« Droits de chaque rôle »** (aussi depuis
+la fiche d'un compte, sous « Rôle », et depuis « Que voulez-vous faire ? »). Il dit, pour chaque rôle, ce que la
+personne peut **voir**, **ajouter**, **modifier** ou **supprimer**. Les mots du tableau :
+
+- **Agendas vus** : Administrateur : tous. Gestionnaire et lecteur : « Tous les agendas » ou les agendas choisis dans son compte. Professeur : son agenda, ceux qu'il gère en plus, et les agendas de collègues choisis dans son compte (ou tous).
+- **Agendas gérés** : Administrateur : tous. Gestionnaire : les mêmes que ses agendas vus. Professeur : son agenda et ceux qu'il gère en plus. Lecteur : aucun.
+- **Coordonnées des familles** : Réglage à part, pour chaque compte, y compris un administrateur : « Aucune coordonnée », « Coordonnées de ses rendez-vous » (agendas gérés) ou « Toutes les coordonnées » (agendas vus). Sans ce droit, l'e-mail et le téléphone des familles restent masqués.
+
+**Rendez-vous des familles**
+
+| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
+|---|---|---|---|---|
+| Voir les rendez-vous (agenda, liste, fiche) | Tous | Agendas vus | Agendas vus | Agendas vus |
+| Ajouter un rendez-vous sur un créneau libre | Tous | Agendas vus | Agendas vus | Agendas vus |
+| Modifier, déplacer, annuler un rendez-vous, noter la présence | Tous | Agendas gérés | Agendas gérés | Non |
+| Annuler plusieurs rendez-vous en une fois (annulation en masse) | Tous | Agendas gérés | Non | Non |
+| Effacer les données d'une famille (page Demandes des familles) | Oui, avec « Toutes les coordonnées » | Non | Non | Non |
+
+**Coordonnées des familles (e-mail, téléphone)**
+
+| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
+|---|---|---|---|---|
+| Voir les coordonnées | Selon le réglage Coordonnées | Selon le réglage Coordonnées | Selon le réglage Coordonnées | Selon le réglage Coordonnées |
+| Modifier les coordonnées | Selon le réglage Coordonnées, sur les agendas gérés | Selon le réglage Coordonnées, sur les agendas gérés | Selon le réglage Coordonnées, sur les agendas gérés | Non |
+
+**Disponibilités**
+
+| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
+|---|---|---|---|---|
+| Voir, ajouter, modifier, supprimer les horaires habituels, créneaux, fermetures et la durée | Tous | Agendas gérés | Agendas gérés | Non |
+| Voir les créneaux personnels (rendez-vous hors familles) | Tous | Agendas vus | Agendas vus | Agendas vus |
+| Ajouter, modifier, supprimer un créneau personnel | Tous | Agendas gérés | Agendas gérés | Non |
+| Retirer un professeur de la réservation ou l'y remettre | Oui | Non | Non | Non |
+
+**Catégories et rappels**
+
+| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
+|---|---|---|---|---|
+| Ajouter, modifier, supprimer une catégorie commune | Oui | Non | Non | Non |
+| Ajouter, modifier, supprimer une catégorie d'un agenda | Tous | Agendas gérés | Agendas gérés | Non |
+| Poser un rappel (chacun ne voit que les siens) | Tous | Agendas gérés | Agendas gérés | Non |
+
+**Statistiques**
+
+| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
+|---|---|---|---|---|
+| Voir les statistiques et les enregistrer en tableur | Tous | Agendas vus | Agendas vus | Agendas vus |
+| Créer, modifier, supprimer ses propres rapports ; ouvrir les rapports partagés | Oui | Oui | Non | Non |
+| Export complet des données | Oui, avec « Toutes les coordonnées » | Non | Non | Non |
+
+**Administration**
+
+| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
+|---|---|---|---|---|
+| Comptes, professeurs, réglages, e-mails, adresses bloquées, journal de sécurité et des consultations | Oui | Non | Non | Non |
+| Modifier les textes du site | Oui, avec la case « Modifier les textes du site » | Non | Non | Non |
+| Demandes des familles (inscrits, copie des données, correction, effacement) | Oui, avec « Toutes les coordonnées » | Non | Non | Non |
+
+**Mon compte**
+
+| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
+|---|---|---|---|---|
+| Changer son mot de passe (compte local seulement), double authentification, sessions | Oui | Oui | Oui | Oui |
+| Régler les e-mails reçus pour son agenda (Mes notifications) | Non | Non | Oui | Non |
+
+**Garde-fous.** Il reste toujours au moins un administrateur actif, et au moins **un administrateur en compte
+local** : c'est le compte de secours si l'annuaire ne répond plus. Personne ne peut se retirer à lui-même le rôle
+d'administrateur, ni désactiver ou supprimer son propre compte. Toutes les pages de l'espace agents demandent la
+double authentification.
+
 ### 2.3 Créer un compte
 
 1. **Créer un compte**.
@@ -533,9 +616,10 @@ par la DSI).
   de passe et peuvent le changer quand il expire.
 - **Non** : les personnes qui n'ouvrent jamais ou rarement de session sur un ordinateur de la collectivité (beaucoup de
   professeurs). Un mot de passe expiré les bloquerait. Gardez-les en compte local.
-- **Jamais** : un administrateur. Un administrateur a toujours un compte local ; l'application refuse le contraire
-  avec le message « Un administrateur doit avoir un compte local : c'est le compte de secours si l'annuaire tombe en
-  panne. »
+- **Les administrateurs** : c'est possible, à une condition. Il reste toujours au moins un administrateur actif en
+  compte local, le compte de secours si l'annuaire ne répond plus. Relier à l'annuaire le dernier administrateur local
+  est refusé avec le message « Ce compte est le dernier administrateur local actif : c'est le compte de secours si
+  l'annuaire ne répond plus. Créez ou activez d'abord un autre administrateur en compte local. »
 
 #### Créer un compte de l'annuaire
 
@@ -547,7 +631,7 @@ par la DSI).
      sa session » ;
    - **Adresse dans l'annuaire** : laissez vide si c'est la même que l'e-mail du compte. Sinon, saisissez l'adresse de
      la personne telle que la DSI l'a enregistrée dans l'annuaire.
-4. Choisissez le **rôle** (pas Administrateur), le professeur associé, les **agendas** et le droit de voir les
+4. Choisissez le **rôle** (Administrateur compris), le professeur associé, les **agendas** et le droit de voir les
    coordonnées, comme pour tout compte.
 5. Cliquez sur **« Créer un compte »**. L'application cherche la personne dans l'annuaire.
 6. **Lisez le message de confirmation** : « Compte créé et relié à l'entrée « Prénom Nom » de l'annuaire. […] ». Le
@@ -567,7 +651,7 @@ Si l'application refuse :
 | « Plusieurs entrées correspondent : précisez l'adresse ou demandez à la DSI de corriger l'annuaire. » | Saisissez une adresse plus précise dans « Adresse dans l'annuaire », ou voyez avec la DSI. |
 | « L'annuaire ne répond pas pour le moment : le rattachement ne peut pas être vérifié, réessayez plus tard. » | Réessayez plus tard. Si cela dure, prévenez la DSI. |
 | « Cette entrée de l'annuaire est déjà reliée à un autre compte. » | La personne a déjà un compte : cherchez-le dans la liste. |
-| « Un administrateur doit avoir un compte local […] » | Choisissez « Compte local », ou un autre rôle. |
+| « Ce compte est le dernier administrateur local actif […] » | Créez ou activez d'abord un autre administrateur en compte local, puis recommencez. |
 
 #### Reconnaître un compte de l'annuaire
 
@@ -732,11 +816,11 @@ Détails pour l'exploitant :
 
 #### Les comptes de secours
 
-Si l'annuaire tombe en panne, aucun agent de l'annuaire ne peut se connecter. Les **administrateurs**, qui ont toujours
-un compte local, le peuvent. Ce sont les comptes de secours.
+Si l'annuaire tombe en panne, aucun agent de l'annuaire ne peut se connecter. Les **administrateurs en compte local**
+le peuvent : ce sont les comptes de secours. L'application en garde toujours au moins un.
 
-- Gardez **au moins deux administrateurs** actifs, avec leur mot de passe choisi et leur double authentification
-  activée. La commande `ldap_check` de la DSI avertit s'il y en a moins de deux.
+- Gardez **au moins deux administrateurs en compte local** actifs, avec leur mot de passe choisi et leur double
+  authentification activée. La commande `ldap_check` de la DSI avertit s'il y en a moins de deux.
 - **Exercice trimestriel**, avec la DSI : pendant que la DSI coupe l'accès de l'application à l'annuaire, connectez-vous
   avec un compte administrateur. Vous vérifiez ainsi que le secours fonctionne.
 - Conservez les éléments d'accès d'un compte de secours selon ce qui est convenu avec la DSI (coffre de la DSI, voir
@@ -786,8 +870,8 @@ Entra ID / Microsoft 365). Sinon, aucun de ces écrans n'apparaît. Référence 
 **Le principe.** L'agent se connecte sur la page de Microsoft, comme pour sa messagerie professionnelle ; l'espace
 agents ne voit jamais son mot de passe. Au retour, il saisit **le code de son application d'authentification** (sauf
 si la collectivité a décidé de s'en remettre au second facteur de Microsoft). Vous décidez, compte par compte, qui se
-connecte ainsi. **Un administrateur garde toujours un compte local** : c'est le compte de secours si Microsoft est
-injoignable.
+connecte ainsi, administrateurs compris. **Il reste toujours au moins un administrateur actif en compte local** :
+c'est le compte de secours si Microsoft est injoignable.
 
 #### Ce qu'il vous faut : l'« ID d'objet » de l'agent
 

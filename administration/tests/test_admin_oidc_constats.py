@@ -1,17 +1,18 @@
 """Constats de la relecture de la connexion par le compte Microsoft (OIDC) côté administration, vérifiés lors de la
 fusion avec le chantier « sécurité des comptes » :
 
-- compte relié à un compte Microsoft pendant qu'on le nommait administrateur : message du compte Microsoft ;
+- compte relié à un compte Microsoft pendant qu'on le nommait administrateur : permis depuis la version 1.1.0 (un
+  administrateur peut être un compte Microsoft), l'enregistrement passe ;
 - « Relier à l'annuaire » sur un compte Microsoft : texte adapté (M19) ; case « Réinitialiser aussi la double
   authentification » COCHÉE par défaut, comme pour tout compte non local (M18 : le constat la disait décochée) ;
   décochée par l'administrateur, la double authentification est conservée, comme pour un compte local ;
 - fonction désactivée : aucune mention de Microsoft dans les pages d'administration d'un compte local, ni dans le
-  message « un administrateur doit avoir un compte local ».
+  message « dernier administrateur local actif ».
 """
 
 from unittest import mock
 
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.test import override_settings
 
 from accounts import directory, services
@@ -28,6 +29,8 @@ Role, Source = StaffUser.Role, StaffUser.AuthSource
 
 class ConflictTests(OidcAdminTestCase):
     def test_relie_a_microsoft_pendant_qu_on_le_nommait_administrateur(self):
+        # Version 1.1.0 : un administrateur peut être un compte Microsoft. La bascule faite entre-temps ne bloque
+        # plus l'enregistrement du rôle, et la source posée par la bascule est gardée (le formulaire ne l'écrit pas).
         form = AccountForm(
             account_data(email=self.agent.email, full_name=self.agent.full_name, role="admin"),
             instance=StaffUser.objects.get(pk=self.agent.pk),
@@ -37,10 +40,10 @@ class ConflictTests(OidcAdminTestCase):
         StaffUser.objects.filter(pk=self.agent.pk).update(
             auth_source=Source.OIDC, external_id=PINNED, password="!relie-entre-temps"
         )
-        with self.assertRaises(IntegrityError), transaction.atomic():
+        with transaction.atomic():
             form.save()
-        self.assertTrue(form.explain_conflict())
-        self.assertEqual(form.errors["role"], [services.ADMIN_MUST_BE_LOCAL_OIDC])
+        fresh = StaffUser.objects.get(pk=self.agent.pk)
+        self.assertEqual((fresh.role, fresh.auth_source), (Role.ADMIN, Source.OIDC))
 
 
 class LdapLinkOfMicrosoftAccountTests(OidcAdminTestCase):
@@ -86,7 +89,7 @@ class DisabledAdminPagesTests(AdminTestCase):
         self.assertEqual(StaffUser.objects.get(pk=self.agent.pk).auth_source, Source.LOCAL)
 
     def test_message_administrateur_compte_local_sans_microsoft(self):
-        self.assertNotIn("Microsoft", services.ADMIN_MUST_BE_LOCAL)
+        self.assertNotIn("Microsoft", services.last_local_admin_message())
         response = self.client.post(
             url("user_edit", pk=self.agent.pk),
             account_data(email=self.agent.email, full_name=self.agent.full_name, role="admin"),

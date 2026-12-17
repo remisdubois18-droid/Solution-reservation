@@ -14,6 +14,47 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [1.1.0] - 2026-12-17
+
+> Nouveautés compatibles avec la 1.0.0 : administrateur relié à l'annuaire, mode de connexion à l'ajout d'un
+> professeur, tableau des droits de chaque rôle. **Une migration, réversible.**
+
+### Ajouté
+
+- **« Ajouter un professeur » propose le mode de connexion du compte** créé avec la fiche, comme « Créer un compte »,
+  si l'annuaire ou le compte Microsoft est en service : compte local (invitation pour choisir le mot de passe),
+  annuaire de la collectivité (« Adresse dans l'annuaire », facultative si c'est l'e-mail saisi ; le message de
+  confirmation donne le nom de l'entrée trouvée ; e-mail d'activation) ou compte Microsoft (« ID d'objet »).
+  Auparavant, le compte du professeur était toujours un compte local. Sans annuaire ni Microsoft, rien ne change.
+- **Page « Droits de chaque rôle »** (Administration → Comptes ; aussi depuis la fiche d'un compte, sous « Rôle », et
+  depuis « Que voulez-vous faire ? ») : pour l'administrateur, le gestionnaire, le professeur et le lecteur, ce que
+  chacun peut voir, ajouter, modifier ou supprimer (rendez-vous, coordonnées des familles, disponibilités,
+  catégories et rappels, statistiques, administration, son compte), avec le sens de « Agendas vus », « Agendas
+  gérés » et « Coordonnées des familles », et les garde-fous. Le même tableau est au §2.2 bis du guide de
+  l'administrateur.
+
+### Modifié
+
+- **Un administrateur peut être relié à l'annuaire ou au compte Microsoft** : à la création du compte, en le reliant
+  ensuite, ou en nommant administrateur un compte déjà relié. Règle qui remplace « un administrateur est toujours un
+  compte local » : il reste toujours **au moins un administrateur actif en compte local**, le compte de secours si
+  l'annuaire ou Microsoft ne répond plus. L'application refuse de relier à l'annuaire, de désactiver ou de changer de
+  rôle ce dernier administrateur local, avec le message « Ce compte est le dernier administrateur local actif :
+  c'est le compte de secours si l'annuaire ne répond plus. Créez ou activez d'abord un autre administrateur en compte
+  local. » Le contrôle `ldap_check` compte toujours les administrateurs locaux (avertissement sous deux).
+- Message de la page de connexion quand Microsoft ne répond pas : « Un administrateur en compte local peut toujours
+  se connecter. »
+- Guides (administrateur, mise à jour simple), dossier d'exploitation 1.2, annuaire, compte Microsoft, incidents,
+  mesures de sécurité et registre RGPD : nouvelle règle des administrateurs.
+
+### Mise à jour
+
+- Migration `core 0035_administrateur_annuaire`, **réversible** : elle retire la contrainte de base « administrateur
+  = compte local ». Aucune variable nouvelle, aucun fichier nginx ni unité systemd à reporter ; mise à jour par la
+  partie A du dossier d'exploitation.
+- Retour vers la 1.0.0 sans perte, après avoir repassé en compte local les administrateurs reliés à l'annuaire ou à
+  Microsoft (sinon `rollback.sh` refuse le retour à l'essai à blanc, sans rien modifier).
+
 ## [1.0.0] - 2026-12-15
 
 > **Première version stable** : la 0.7.0-rc12, éprouvée en service à l'issue de la recette de la DSI, figée comme base

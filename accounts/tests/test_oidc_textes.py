@@ -31,7 +31,7 @@ class TypographyTests(OidcTestCase):
             with self.subTest(name):
                 assert_french(self, getattr(views_oidc, name))
         for text in (
-            services.ADMIN_MUST_BE_LOCAL,
+            services.last_local_admin_message(),
             services.OIDC_DISABLED,
             services.OIDC_ID_ALREADY_LINKED,
             services.BAD_OIDC_ID,

@@ -193,4 +193,4 @@ class MessagesTests(OidcTestCase):
 
     @override_settings(RESCO_OIDC_ISSUER="")
     def test_pas_de_microsoft_dans_les_messages_si_desactive(self):
-        self.assertNotIn("Microsoft", services.ADMIN_MUST_BE_LOCAL)
+        self.assertNotIn("Microsoft", services.last_local_admin_message())
