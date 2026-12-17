@@ -1,10 +1,11 @@
-"""Page « Droits de chaque rôle » (version 1.1.0) et tableau du guide de l'administrateur.
+"""Page « Profils » (version 1.2.0, avant : « Droits de chaque rôle ») et partie du guide de l'administrateur.
 
 - la page est réservée aux administrateurs, et liée depuis « Comptes », la fiche d'un compte et « Que voulez-vous
   faire ? » ;
-- chaque ligne du tableau (administration/roles.py) est aussi dans le guide de l'administrateur ;
-- ce que dit le tableau correspond aux règles appliquées (core/permissions.py et les contrôles des pages) : un
-  agent de chaque rôle est essayé sur les points principaux.
+- chaque phrase de la page (administration/roles.py) est aussi dans le guide de l'administrateur ;
+- ce que dit la page correspond aux règles appliquées (core/permissions.py et les contrôles des pages) : un agent de
+  chaque profil de départ est essayé sur les points principaux (les quatre profils redonnent les quatre rôles des
+  versions précédentes). Les profils modifiés : administration/tests/test_admin_profils.py.
 """
 
 import html
@@ -19,7 +20,7 @@ from administration import roles
 from administration.tests.admin_helpers import AdminTestCase, login, url
 from administration.tests.test_admin_oidc import SETTINGS as OIDC_SETTINGS
 from core import permissions
-from core.models import StaffUser, Teacher
+from core.models import DEFAULT_PROFILES, Profile, StaffUser, Teacher
 from core.services import categories
 from core.tests.factories import make_user
 
@@ -32,13 +33,18 @@ class RolesPageTests(AdminTestCase):
         response = self.client.get(url("roles"))
         self.assertEqual(response.status_code, 200)
         page = html.unescape(response.content.decode())
-        for name in roles.ROLES:
+        for name in ("Administrateur", "Gestionnaire", "Professeur", "Lecteur"):
             self.assertIn(f'<th scope="col">{name}</th>', page)
-        for section in roles.SECTIONS:
-            self.assertIn(section.title, page)
-            for row in section.rows:
-                self.assertIn(row.action, page)
+        for element in roles.ELEMENTS:
+            self.assertIn(f'<th scope="row">{element.title}</th>', page)
+            for _value, short, text in element.meanings:
+                self.assertIn(f"<strong>{short}</strong>\u00a0: {text}", page.replace("&nbsp;", "\u00a0"))
+        for text in roles.ALWAYS:
+            self.assertIn(text, page)
         self.assertIn('<col class="roles-col-action">', page)  # mêmes largeurs de colonnes dans tous les tableaux
+
+    def test_ancienne_adresse_redirigee(self):
+        self.assertRedirects(self.client.get("/gestion/administration/comptes/droits-des-roles"), url("roles"))
 
     def safeguards(self):
         page = html.unescape(re.sub(r"<[^>]+>", " ", self.client.get(url("roles")).content.decode()))
@@ -85,11 +91,13 @@ class GuideTests(TestCase):
     def test_chaque_ligne_est_dans_le_guide(self):
         guide = GUIDE.read_text(encoding="utf-8")
         self.assertIn("### 2.2 bis Qui peut faire quoi ?", guide)
-        for section in roles.SECTIONS:
-            for row in section.rows:
-                with self.subTest(action=row.action):
-                    line = " | ".join((row.action, *row.cells)).replace("\u00a0", " ")
-                    self.assertIn(f"| {line} |", guide)
+        for element in roles.ELEMENTS:
+            self.assertIn(f"**{element.title}**", guide)
+            for _value, short, text in element.meanings:
+                with self.subTest(element=element.title, choice=short):
+                    self.assertIn(f"- {short} : {text}".replace("\u00a0", " "), guide)
+        for text in roles.ALWAYS:
+            self.assertIn(f"- {text}".replace("\u00a0", " "), guide)
 
 
 class TableMatchesRulesTests(TestCase):
@@ -145,8 +153,9 @@ class TableMatchesRulesTests(TestCase):
                 self.assertEqual(response.status_code != 403, allowed)
 
     def test_ligne_du_tableau_coherente(self):
-        rows = {row.action: row for section in roles.SECTIONS for row in section.rows}
-        self.assertEqual(rows["Annuler plusieurs rendez-vous en une fois (annulation en masse)"].professor, roles.NO)
-        self.assertEqual(rows["Modifier, déplacer, annuler un rendez-vous, noter la présence"].reader, roles.NO)
-        self.assertEqual(rows["Ajouter un rendez-vous sur un créneau libre"].reader, roles.SEEN)
-
+        defaults = {profile.code: profile for profile in Profile.objects.filter(code__in=DEFAULT_PROFILES)}
+        label = roles.ELEMENTS_BY_FIELD
+        self.assertEqual(label["bulk_cancel"].label(defaults["professor"].bulk_cancel), "Non")
+        self.assertEqual(label["bookings"].label(defaults["reader"].bookings), "Lecture")
+        self.assertEqual(label["agendas"].label(defaults["professor"].agendas), "Le sien")
+        self.assertEqual(label["reports"].label(defaults["manager"].reports), "Modification")

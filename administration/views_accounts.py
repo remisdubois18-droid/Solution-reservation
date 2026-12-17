@@ -59,6 +59,7 @@ from administration.views_accounts_delete import deletion_refusal
 from core import timeutils
 from core.francais import de
 from core.models import (
+    Profile,
     StaffUser,
     Teacher,
 )
@@ -123,6 +124,8 @@ def account_actions(account, acting_user, now):
     return {
         "can_deactivate": account.is_active and not is_self,
         "can_reactivate": not account.is_active,
+        # « Voir comme » (core/preview.py) : un compte actif, qui n'est ni le sien ni celui d'un administrateur.
+        "can_preview": account.is_active and not is_self and account.role != StaffUser.Role.ADMIN,
         # Invitation (compte local) ou e-mail d'activation (compte de l'annuaire). Pour un compte de l'annuaire,
         # seulement si la fonction est activée : sinon le lien mènerait à une page absente.
         "can_invite": (
@@ -178,13 +181,13 @@ def users(request):
     now = timeutils.now()
     form = AccountFilterForm(request.GET)
     filters = form.cleaned_data if form.is_valid() else {}
-    accounts = StaffUser.objects.select_related("teacher").prefetch_related("perimeter", "extra_managed")
+    accounts = StaffUser.objects.select_related("teacher", "profile").prefetch_related("perimeter", "extra_managed")
 
     term = filters.get("q", "").strip()
     if term:
         accounts = accounts.filter(Q(full_name__icontains=term) | Q(email__icontains=term))
-    if filters.get("role"):
-        accounts = accounts.filter(role=filters["role"])
+    if filters.get("profile"):
+        accounts = accounts.filter(profile=filters["profile"])
     state = filters.get("state")
     if state == "active":
         accounts = accounts.filter(is_active=True)
@@ -249,14 +252,14 @@ def account_initial(request):
     if request.method != "GET":
         return {}
     initial = {}
-    if request.GET.get("role") in Role.values:
-        initial["role"] = request.GET["role"]
-    if initial.get("role") == Role.PROFESSOR:
+    if request.GET.get("role") == Role.PROFESSOR:
         # Audit ux-agents#3 : mêmes droits de départ que « Ajouter un professeur » (TeacherCreateForm) : son agenda
-        # seulement, et les coordonnées des familles de ses rendez-vous. Sans cela, « Créer son compte » partait des
-        # valeurs du modèle (tous les agendas, aucune coordonnée). L'administrateur peut toujours les changer.
+        # seulement. Version 1.2.0 : le premier profil qui modifie « son agenda » (Professeur), coordonnées comprises.
+        # L'administrateur peut toujours les changer.
         initial["all_teachers"] = False
-        initial["contacts_scope"] = Scope.OWN
+        own = Profile.objects.filter(is_admin=False, agendas=Profile.Agendas.OWN).values_list("pk", flat=True).first()
+        if own is not None:
+            initial["profile"] = own
     teacher_id = request.GET.get("teacher", "")
     if teacher_id.isdigit() and Teacher.objects.filter(pk=int(teacher_id)).exists():
         initial["teacher"] = int(teacher_id)

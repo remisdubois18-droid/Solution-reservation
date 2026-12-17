@@ -53,7 +53,7 @@ from administration.forms_availability import (
     to_utc,
 )
 from core import permissions, security, timeutils
-from core.models import AvailabilityException, Booking, SiteSettings, StaffUser, Teacher, WeeklyAvailability
+from core.models import AvailabilityException, Booking, Profile, SiteSettings, StaffUser, Teacher, WeeklyAvailability
 from core.services import availability, categories, openings, priority, series
 from core.services.booking import (
     Actor,
@@ -756,9 +756,9 @@ def render_main(request, teacher, teachers, duration_form=None, status=200):
 def index(request):
     """Page principale : /gestion/administration/disponibilites?prof=<identifiant>."""
     user = request.user
-    managed_ids = permissions.managed_teacher_ids(user)
+    managed_ids = permissions.availability_teacher_ids(user)
     if not managed_ids:
-        if user.role == Role.READER:
+        if permissions.profile_of(user).availability != Profile.Level.WRITE:
             refuse(request, "Votre compte permet de consulter l'agenda, pas de modifier les disponibilités.")
         # Professeur sans agenda associé, gestionnaire sans professeur dans son périmètre : rien à gérer.
         return page(request, "administration/availability_page.html", "Disponibilités", teacher=None, teachers=[])
@@ -859,7 +859,7 @@ def duration_update(request, teacher_id):
     check_rate(request)
     form = DurationForm(request.POST)
     if not form.is_valid():
-        teachers = list(Teacher.objects.filter(pk__in=permissions.managed_teacher_ids(request.user)))
+        teachers = list(Teacher.objects.filter(pk__in=permissions.availability_teacher_ids(request.user)))
         return render_main(request, teacher, teachers, duration_form=form)
 
     before = teacher.default_duration
@@ -1408,7 +1408,7 @@ def open_add_choose(request):
     Seuls les professeurs dont l'agent gère les disponibilités sont proposés ; un professeur demandé hors de ses
     droits donne 404 ou 403 (get_managed_teacher). Un agent qui ne gère qu'un professeur va directement à la page.
     """
-    managed_ids = permissions.managed_teacher_ids(request.user)
+    managed_ids = permissions.availability_teacher_ids(request.user)
     if not managed_ids:
         refuse(request, "Votre compte permet de consulter l'agenda, pas de modifier les disponibilités.")
     teachers = list(Teacher.objects.filter(pk__in=managed_ids))

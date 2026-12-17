@@ -7,7 +7,7 @@ from django.contrib.auth import logout
 from django.shortcuts import redirect
 from django.urls import reverse
 
-from core import security, timeutils, views
+from core import preview, security, timeutils, views
 from core.models import SiteSettings, StaffUser
 from core.security import client_ip
 
@@ -179,6 +179,7 @@ class StaffIdleTimeoutMiddleware:
         security.log_event(
             "session_expired", request, user=user, reason=reason, idle_minutes=idle_limit_seconds() // 60
         )
+        preview.end(request, "logout")  # aperçu « Voir comme » en cours : sa fin est notée au journal
         logout(request)  # vide entièrement la session
         request.session[SESSION_EXPIRED] = reason
         request.session[SESSION_EXPIRED_SOURCE] = source
@@ -213,6 +214,7 @@ class StaffAreaMiddleware:
                     # par inactivité (rechargement de la page après l'ouverture d'un rendez-vous par script).
                     source = getattr(user, "auth_source", "") or request.session.get(SESSION_EXPIRED_SOURCE)
                     if user.is_authenticated:
+                        preview.end(request, "logout")
                         logout(request)
                     login_url = login_url_for(source)
                     if request.method != "GET":

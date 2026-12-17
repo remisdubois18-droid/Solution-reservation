@@ -78,8 +78,9 @@ class PerformanceTests(ReportsTestCase):
             self.count_queries(address)
         for address in self.addresses():
             queries, _ = self.count_queries(address)
-            # Le rapport « Remplissage » interroge trois fois la base par professeur (service de créneaux).
-            limit = 20 if "remplissage" in address else 14
+            # Le rapport « Remplissage » interroge trois fois la base par professeur (service de créneaux). Version
+            # 1.2.0 : une requête de plus, le profil de droits de l'agent.
+            limit = 21 if "remplissage" in address else 15
             self.assertLessEqual(queries, limit, address)
 
     def admin_teacher(self):
@@ -132,4 +133,4 @@ class PerformanceTests(ReportsTestCase):
         # Environ 830 créneaux proposés par professeur et par an, et trois rendez-vous par jour : avant, près d'un
         # million de comparaisons (chaque créneau × chaque rendez-vous de l'année) ; désormais quelques milliers.
         self.assertLess(overlaps.call_count, 20_000)
-        self.assertLessEqual(len(context), 20)
+        self.assertLessEqual(len(context), 21)  # 21 : une de plus pour le profil de droits (version 1.2.0)

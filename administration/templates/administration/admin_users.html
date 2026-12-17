@@ -14,7 +14,7 @@ jeton CSRF qui reviennent à cette liste (champ « next »). Les vues demandent 
     </div>
     <div class="button-row">
       <a class="button" href="{% url 'administration:user_create' %}">{% icon "plus" %} Créer un compte</a>
-      <a class="button secondary" href="{% url 'administration:roles' %}">Droits de chaque rôle</a>
+      <a class="button secondary" href="{% url 'administration:roles' %}">Profils</a>
     </div>
   </div>
 
@@ -24,8 +24,8 @@ jeton CSRF qui reviennent à cette liste (champ « next »). Les vues demandent 
       {{ filter_form.q }}
     </div>
     <div class="field narrow">
-      <label for="{{ filter_form.role.id_for_label }}">{{ filter_form.role.label }}</label>
-      {{ filter_form.role }}
+      <label for="{{ filter_form.profile.id_for_label }}">{{ filter_form.profile.label }}</label>
+      {{ filter_form.profile }}
     </div>
     <div class="field narrow">
       <label for="{{ filter_form.state.id_for_label }}">{{ filter_form.state.label }}</label>
@@ -49,7 +49,7 @@ jeton CSRF qui reviennent à cette liste (champ « next »). Les vues demandent 
                 {% if row.locked %}<span class="status-badge failed">Bloqué</span>{% endif %}
                 {% if account.is_active and not row.invited and not account.has_mfa %}<span class="status-badge queued">Double authentification à configurer</span>{% endif %}
               </span>
-              <span class="item-meta">{{ account.get_role_display }} · {{ row.perimeter }}</span>
+              <span class="item-meta">{% if account.profile %}{{ account.profile.name }}{% else %}{{ account.get_role_display }}{% endif %} · {{ row.perimeter }}</span>
               <span class="item-meta">Coordonnées des familles&nbsp;: {{ row.contacts }}{% if account.auth_source == "ldap" %} · Connexion par l'annuaire{% elif account.auth_source == "oidc" %} · Connexion par le compte Microsoft{% endif %}</span>
             </div>
             <div class="row-actions">

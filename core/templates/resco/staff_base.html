@@ -49,16 +49,19 @@ rappels (balise reminders_bell) est dans l'en-tête de toutes les pages de l'esp
         <h1>{% block staff_title %}Espace agents{% endblock %}</h1>
         {% block staff_intro %}{% endblock %}
       </div>
-      <div><span class="role-badge">{{ request.user.get_role_display }}</span></div>
+      {% staff_menu_rights request as menu_rights %}
+      <div><span class="role-badge">{{ menu_rights.profile_name }}</span></div>
     </div>
     <div class="management-layout">
       <nav class="side-nav" aria-label="Rubriques de l'espace agents">
         <a href="{% url 'staff:agenda' %}" class="{% if nav_section == 'agenda' %}active{% endif %}"{% if nav_section == 'agenda' %} aria-current="page"{% endif %}>{% icon "calendar" %}Agenda</a>
         <a href="{% url 'staff:bookings' %}" class="{% if nav_section == 'bookings' %}active{% endif %}"{% if nav_section == 'bookings' %} aria-current="page"{% endif %}>{% icon "list" %}Réservations</a>
-        {% if request.user.role != "reader" %}
+        {% if menu_rights.availability %}
           <a href="{% url 'administration:availability' %}" class="{% if nav_section == 'availability' %}active{% endif %}"{% if nav_section == 'availability' %} aria-current="page"{% endif %}>{% icon "clock" %}Disponibilités</a>
         {% endif %}
-        <a href="{% url 'reports:home' %}" class="{% if nav_section == 'reports' %}active{% endif %}"{% if nav_section == 'reports' %} aria-current="page"{% endif %}>{% icon "chart" %}Rapports</a>
+        {% if menu_rights.reports %}
+          <a href="{% url 'reports:home' %}" class="{% if nav_section == 'reports' %}active{% endif %}"{% if nav_section == 'reports' %} aria-current="page"{% endif %}>{% icon "chart" %}Rapports</a>
+        {% endif %}
         {% if request.user.role == "professor" and request.user.teacher_id %}
           {# Dans le menu commun : le lien ne disparaît plus en passant sur Disponibilités ou Rapports (audit ux-agents#11). #}
           <a href="{% url 'staff:notifications' %}" class="{% if nav_section == 'notifications' %}active{% endif %}"{% if nav_section == 'notifications' %} aria-current="page"{% endif %}>{% icon "mail" %}Mes notifications</a>

@@ -19,8 +19,8 @@ from django.urls import reverse
 from administration import forms_admin
 from administration.forms_admin import AccountForm
 from administration.tests.admin_helpers import AdminTestCase, login, url
-from core.models import StaffUser
-from core.tests.factories import make_user
+from core.models import Profile, StaffUser
+from core.tests.factories import make_user, with_profile
 
 Role = StaffUser.Role
 NBSP = chr(0xA0)
@@ -39,6 +39,13 @@ def checked_value(page, name):
     return "off"
 
 
+def selected_contacts(page):
+    """Coordonnées des familles du profil choisi dans la liste « Profil » (version 1.2.0 : réglées par profil)."""
+    select = re.search(r'<select name="profile".*?</select>', page, re.S).group(0)
+    chosen = re.search(r'<option value="(\d+)"[^>]*selected', select)
+    return Profile.objects.get(pk=chosen.group(1)).contacts_scope
+
+
 class CreateFromTeacherTests(AdminTestCase):
     def new_account_url(self):
         query = urlencode({"role": Role.PROFESSOR, "teacher": self.teacher.pk, "nom": self.teacher.display_name})
@@ -49,7 +56,7 @@ class CreateFromTeacherTests(AdminTestCase):
         self.assertIn(html.unescape(self.new_account_url()), page)
         page = text(self.client.get(self.new_account_url()))
         self.assertEqual(checked_value(page, "all_teachers"), "")  # « Ces agendas seulement »
-        self.assertEqual(checked_value(page, "contacts_scope"), "own")
+        self.assertEqual(selected_contacts(page), "own")
         # Mêmes valeurs que le formulaire « Ajouter un professeur ».
         create_page = text(self.client.get(url("teacher_create")))
         self.assertEqual(checked_value(create_page, "account_all_teachers"), "off")
@@ -58,13 +65,15 @@ class CreateFromTeacherTests(AdminTestCase):
     def test_le_compte_cree_par_ce_chemin_a_les_memes_droits(self):
         response = self.client.post(
             self.new_account_url(),
-            {
-                "email": "alice.martin@example.fr",
-                "full_name": "Alice Martin",
-                "role": Role.PROFESSOR,
-                "teacher": self.teacher.pk,
-                "contacts_scope": "own",  # valeurs que la page a cochées
-            },
+            with_profile(
+                {
+                    "email": "alice.martin@example.fr",
+                    "full_name": "Alice Martin",
+                    "role": Role.PROFESSOR,
+                    "teacher": self.teacher.pk,
+                    "contacts_scope": "own",  # valeurs que la page a cochées
+                }
+            ),
         )
         self.assertEqual(response.status_code, 302)
         account = StaffUser.objects.get(email="alice.martin@example.fr")
@@ -76,7 +85,7 @@ class CreateFromTeacherTests(AdminTestCase):
             with self.subTest(role=role):
                 page = text(self.client.get(f"{url('user_create')}?role={role}"))
                 self.assertEqual(checked_value(page, "all_teachers"), "on")
-                self.assertEqual(checked_value(page, "contacts_scope"), "none")
+                self.assertEqual(selected_contacts(page), "none")
         page = text(self.client.get(url("user_create")))
         self.assertEqual(checked_value(page, "all_teachers"), "on")
         self.assertIn("data-new-account", page)  # le script règle les valeurs selon le rôle choisi
@@ -84,14 +93,16 @@ class CreateFromTeacherTests(AdminTestCase):
     def test_l_administrateur_peut_toujours_ouvrir_tous_les_agendas(self):
         response = self.client.post(
             self.new_account_url(),
-            {
-                "email": "alice.martin@example.fr",
-                "full_name": "Alice Martin",
-                "role": Role.PROFESSOR,
-                "teacher": self.teacher.pk,
-                "contacts_scope": "none",
-                "all_teachers": "on",
-            },
+            with_profile(
+                {
+                    "email": "alice.martin@example.fr",
+                    "full_name": "Alice Martin",
+                    "role": Role.PROFESSOR,
+                    "teacher": self.teacher.pk,
+                    "contacts_scope": "none",
+                    "all_teachers": "on",
+                }
+            ),
         )
         self.assertEqual(response.status_code, 302)
         self.assertTrue(StaffUser.objects.get(email="alice.martin@example.fr").all_teachers)
@@ -145,14 +156,16 @@ class AllTeachersWordingTests(AdminTestCase):
     def test_son_propre_agenda_n_est_pas_garde_dans_professeurs_concernes(self):
         professor = make_user(role=Role.PROFESSOR, teacher=self.teacher, all_teachers=False)
         form = AccountForm(
-            {
-                "email": professor.email,
-                "full_name": professor.full_name,
-                "role": Role.PROFESSOR,
-                "teacher": self.teacher.pk,
-                "contacts_scope": "own",
-                "perimeter": [self.teacher.pk, self.other_teacher.pk],
-            },
+            with_profile(
+                {
+                    "email": professor.email,
+                    "full_name": professor.full_name,
+                    "role": Role.PROFESSOR,
+                    "teacher": self.teacher.pk,
+                    "contacts_scope": "own",
+                    "perimeter": [self.teacher.pk, self.other_teacher.pk],
+                }
+            ),
             instance=professor,
             acting_user=self.admin,
         )
@@ -162,26 +175,17 @@ class AllTeachersWordingTests(AdminTestCase):
     def test_erreur_du_perimetre_cite_le_nouveau_libelle(self):
         response = self.client.post(
             url("user_edit", pk=self.agent.pk),
-            {"email": self.agent.email, "full_name": "Agent", "role": Role.READER, "contacts_scope": "none"},
+            with_profile({"email": self.agent.email, "full_name": "Agent", "role": Role.READER, "contacts_scope": "none"}),
         )
         self.assertContains(response, f"Cochez au moins un agenda, ou choisissez «{NBSP}Tous les agendas{NBSP}».")
 
 
 class RoleHelpTests(AdminTestCase):
-    def test_aide_du_role_exacte(self):
+    def test_aide_du_profil_exacte(self):
+        # Version 1.2.0 : le rôle est remplacé par le profil ; le détail de chaque profil est sur la page Profils.
         page = text(self.client.get(url("user_create")))
-        self.assertNotIn("voit les autres en lecture seule", page)
-        self.assertIn(
-            f"Professeur{NBSP}: gère son agenda{NBSP}; il voit ceux de ses collègues seulement si "
-            f"vous les choisissez dans «{NBSP}Agendas{NBSP}»",
-            page,
-        )
-        # Version 0.7.0-rc3 : saisie sur un créneau libre d'un agenda consulté.
-        self.assertIn(
-            f"Lecteur et professeur peuvent enregistrer un rendez-vous sur un créneau libre d'un agenda qu'ils "
-            f"consultent{NBSP}; le déplacer, le modifier ou l'annuler reste à qui gère cet agenda.",
-            page,
-        )
+        self.assertIn(html.unescape(forms_admin.PROFILE_MORE_HELP), page)
+        self.assertIn("page Profils", page)
         self.assertNotIn("consulte seulement", page)
 
 

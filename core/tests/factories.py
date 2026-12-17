@@ -4,7 +4,7 @@ import datetime as dt
 import itertools
 
 from core import timeutils
-from core.models import Booking, StaffUser, Teacher, WeeklyAvailability
+from core.models import Booking, Profile, StaffUser, Teacher, WeeklyAvailability
 
 _counter = itertools.count(1)
 
@@ -37,6 +37,22 @@ def make_user(role=StaffUser.Role.READER, teacher=None, contacts="none", all_tea
         **extra,
     )
     return user
+
+
+def profile_pk(role, contacts="none"):
+    """Identifiant du profil qui donne exactement les droits d'un ancien couple (rôle, coordonnées) (version 1.2.0)."""
+    return Profile.for_legacy(role, contacts).pk
+
+
+def with_profile(data):
+    """Données d'un formulaire de compte écrites avec l'ancien « rôle » (et « coordonnées ») : version 1.2.0, le
+    formulaire attend un profil. Remplace ces deux champs par le profil qui donne les mêmes droits."""
+    data = dict(data)
+    if "role" in data:
+        role = data.pop("role")
+        contacts = data.pop("contacts_scope", "none")
+        data["profile"] = profile_pk(role, contacts) if role else ""
+    return data
 
 
 def next_weekday(weekday, hour=14, minute=0, weeks_ahead=1):

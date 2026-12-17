@@ -23,7 +23,7 @@ from administration.tests.admin_helpers import AdminTestCase, login, messages_of
 from core import timeutils
 from core.francais import de
 from core.models import AvailabilityException, SecurityEvent, StaffUser, Teacher, WeeklyAvailability
-from core.tests.factories import make_user
+from core.tests.factories import make_user, with_profile
 
 Role = StaffUser.Role
 NBSP = " "
@@ -419,10 +419,7 @@ class AccountSheetTests(AdminTestCase):
             "Tous les agendas",
             "Ces agendas seulement",
             "Agendas choisis",
-            "Droit de voir les coordonnées des familles",
-            "Aucune coordonnée",
-            "Coordonnées de ses rendez-vous",
-            "Toutes les coordonnées",
+            "Profil",
         ):
             self.assertIn(label, page)
         for old in ("habilitation", "Professeurs concernés", "Agendas accessibles", "de son périmètre", "qu'il gère<"):
@@ -431,7 +428,7 @@ class AccountSheetTests(AdminTestCase):
     def test_tous_les_agendas_garde_le_sens_de_l_ancienne_case(self):
         # « on » (comme l'ancienne case cochée) = « Tous les agendas » ; valeur vide ou absente = « Ces agendas
         # seulement ».
-        data = {"email": self.agent.email, "full_name": "Agent", "role": Role.READER, "contacts_scope": "none"}
+        data = with_profile({"email": self.agent.email, "full_name": "Agent", "role": Role.READER, "contacts_scope": "none"})
         self.client.post(url("user_edit", pk=self.agent.pk), {**data, "all_teachers": ""})
         self.agent.refresh_from_db()
         self.assertTrue(self.agent.all_teachers)  # refusé (aucun agenda choisi) : rien n'a changé
@@ -472,8 +469,10 @@ class AccountSheetTests(AdminTestCase):
 class JournalNamesTests(AdminTestCase):
     def test_journal_lisible_avec_les_noms_retenus(self):
         self.client.post(url("teacher_toggle", pk=self.teacher.pk), {"active": "0"})
-        data = {"email": self.agent.email, "full_name": self.agent.full_name, "role": Role.READER}
-        self.client.post(url("user_edit", pk=self.agent.pk), {**data, "contacts_scope": "all", "all_teachers": "on"})
+        data = with_profile(
+            {"email": self.agent.email, "full_name": self.agent.full_name, "role": Role.READER, "contacts_scope": "all"}
+        )
+        self.client.post(url("user_edit", pk=self.agent.pk), {**data, "all_teachers": "on"})
         journal = text(self.client.get(url("security")))
         self.assertIn("Professeur retiré de la réservation ou remis dans la réservation", journal)
         self.assertIn(f"Réservation ouverte{NBSP}: non", journal)

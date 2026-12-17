@@ -10,6 +10,7 @@ from administration.tests.admin_helpers import (
     url,
 )
 from core.models import OutboundEmail, SecurityEvent
+from core.tests.factories import with_profile
 
 
 class PageQualityTests(AdminTestCase):
@@ -126,7 +127,8 @@ class PageQualityTests(AdminTestCase):
 
     def test_le_resume_d_erreurs_recoit_le_focus_et_ses_liens_menent_aux_champs(self):
         response = self.client.post(
-            url("user_create"), {"email": "x", "full_name": "", "role": "professor", "contacts_scope": "none"}
+            url("user_create"),
+            with_profile({"email": "x", "full_name": "", "role": "professor", "contacts_scope": "none"}),
         )
         html = response.content.decode()
         self.assertIn('id="error-summary"', html)

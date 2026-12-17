@@ -104,7 +104,9 @@ def agenda(request):
     single = None
     if not several:
         single = next((t for t in teachers if t.pk == teacher_id), None) if teacher_id else (teachers or [None])[0]
-    can_edit_single = single is not None and single.pk in snapshot.managed
+    # Version 1.2.0 : il modifie quelque chose dans cet agenda (rendez-vous ou disponibilités), et ses disponibilités.
+    can_edit_single = single is not None and single.pk in snapshot.organizes
+    can_plan_single = single is not None and single.pk in snapshot.availability
 
     start, _ = timeutils.day_bounds(monday)
     _, end = timeutils.day_bounds(monday + dt.timedelta(days=6))
@@ -145,7 +147,7 @@ def agenda(request):
             single,
             monday,
             now,
-            can_manage=can_edit_single,
+            can_manage=can_plan_single,
             # Tout agenda consulté : un clic sur un créneau libre ouvre la saisie d'un rendez-vous (version 0.7.0-rc3).
             can_book=True,
             agenda_url=full_path,
@@ -157,7 +159,7 @@ def agenda(request):
         closures = agenda_edit.closure_rows(
             single,
             monday,
-            can_manage=can_edit_single,
+            can_manage=can_plan_single,
             agenda_url=full_path,
             exceptions=exceptions,
             hours=hours.get(single.pk),
@@ -191,7 +193,7 @@ def agenda(request):
 
     # Ajouter depuis l'agenda : agent qui gère l'agenda affiché (ou, en vue « Tous les professeurs », au moins un
     # agenda ; le professeur se choisit alors dans la fenêtre des actions).
-    can_edit_shown = can_edit_single if single is not None else any(t.pk in snapshot.managed for t in teachers)
+    can_edit_shown = can_edit_single if single is not None else any(t.pk in snapshot.organizes for t in teachers)
     actions_teacher = single.pk if single is not None else ""
     for day in grid.days:
         # Vue Liste : lignes dans l'ordre des instants. Elle montre aussi les créneaux libres et les heures fermées en
@@ -244,7 +246,7 @@ def agenda(request):
     can_manage_create = any(t.active and t.pk in snapshot.managed for t in teachers)
     # Catégories : pour qui gère un agenda, et pour l'administrateur même avant le premier professeur (catégories
     # communes, staff/categories.py).
-    can_categories = bool(snapshot.managed) or permissions.is_admin(user)
+    can_categories = bool(snapshot.organizes) or permissions.is_admin(user)
     categories_url = f"{reverse('staff:category_list')}?{urlencode({'next': full_path})}" if can_categories else ""
     # Menu « Ajouter ou modifier » de la barre (staff/agenda_edit.py) : tout ce qui change l'agenda (rendez-vous,
     # créneaux, fermetures, horaires habituels, durée, catégories), chaque entrée seulement pour qui peut s'en servir.
@@ -357,8 +359,8 @@ def add_personal_url(snapshot, teachers, teacher_id, monday, today, agenda_url):
 
     Pas de bouton si l'agent ne gère aucun des agendas qu'il voit, ou si le professeur affiché n'est pas le sien.
     """
-    managed = [teacher for teacher in teachers if teacher.pk in snapshot.managed]
-    if not managed or (teacher_id is not None and teacher_id not in snapshot.managed):
+    managed = [teacher for teacher in teachers if teacher.pk in snapshot.availability]
+    if not managed or (teacher_id is not None and teacher_id not in snapshot.availability):
         return ""
     query = {"jour": max(monday, today).isoformat(), "next": agenda_url}
     if teacher_id is not None:
@@ -528,7 +530,7 @@ def bookings(request):
         "next_qs": urlencode({"next": full_path}),
         "show_contacts_column": snapshot.scope != StaffUser.ContactsScope.NONE,
         "can_create": any(t.active for t in teachers),
-        "can_bulk_cancel": request.user.role in (StaffUser.Role.ADMIN, StaffUser.Role.MANAGER),
+        "can_bulk_cancel": permissions.can_bulk_cancel(request.user),
     }
     return render(request, "staff/bookings.html", context)
 

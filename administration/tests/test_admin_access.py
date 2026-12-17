@@ -8,6 +8,7 @@ from django.test import Client
 
 from administration.tests.admin_helpers import AdminTestCase, login, make_mail, url
 from core.models import OutboundEmail, SecurityEvent, StaffUser, Teacher
+from core.tests.factories import with_profile
 
 Role = StaffUser.Role
 OTHER_ROLES = [Role.READER, Role.PROFESSOR, Role.MANAGER]
@@ -59,13 +60,15 @@ class NonAdminAccessTests(AdminTestCase):
         client = login(Client(), manager)
         response = client.post(
             url("user_edit", pk=manager.pk),
-            {
-                "email": manager.email,
-                "full_name": "Pirate",
-                "role": "admin",
-                "contacts_scope": "all",
-                "all_teachers": "on",
-            },
+            with_profile(
+                {
+                    "email": manager.email,
+                    "full_name": "Pirate",
+                    "role": "admin",
+                    "contacts_scope": "all",
+                    "all_teachers": "on",
+                }
+            ),
         )
         self.assertEqual(response.status_code, 403)
         manager.refresh_from_db()

@@ -21,6 +21,10 @@ PAGE_ROUTES = [
     ("users", {}),
     ("user_create", {}),
     ("user_edit", {"pk": "user"}),
+    # Profils de droits (version 1.2.0).
+    ("roles", {}),
+    ("profile_create", {}),
+    ("profile_edit", {"code": "reader"}),
     ("teachers", {}),
     ("teacher_create", {}),
     ("teacher_order", {}),  # « Changer l'ordre » des professeurs (version 0.7.0-rc2)
@@ -85,6 +89,7 @@ ACTION_ROUTES = [
     ("blocklist_import", {}),
     ("blocklist_import_held", {}),  # décision sur les domaines mis de côté par un import (audit ux-agents#14)
     ("site_text_reset", {"key": "accueil.titre"}),  # « Remettre le texte d'origine »
+    ("profile_delete", {"code": "admin"}),  # profil qui a des comptes (self.admin) : refusé, rien n'est supprimé
 ]
 
 

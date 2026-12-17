@@ -2962,6 +2962,29 @@ a[href^="tel:"] {
   font-size:.8125rem;
   text-align:center;
 }
+/* Aperçu « Voir comme » : bandeau visible sur toutes les pages, avec le bouton « Revenir à mon compte ». */
+.preview-banner {
+  position:sticky;
+  top:0;
+  z-index:50;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:8px 16px;
+  background:var(--amber-wash);
+  color:var(--ink);
+  border-bottom:2px solid var(--amber);
+  padding:8px 16px;
+  font-size:.9375rem;
+}
+.preview-banner p {
+  margin:0;
+  max-width:70rem;
+}
+.preview-banner form {
+  margin:0;
+}
 .toast.success {
   border-color:var(--green);
 }

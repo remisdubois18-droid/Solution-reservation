@@ -8,6 +8,7 @@ from administration.forms_admin import GuardError, check_admin_guard
 from administration.tests.admin_helpers import AdminTestCase, login, messages_of, url
 from core import timeutils
 from core.models import OutboundEmail, SecurityEvent, StaffUser
+from core.tests.factories import with_profile
 
 Role = StaffUser.Role
 
@@ -22,7 +23,7 @@ def account_data(**overrides):
         "all_teachers": "on",
     }
     data.update(overrides)
-    return {key: value for key, value in data.items() if value is not None}
+    return with_profile({key: value for key, value in data.items() if value is not None})
 
 
 class UserListTests(AdminTestCase):
@@ -45,7 +46,7 @@ class UserListTests(AdminTestCase):
 
     def test_filtre_par_role(self):
         manager = self.make_agent(role=Role.MANAGER)
-        response = self.client.get(url("users"), {"role": "manager"})
+        response = self.client.get(url("users"), {"profile": manager.profile_id})
         self.assertContains(response, manager.email)
         self.assertNotContains(response, self.agent.email)
 
@@ -154,9 +155,9 @@ class UserCreationTests(AdminTestCase):
                 self.assertContains(response, "Cochez au moins un agenda")
                 self.assertFalse(StaffUser.objects.filter(email="nouvel.agent@example.fr").exists())
 
-    def test_lecteur_ne_peut_pas_gerer_ses_eleves(self):
-        response = self.create(role="reader", contacts_scope="own")
-        self.assertContains(response, "Un lecteur ne gère aucun rendez-vous")
+    def test_sans_profil_refuse(self):
+        response = self.create(role=None, contacts_scope=None, profile="")
+        self.assertContains(response, "Choisissez le profil de la personne.")
         self.assertFalse(StaffUser.objects.filter(email="nouvel.agent@example.fr").exists())
 
     def test_adresse_deja_utilisee_meme_avec_une_autre_casse(self):
@@ -170,8 +171,8 @@ class UserCreationTests(AdminTestCase):
         self.assertContains(response, "nom complet")
         self.assertEqual(response.status_code, 200)
 
-    def test_role_inconnu_refuse(self):
-        response = self.create(role="superadmin")
+    def test_profil_inconnu_refuse(self):
+        response = self.create(role=None, contacts_scope=None, profile="999999")
         self.assertEqual(response.status_code, 200)
         self.assertFalse(StaffUser.objects.filter(email="nouvel.agent@example.fr").exists())
 

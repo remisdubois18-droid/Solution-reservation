@@ -110,6 +110,8 @@ MIDDLEWARE = [
     "core.middleware.StaffIdleTimeoutMiddleware",
     "core.middleware.StaffAreaMiddleware",
     "accounts.middleware.AccountSecurityMiddleware",
+    # Aperçu « Voir comme » (core/preview.py) : après tous les contrôles de connexion, qui voient l'administrateur.
+    "core.preview.PreviewMiddleware",
     # En dernier : une adresse « formulaire seulement » ouverte directement reçoit une vraie page, pas une page vide.
     "core.middleware.MethodNotAllowedPageMiddleware",
 ]

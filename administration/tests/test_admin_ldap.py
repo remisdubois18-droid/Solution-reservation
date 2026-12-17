@@ -63,6 +63,7 @@ from administration.tests.admin_helpers import (
 from core import security, timeutils
 from core.francais import de
 from core.models import OutboundEmail, SecurityEvent, StaffUser
+from core.tests.factories import with_profile
 
 Role = StaffUser.Role
 LDAP = StaffUser.AuthSource.LDAP
@@ -93,7 +94,7 @@ def account_data(**overrides):
         "all_teachers": "on",
     }
     data.update(overrides)
-    return {key: value for key, value in data.items() if value is not None}
+    return with_profile({key: value for key, value in data.items() if value is not None})
 
 
 def open_session(user, **extra):
@@ -495,7 +496,7 @@ class AccountEditTests(AdminLdapTestCase):
         self.assertEqual(len(written), 1)
         self.assertEqual(
             set(written[0]),
-            {"email", "full_name", "role", "teacher", "contacts_scope", "all_teachers", "can_edit_texts"},
+            {"email", "full_name", "profile", "teacher", "all_teachers", "can_edit_texts"},
         )
         self.ldap_agent.refresh_from_db()
         self.assertEqual(self.ldap_agent.full_name, "Nouveau Nom")
@@ -518,7 +519,7 @@ class AccountEditTests(AdminLdapTestCase):
         login(self.client, self.ldap_agent)  # un administrateur de l'annuaire agit
         response = self.edit(self.admin, role="manager")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(services.last_local_admin_message(), response.context["form"].errors["role"])
+        self.assertIn(services.last_local_admin_message(), response.context["form"].errors["profile"])
         self.assertEqual(StaffUser.objects.get(pk=self.admin.pk).role, Role.ADMIN)
     def test_relie_a_l_annuaire_pendant_qu_on_le_nommait_administrateur(self):
         """Version 1.1.0 : permis. La source posée entre-temps par la bascule est gardée (le formulaire ne l'écrit
@@ -1173,7 +1174,7 @@ class AdminGuardRegressionTests(AdminLdapTestCase):
         response = self.client.post(url("user_edit", pk=self.admin.pk), data)
         self.assertIn(
             "Vous ne pouvez pas vous retirer vous-même le rôle d'administrateur. Demandez-le à un autre administrateur.",
-            response.context["form"].errors["role"],
+            response.context["form"].errors["profile"],
         )
         response = self.client.post(url("user_deactivate", pk=self.admin.pk))
         self.assertIn("Vous ne pouvez pas désactiver votre propre compte.", messages_of(response))

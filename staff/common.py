@@ -61,9 +61,10 @@ def visible_teachers(request):
     return list(Teacher.objects.filter(pk__in=permissions_of(request).visible))
 
 
-def managed_teachers(request):
-    """Professeurs dont l'agent gère les rendez-vous."""
-    return list(Teacher.objects.filter(pk__in=permissions_of(request).managed))
+def managed_teachers(request, kind="booking"):
+    """Professeurs dont l'agent gère les rendez-vous (`kind` « booking »), ou, pour un autre élément de l'agenda
+    (créneau, fermeture, créneau personnel), ceux dont il modifie les disponibilités (version 1.2.0)."""
+    return list(Teacher.objects.filter(pk__in=permissions_of(request).kind_teachers(kind)))
 
 
 def message_page(request, status, title, text, nav_section="agenda"):

@@ -133,7 +133,7 @@ def my_reminders(request):
             for entry in shown
         ],
         "pending_count": sum(1 for entry in shown if entry.state == categories.PENDING),
-        "managed": bool(permissions.managed_teacher_ids(request.user)),
+        "managed": bool(permissions.organized_teacher_ids(request.user)),
         "snooze_choices": categories.SNOOZE_CHOICES,
         "shortcut": SHORTCUT,
         "sound": sound,

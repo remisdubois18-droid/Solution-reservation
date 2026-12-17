@@ -77,6 +77,8 @@ def _require(check, audience):
 # leurs chiffres sont limités à leur périmètre.
 reports_required = _require(permissions.can_view_reports, "")
 # Générateur de rapports et rapports enregistrés : administrateurs et gestionnaires.
-builder_required = _require(permissions.can_build_reports, "aux administrateurs et aux gestionnaires")
+builder_required = _require(
+    permissions.can_build_reports, "aux profils qui ont «\u00a0Statistiques\u00a0» en Modification"
+)
 # Export complet des données : administrateurs.
 export_required = _require(permissions.is_admin, "aux administrateurs")

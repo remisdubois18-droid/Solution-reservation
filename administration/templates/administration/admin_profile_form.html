@@ -1,0 +1,69 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+« Nouveau profil » (profile=None) et fiche d'un profil (views_roles.profile_create, profile_edit, version 1.2.0). Les
+réglages d'un profil d'administration sont ignorés à l'enregistrement (tous les droits) : le script de la page les
+masque quand la case est cochée (attribut data-hidden-for-admin).
+{% endcomment %}
+{% block admin_content %}
+  <p><a class="back-link" href="{% url 'administration:roles' %}">&larr; Retour aux profils</a></p>
+  <div class="section-stack">
+    <form class="panel panel-padded admin-form" method="post" novalidate data-profile-form>
+      {% csrf_token %}
+      {% include "administration/admin_errors.html" %}
+      <section class="form-section" aria-labelledby="profile-name-title">
+        <h2 id="profile-name-title">Nom</h2>
+        {% include "administration/admin_field.html" with field=form.name %}
+        {% include "administration/admin_field.html" with field=form.description %}
+      </section>
+      <section class="form-section" aria-labelledby="profile-admin-title">
+        <h2 id="profile-admin-title">Administration</h2>
+        {% include "administration/admin_field.html" with field=form.is_admin %}
+      </section>
+      <div data-hidden-for-admin>
+        <section class="form-section" aria-labelledby="profile-agenda-title">
+          <h2 id="profile-agenda-title">Agendas</h2>
+          {% include "administration/admin_field.html" with field=form.bookings %}
+          {% include "administration/admin_field.html" with field=form.availability %}
+          {% include "administration/admin_field.html" with field=form.agendas %}
+          {% include "administration/admin_field.html" with field=form.bulk_cancel %}
+        </section>
+      </div>
+      <section class="form-section" aria-labelledby="profile-contacts-title">
+        <h2 id="profile-contacts-title">Coordonnées des familles</h2>
+        {% include "administration/admin_field.html" with field=form.contacts_scope %}
+      </section>
+      <div data-hidden-for-admin>
+        <section class="form-section" aria-labelledby="profile-reports-title">
+          <h2 id="profile-reports-title">Statistiques</h2>
+          {% include "administration/admin_field.html" with field=form.reports %}
+        </section>
+      </div>
+      <p class="form-note">Quels agendas la personne voit&nbsp;: dans la fiche de chaque compte («&nbsp;Agendas&nbsp;»).{% if profile and form.accounts %} Enregistrer change aussitôt les droits des {{ form.accounts }} compte{{ form.accounts|pluralize }} de ce profil.{% endif %}</p>
+      <div class="button-row">
+        <button class="button" type="submit">{% if profile %}Enregistrer le profil{% else %}Créer le profil{% endif %}</button>
+        <a class="button secondary" href="{% url 'administration:roles' %}">Annuler</a>
+      </div>
+    </form>
+
+    {% if profile %}
+      <section class="panel panel-padded" aria-labelledby="profile-accounts-title">
+        <h2 id="profile-accounts-title">Comptes qui ont ce profil</h2>
+        {% if accounts %}
+          <ul>{% for account in accounts %}<li><a href="{% url 'administration:user_edit' pk=account.pk %}">{{ account.full_name }}</a>{% if not account.is_active %} (désactivé){% endif %}</li>{% endfor %}</ul>
+        {% else %}
+          <p>Aucun compte n'a ce profil.</p>
+        {% endif %}
+      </section>
+      <section class="panel panel-padded" aria-labelledby="profile-delete-title">
+        <h2 id="profile-delete-title">Supprimer ce profil</h2>
+        {% if can_delete %}
+          <form method="post" action="{% url 'administration:profile_delete' code=profile.code %}">{% csrf_token %}
+            <div class="button-row"><button class="button danger-quiet" type="submit">Supprimer le profil {{ profile.name }}</button></div>
+          </form>
+        {% else %}
+          <p>Un profil qui a des comptes ne se supprime pas&nbsp;: donnez d'abord un autre profil à ces comptes.</p>
+        {% endif %}
+      </section>
+    {% endif %}
+  </div>
+{% endblock %}

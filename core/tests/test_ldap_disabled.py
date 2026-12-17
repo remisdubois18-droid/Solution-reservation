@@ -96,7 +96,7 @@ from django.utils.http import urlsafe_base64_encode
 
 from accounts import directory, services, totp
 from accounts.forms import LOGIN_FAILED_MESSAGE
-from core.models import OutboundEmail, StaffUser
+from core.models import OutboundEmail, Profile, StaffUser
 
 PACKAGES = ["accounts", "administration", "core", "notifications", "personal", "public", "reports", "resco", "staff"]
 LIBRARIES = ("ldap3", "pyasn1")
@@ -227,9 +227,8 @@ with transaction.atomic(), mock.patch.object(totp, "time_step", fixed_step):
     posted = {
         "email": "cree.d2@example.invalid",
         "full_name": "Compte Créé D2",
-        "role": "manager",
+        "profile": Profile.for_legacy("manager", "none").pk,
         "teacher": "",
-        "contacts_scope": "none",
         "all_teachers": "on",
         "auth_mode": "ldap",
         "directory_address": "cree.d2@example.invalid",

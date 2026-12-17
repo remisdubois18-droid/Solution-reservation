@@ -174,9 +174,10 @@ def edit_menu(
     « Un professeur » (`teacher_url`, administrateur seulement) : le menu reste là même quand le site n'a encore aucun
     professeur, pour tout commencer depuis l'agenda.
     """
-    managed = [teacher for teacher in teachers if teacher.pk in snapshot.managed]
+    # Ses entrées (sauf « Un rendez-vous », lien calculé par la vue) touchent aux disponibilités (version 1.2.0).
+    managed = [teacher for teacher in teachers if teacher.pk in snapshot.availability]
     if single is not None:
-        target = single if single.pk in snapshot.managed else None
+        target = single if single.pk in snapshot.availability else None
         choose = False
     else:
         target = managed[0] if len(managed) == 1 else None
@@ -495,7 +496,7 @@ def week_changes(snapshot, shown_teachers, exceptions, agenda_url, hours=None):
     for item in exceptions:
         if item.teacher_id not in names or (item.kind == Kind.OPEN and item.priority):
             continue
-        managed = item.teacher_id in snapshot.managed
+        managed = item.teacher_id in snapshot.availability
         closure = item.kind == Kind.CLOSED
         item_kind = categories.CLOSURE if closure else categories.OPENING
         future = item.ends_at > timeutils.now()
@@ -820,14 +821,21 @@ def build_moment_actions(
         open_from=day - dt.timedelta(days=settings.booking_horizon_days),
     )
     _states(result, teacher, day, moment, found, agenda_url, now)
+    # Version 1.2.0 : les actions sur les rendez-vous suivent « Rendez-vous des familles » du profil, les autres
+    # (fermetures, créneaux, créneaux personnels, horaires) « Disponibilités ». Chaque page revérifie.
+    books = teacher.pk in snapshot.managed
+    plans = teacher.pk in snapshot.availability
     if not result.past:
         context = (teacher, day, moment, found, agenda_url)
-        _booking_actions(result, *context)
-        _closure_actions(result, *context)
-        _opening_actions(result, *context, now)
-        end = _personal_end(moment, day_free + day_personal_free, day_bookings) if exact else None
-        _personal_action(result, teacher, day, moment, agenda_url, end=end)
-    _weekly_action(result, teacher, day)
+        if books:
+            _booking_actions(result, *context)
+        if plans:
+            _closure_actions(result, *context)
+            _opening_actions(result, *context, now)
+            end = _personal_end(moment, day_free + day_personal_free, day_bookings) if exact else None
+            _personal_action(result, teacher, day, moment, agenda_url, end=end)
+    if plans:
+        _weekly_action(result, teacher, day)
     return result
 
 
@@ -1357,7 +1365,7 @@ def agenda_actions(request):
     """
     snapshot = permissions_of(request)
     user = request.user
-    managed = [teacher for teacher in visible_teachers(request) if teacher.pk in snapshot.managed]
+    managed = [teacher for teacher in visible_teachers(request) if teacher.pk in snapshot.organizes]
     wanted = request.GET.get("prof") or ""
     # Journal : le professeur demandé (son numéro), pour savoir quel agenda l'agent a voulu modifier. Chiffres
     # ordinaires seulement : « ² ».isdigit() est vrai, mais int(« ² ») échouerait (erreur 500 avant tout contrôle).

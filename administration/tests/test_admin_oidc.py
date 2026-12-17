@@ -10,6 +10,7 @@ from accounts.tests.oidc_provider import CLIENT_ID, TENANT_ID
 from administration.forms_admin import OIDC_ID_INVALID
 from administration.tests.admin_helpers import AdminTestCase, login
 from core.models import OutboundEmail, SecurityEvent, StaffUser
+from core.tests.factories import with_profile
 
 OID = "99999999-8888-4777-8666-555555555555"
 OTHER_OID = "12345678-1234-4234-8234-123456789012"
@@ -46,7 +47,7 @@ class OidcAdminTestCase(AdminTestCase):
             "oidc_subject": OID,
         }
         data.update(overrides)
-        return data
+        return with_profile(data)
 
     def last_mail(self, kind):
         return OutboundEmail.objects.filter(kind=kind).order_by("-pk").first()
@@ -317,7 +318,7 @@ class AccountPageTests(OidcAdminTestCase):
             "contacts_scope": "all",
             "all_teachers": "on",
         }
-        response = self.client.post(url("user_edit", pk=self.agent.pk), data)
+        response = self.client.post(url("user_edit", pk=self.agent.pk), with_profile(data))
         self.assertRedirects(response, url("user_edit", pk=self.agent.pk))
         self.agent.refresh_from_db()
         self.assertEqual((self.agent.role, self.agent.auth_source), (Role.ADMIN, Source.OIDC))

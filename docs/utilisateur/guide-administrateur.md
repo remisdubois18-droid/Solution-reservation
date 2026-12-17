@@ -1,6 +1,6 @@
 # Guide de l'administrateur
 
-> Pour le **responsable fonctionnel** de l'application (titulaire du rôle Administrateur). Il explique comment mettre
+> Pour le **responsable fonctionnel** de l'application (titulaire du profil Administrateur). Il explique comment mettre
 > le service en route, puis le faire vivre. Aucune compétence technique n'est nécessaire ; les opérations sur le
 > serveur sont l'affaire de la DSI ([guides d'exploitation](../exploitation/installation.md)).
 > La connexion des agents par l'**annuaire de la collectivité** (facultative, mise en service par la DSI) est
@@ -10,7 +10,7 @@
 
 ## Votre rôle
 
-L'administrateur a **tous les droits** : comptes et rôles, professeurs et leurs disponibilités, réglages, formulaire
+L'administrateur a **tous les droits** : comptes et profils, professeurs et leurs disponibilités, réglages, formulaire
 de réservation, intégration dans le site de la ville, suivi des e-mails, données et sécurité, rapports et export
 complet. C'est une grande responsabilité,
 car l'application contient des données de mineurs. Les règles à retenir :
@@ -72,7 +72,7 @@ Un compte administrateur peut être un compte local (mot de passe propre à l'ap
 service la connexion par l'annuaire ou par le compte Microsoft, un compte de l'annuaire ou un compte Microsoft. Mais
 il reste toujours **au moins un administrateur actif en compte local** : c'est le compte de secours quand l'annuaire
 ou Microsoft ne répond plus (§2.6). L'application refuse de retirer ce dernier administrateur local (changement de
-rôle, désactivation, suppression ou passage à l'annuaire).
+profil, désactivation, suppression ou passage à l'annuaire).
 
 > **Conseil** : créez dès le départ **un second compte administrateur** (par exemple pour un suppléant désigné par
 > la direction). Le projet est exposé au risque d'un seul administrateur, sans suppléant : un second compte évite une
@@ -140,7 +140,7 @@ que voient les familles :
 départ. Il se donne dans la fiche du compte, comme les autres droits (§2.2) : **Comptes**, **« Ouvrir la fiche »** sur
 la ligne de la personne (ou sur la vôtre), cochez **« Modifier les textes du site »** dans « Textes du site », puis
 **« Enregistrer les modifications »**. La page des textes s'ouvre aussitôt. Décochez la case pour retirer le droit. Il ne concerne que
-les comptes Administrateur : pour un autre rôle, la case est retirée à l'enregistrement. Sans ce droit, la page
+les comptes Administrateur : pour un autre profil, la case est retirée à l'enregistrement. Sans ce droit, la page
 « Textes du site » dit comment l'obtenir. Chaque droit donné ou retiré est noté au journal de sécurité
 (« Modifier les textes du site : non → oui »).
 
@@ -231,7 +231,7 @@ commencer par là. Quatre groupes de champs.
   de sa fiche. Le nouveau professeur passe en dernier dans l'ordre.
 - **Compte de l'espace agents** (à l'ajout seulement) : **adresse e-mail professionnelle** du professeur
   (obligatoire), case **« Voir aussi tous les agendas de ses collègues (sans les gérer) »** (décochée : il ne voit
-  que son agenda) et **coordonnées des familles** de ses rendez-vous. Le compte (rôle Professeur, relié à ce
+  que son agenda) et **coordonnées des familles** de ses rendez-vous. Le compte (profil Professeur, relié à ce
   professeur) est créé en même temps : sans compte, le professeur ne peut ni confirmer, ni déplacer, ni annuler ses
   rendez-vous. Si la DSI a mis en service la connexion par l'annuaire ou par le compte Microsoft, choisissez aussi le
   **« Mode de connexion »**, comme pour « Créer un compte » (§2.3 et §2.6) :
@@ -243,11 +243,11 @@ commencer par là. Quatre groupes de champs.
   - **Compte Microsoft de la collectivité** : saisissez son « ID d'objet » (§2.7). Il reçoit un e-mail d'activation.
 
   Sans annuaire ni Microsoft, le compte est un compte local, avec une invitation. **La personne a déjà un compte** (même
-  adresse e-mail, par exemple un administrateur qui enseigne aussi) : la page le dit, avec le nom et le rôle du
+  adresse e-mail, par exemple un administrateur qui enseigne aussi) : la page le dit, avec le nom et le profil du
   compte, et propose la case **« Relier ce professeur à ce compte »** ; cochez-la, puis **Ajouter ce professeur**. La
   fiche est reliée à ce compte, sans nouveau compte ni invitation : la personne se connecte comme d'habitude. Un
   compte Lecteur devient Professeur (avec les deux choix ci-dessus) ; un administrateur ou un gestionnaire garde son
-  rôle et ses droits (un gestionnaire limité à certains agendas reçoit aussi celui-ci). Un compte déjà relié à un
+  profil et ses droits (un gestionnaire limité à certains agendas reçoit aussi celui-ci). Un compte déjà relié à un
   autre professeur est refusé.
 - **Notifications** : adresse e-mail de notification (laissée vide à l'ajout : celle du compte est reprise, si elle
   est dans les domaines autorisés ; vidée plus tard sur sa fiche, aucun e-mail n'est envoyé au professeur), « Un
@@ -273,7 +273,7 @@ Disponibilités) ajoutent « (hors réservation) » après son nom.
 **Passer de 1 à plusieurs professeurs** ne demande rien d'autre que d'ajouter ces fiches.
 
 La liste signale **« Sans compte »** un professeur ajouté avant cette règle. Sa fiche propose alors **« Créer un
-compte »** (partie « Compte de l'espace agents ») : le formulaire « Créer un compte » s'ouvre, déjà rempli (rôle
+compte »** (partie « Compte de l'espace agents ») : le formulaire « Créer un compte » s'ouvre, déjà rempli (profil
 Professeur, ce professeur, son nom, son agenda seulement et les coordonnées des familles de ses rendez-vous, comme à
 l'ajout).
 
@@ -288,7 +288,7 @@ aucun rendez-vous et que son compte n'a jamais servi (invitation en attente, auc
 **« Supprimer ce professeur et son compte… »** ; l'invitation déjà envoyée cesse de fonctionner, et le journal de
 sécurité garde le nom et l'adresse du compte supprimé. Un compte qui a déjà servi ne part pas avec le professeur :
 désactivez-le, puis supprimez-le si besoin depuis sa fiche (§2.4 bis). Si ce compte doit servir à autre chose, changez
-son rôle ou retirez-lui ce professeur associé. Dans les deux cas, la fiche du professeur propose ensuite
+son profil ou retirez-lui ce professeur associé. Dans les deux cas, la fiche du professeur propose ensuite
 **« Supprimer ce professeur… »**, tant qu'il n'a aucun rendez-vous.
 
 ### 1.5 Les disponibilités
@@ -387,126 +387,129 @@ Double authentification à configurer) retrouvent un compte. Chaque ligne a l'ac
 fiche »** et un menu **« Autres actions »** qui ne propose que ce qui a un sens dans l'état du compte (par exemple
 « Débloquer » pour un compte bloqué).
 
-### 2.1 Les rôles
+### 2.1 Les profils
 
-| Rôle | Ce que la personne peut faire |
+Chaque compte a un **profil**. Un profil dit, pour chaque partie de l'outil, si la personne n'y a **aucun accès**, y a
+accès en **lecture** ou en **modification**. Les profils se règlent dans Administration → **Comptes** →
+**« Profils »** : un tableau montre côte à côte ce que permet chaque profil, et chaque profil s'ouvre pour être
+modifié (bouton **« Modifier »**) ou servir de modèle à un nouveau (bouton **« Copier »**).
+
+Quatre profils existent au départ ; ils donnent exactement les droits des quatre anciens rôles (la mise à jour 1.2.0
+ne change les droits d'aucun compte) :
+
+| Profil | En bref |
 |---|---|
-| **Lecteur** | Consulter, dans ses agendas, et y enregistrer un rendez-vous sur un créneau libre. Ne modifie rien d'autre. |
-| **Professeur** | Arrive sur son agenda. Gère ses rendez-vous et ceux qu'on lui confie en plus. Ne voit les agendas de ses collègues (sans les gérer) que si « Tous les agendas » est choisi, ou s'ils sont cochés dans « Agendas choisis » ; il peut y enregistrer un rendez-vous sur un créneau libre. |
-| **Gestionnaire** | Gère les rendez-vous et les disponibilités de tous les professeurs de ses agendas. Peut composer des rapports. |
-| **Administrateur** | Tous les droits, y compris cette partie. |
+| **Administrateur** | Tous les droits, y compris l'administration du site. |
+| **Gestionnaire** | Modifie les rendez-vous et les disponibilités des agendas qu'il voit ; crée des rapports. |
+| **Professeur** | Modifie son agenda ; consulte ceux de ses collègues choisis dans son compte. |
+| **Lecteur** | Consulte les agendas et peut réserver un créneau libre. |
+
+Vous pouvez renommer ces profils, changer leurs réglages ou en créer d'autres (par exemple « Accueil » : rendez-vous
+en modification, disponibilités en lecture). **Changer un profil change les droits de tous les comptes qui l'ont** :
+la page le rappelle et dit combien de comptes sont concernés. Un profil qui a encore des comptes ne peut pas être
+supprimé.
 
 **Rendez-vous saisi dans un agenda consulté.** Tout compte qui voit un agenda peut y enregistrer un rendez-vous, depuis
-cet agenda (un créneau libre, ou « Nouveau rendez-vous »), sans repasser par la page d'accueil. S'il ne gère pas cet
-agenda, il ne choisit que parmi les **créneaux libres** : il ne remplace pas un rendez-vous « Déjà réservé », ne passe
-pas outre un créneau personnel qui bloque les réservations, ne choisit ni catégorie ni couleur. Le professeur est
-prévenu comme pour tout rendez-vous saisi par un agent. Déplacer, modifier ou annuler ce rendez-vous reste à qui gère
-l'agenda. L'historique du rendez-vous dit qui l'a saisi.
+cet agenda (un créneau libre, ou « Nouveau rendez-vous »), sans repasser par la page d'accueil. S'il ne modifie pas
+les rendez-vous de cet agenda, il ne choisit que parmi les **créneaux libres** : il ne remplace pas un rendez-vous
+« Déjà réservé », ne passe pas outre un créneau personnel qui bloque les réservations, ne choisit ni catégorie ni
+couleur. Le professeur est prévenu comme pour tout rendez-vous saisi par un agent. Déplacer, modifier ou annuler ce
+rendez-vous reste à qui modifie les rendez-vous de l'agenda. L'historique du rendez-vous dit qui l'a saisi.
 
-### 2.2 Les droits
+### 2.2 Ce qui se règle dans la fiche d'un compte
 
-- **Droit de voir les coordonnées des familles** (e-mail, téléphone) — un droit **distinct** du droit de voir
-  l'agenda : **« Aucune coordonnée »** · **« Coordonnées de ses rendez-vous »** · **« Toutes les coordonnées »**
-  (celles de ses agendas). Accordez le plus petit niveau qui suffit.
-- **Agendas** (lecteur, gestionnaire, professeur) : deux choix, **« Tous les agendas »** ou **« Ces agendas
-  seulement »** (les professeurs cochés dans **« Agendas choisis »**). Le titre du choix suit le rôle : « Agendas qu'il
-  peut consulter » pour un lecteur, « Agendas qu'il peut gérer » pour un gestionnaire, « Agendas de ses collègues qu'il
-  peut consulter (sans les gérer) » pour un professeur. Pour un **professeur**, « Ces agendas seulement » sans rien
-  cocher (conseillé, et valeur de départ) : il ne voit **que son agenda** et ceux qu'il gère en plus ; « Tous les
-  agendas » : il voit aussi, sans les gérer, tous les agendas, donc les noms des élèves de ses collègues. Son propre
-  agenda n'est pas proposé dans les listes : il le voit toujours. Les longues explications sont derrière « En savoir
-  plus ».
-- **Droits de départ d'un compte Professeur** : par « Ajouter un professeur » comme par le bouton « Créer un compte »
-  de sa fiche, le compte part avec son agenda seulement et les coordonnées des familles de ses rendez-vous. Dans
-  « Comptes → Créer un compte », choisir le rôle Professeur règle aussi ces valeurs (tant que vous n'y avez pas
-  touché).
-- **Agendas qu'il gère en plus** (pour un professeur) : agendas de collègues dont il peut aussi gérer les rendez-vous.
+- **Profil** : voir §2.1 et §2.2 bis.
+- **Agendas** : deux choix, **« Tous les agendas »** ou **« Ces agendas seulement »** (les professeurs cochés dans
+  **« Agendas choisis »**). Ce sont les agendas que la personne **voit** ; son profil dit ce qu'elle peut y faire.
+  Pour un profil qui ne modifie que **« Le sien »** (comme Professeur), « Ces agendas seulement » sans rien cocher
+  (conseillé, et valeur de départ) : il ne voit **que son agenda** et ceux qu'il gère en plus ; « Tous les agendas » :
+  il voit aussi, sans les modifier, tous les agendas, donc les noms des élèves de ses collègues. Son propre agenda
+  n'est pas proposé dans les listes : il le voit toujours. Les longues explications sont derrière « En savoir plus ».
+- **Droits de départ d'un compte de professeur** : par « Ajouter un professeur » comme par le bouton « Créer un
+  compte » de sa fiche, le compte part avec son agenda seulement et un profil qui ne modifie que le sien.
+- **Agendas qu'il gère en plus** (profil qui modifie « Le sien ») : agendas de collègues dont il peut aussi modifier
+  les rendez-vous et les disponibilités, comme les siens.
 - **Modifier les textes du site** (administrateurs seulement, décoché au départ) : ouvre Réglages → Textes du site
   (§1.2 bis). Ne le donnez qu'aux personnes chargées des textes que voient les familles.
-- **Professeur associé** : obligatoire pour un compte Professeur (c'est l'agenda sur lequel la personne arrive).
-  Facultatif pour les autres rôles : cet agenda est alors proposé en premier sur la page des disponibilités, et le
-  professeur reste prévenu par e-mail des changements faits par ce compte. Exception : un compte Administrateur ou
-  Gestionnaire qui utilise la même adresse que l'adresse de notification du professeur (par exemple une directrice
-  qui enseigne, avec un seul compte) est la même personne : elle ne reçoit pas d'e-mail pour ses propres actions.
+- **Professeur associé** : obligatoire pour un profil qui modifie « Le sien » (c'est l'agenda sur lequel la personne
+  arrive). Facultatif pour les autres profils : cet agenda est alors proposé en premier sur la page des
+  disponibilités, et le professeur reste prévenu par e-mail des changements faits par ce compte. Exception : un compte
+  qui utilise la même adresse que l'adresse de notification du professeur (par exemple une directrice qui enseigne,
+  avec un seul compte) est la même personne : elle ne reçoit pas d'e-mail pour ses propres actions.
 
 ### 2.2 bis Qui peut faire quoi ?
 
-Le même tableau est dans l'application : Administration → **Comptes** → **« Droits de chaque rôle »** (aussi depuis
-la fiche d'un compte, sous « Rôle », et depuis « Que voulez-vous faire ? »). Il dit, pour chaque rôle, ce que la
-personne peut **voir**, **ajouter**, **modifier** ou **supprimer**. Les mots du tableau :
-
-- **Agendas vus** : Administrateur : tous. Gestionnaire et lecteur : « Tous les agendas » ou les agendas choisis dans son compte. Professeur : son agenda, ceux qu'il gère en plus, et les agendas de collègues choisis dans son compte (ou tous).
-- **Agendas gérés** : Administrateur : tous. Gestionnaire : les mêmes que ses agendas vus. Professeur : son agenda et ceux qu'il gère en plus. Lecteur : aucun.
-- **Coordonnées des familles** : Réglage à part, pour chaque compte, y compris un administrateur : « Aucune coordonnée », « Coordonnées de ses rendez-vous » (agendas gérés) ou « Toutes les coordonnées » (agendas vus). Sans ce droit, l'e-mail et le téléphone des familles restent masqués.
+Le même tableau est dans l'application : Administration → **Comptes** → **« Profils »** (aussi depuis la fiche d'un
+compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; voici ce que veut dire chaque choix.
 
 **Rendez-vous des familles**
 
-| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
-|---|---|---|---|---|
-| Voir les rendez-vous (agenda, liste, fiche) | Tous | Agendas vus | Agendas vus | Agendas vus |
-| Ajouter un rendez-vous sur un créneau libre | Tous | Agendas vus | Agendas vus | Agendas vus |
-| Modifier, déplacer, annuler un rendez-vous, noter la présence | Tous | Agendas gérés | Agendas gérés | Non |
-| Annuler plusieurs rendez-vous en une fois (annulation en masse) | Tous | Agendas gérés | Non | Non |
-| Effacer les données d'une famille (page Demandes des familles) | Oui, avec « Toutes les coordonnées » | Non | Non | Non |
-
-**Coordonnées des familles (e-mail, téléphone)**
-
-| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
-|---|---|---|---|---|
-| Voir les coordonnées | Selon le réglage Coordonnées | Selon le réglage Coordonnées | Selon le réglage Coordonnées | Selon le réglage Coordonnées |
-| Modifier les coordonnées | Selon le réglage Coordonnées, sur les agendas gérés | Selon le réglage Coordonnées, sur les agendas gérés | Selon le réglage Coordonnées, sur les agendas gérés | Non |
+- Lecture : Voir les rendez-vous (agenda, liste, fiche) et réserver un créneau libre, comme le ferait une famille.
+- Modification : En plus : modifier, déplacer, annuler un rendez-vous et noter la présence.
 
 **Disponibilités**
 
-| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
-|---|---|---|---|---|
-| Voir, ajouter, modifier, supprimer les horaires habituels, créneaux, fermetures et la durée | Tous | Agendas gérés | Agendas gérés | Non |
-| Voir les créneaux personnels (rendez-vous hors familles) | Tous | Agendas vus | Agendas vus | Agendas vus |
-| Ajouter, modifier, supprimer un créneau personnel | Tous | Agendas gérés | Agendas gérés | Non |
-| Retirer un professeur de la réservation ou l'y remettre | Oui | Non | Non | Non |
+- Lecture : Voir les créneaux libres, les fermetures et les créneaux personnels dans l'agenda.
+- Modification : En plus : ajouter, modifier, supprimer les horaires habituels, les créneaux ponctuels ou prioritaires, les fermetures, la durée des rendez-vous et les créneaux personnels.
 
-**Catégories et rappels**
+**Agendas modifiés**
 
-| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
-|---|---|---|---|---|
-| Ajouter, modifier, supprimer une catégorie commune | Oui | Non | Non | Non |
-| Ajouter, modifier, supprimer une catégorie d'un agenda | Tous | Agendas gérés | Agendas gérés | Non |
-| Poser un rappel (chacun ne voit que les siens) | Tous | Agendas gérés | Agendas gérés | Non |
+- Tous ceux qu'il voit : La modification vaut pour tous les agendas que la personne voit.
+- Le sien : La modification vaut seulement pour l'agenda du professeur associé au compte, et pour ceux qu'il gère en plus (réglés dans la fiche du compte). Les autres agendas restent en lecture.
+
+**Annuler plusieurs rendez-vous en une fois**
+
+- Oui : Annulation en masse, sur les agendas où il modifie les rendez-vous.
+- Non : Les rendez-vous s'annulent un par un.
+
+**Coordonnées des familles**
+
+- Aucune : L'e-mail et le téléphone des familles restent masqués.
+- De ses rendez-vous : Visibles (et modifiables) seulement pour les rendez-vous qu'il peut modifier.
+- Toutes : Visibles pour tous les rendez-vous qu'il voit.
 
 **Statistiques**
 
-| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
-|---|---|---|---|---|
-| Voir les statistiques et les enregistrer en tableur | Tous | Agendas vus | Agendas vus | Agendas vus |
-| Créer, modifier, supprimer ses propres rapports ; ouvrir les rapports partagés | Oui | Oui | Non | Non |
-| Export complet des données | Oui, avec « Toutes les coordonnées » | Non | Non | Non |
+- Aucun accès : La rubrique Rapports n'apparaît pas.
+- Lecture : Voir les statistiques de ses agendas et les enregistrer en tableur.
+- Modification : En plus : créer, modifier, supprimer ses propres rapports et ouvrir les rapports partagés.
 
-**Administration**
+**Administration du site**
 
-| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
-|---|---|---|---|---|
-| Comptes, professeurs, réglages, e-mails, adresses bloquées, journal de sécurité et des consultations | Oui | Non | Non | Non |
-| Modifier les textes du site | Oui, avec la case « Modifier les textes du site » | Non | Non | Non |
-| Demandes des familles (inscrits, copie des données, correction, effacement) | Oui, avec « Toutes les coordonnées » | Non | Non | Non |
+- Oui : Tous les droits sur tous les agendas, plus l'administration : comptes et profils, professeurs, réglages, e-mails, adresses bloquées, journaux, demandes des familles. Seules les coordonnées des familles se choisissent.
+- Non : Pas d'accès à l'administration.
 
-**Mon compte**
+**Pour tous les comptes**
 
-| Action | Administrateur | Gestionnaire | Professeur | Lecteur |
-|---|---|---|---|---|
-| Changer son mot de passe (compte local seulement), double authentification, sessions | Oui | Oui | Oui | Oui |
-| Régler les e-mails reçus pour son agenda (Mes notifications) | Non | Non | Oui | Non |
+- Chaque compte voit les agendas choisis dans sa fiche (« Tous les agendas » ou une liste) ; un compte relié à un professeur voit toujours son agenda.
+- Effacer les données d'une famille et l'export complet des données demandent un profil d'administration avec « Toutes » les coordonnées.
+- Modifier les textes du site demande en plus la case « Modifier les textes du site » dans la fiche d'un compte d'administrateur.
+- Chacun change son mot de passe (compte local), sa double authentification et ferme ses sessions. Un compte dont le profil modifie « Le sien » règle les e-mails reçus pour son agenda (Mes notifications).
+
+**Voir l'outil comme un collègue ou un profil.** Sur la page « Profils » (bouton **« Voir comme »** de chaque profil)
+et sur la fiche d'un compte, vous ouvrez un aperçu : l'outil s'affiche exactement comme pour cette personne ou ce
+profil, avec en haut de chaque page le bandeau « Aperçu : vous voyez l'outil comme… » et le bouton **« Revenir à mon
+compte »**. Pendant l'aperçu, rien ne peut être modifié ni téléchargé, et les coordonnées des familles ne s'affichent
+que si vous-même et la personne pouvez les voir. L'aperçu s'arrête seul après 30 minutes ou à la déconnexion. Chaque
+aperçu (début et fin) est noté dans le journal de sécurité. C'est le moyen le plus sûr de vérifier un profil avant de
+le donner.
 
 **Garde-fous.** Il reste toujours au moins un administrateur actif, et au moins **un administrateur en compte
-local** : c'est le compte de secours si l'annuaire ne répond plus. Personne ne peut se retirer à lui-même le rôle
-d'administrateur, ni désactiver ou supprimer son propre compte. Toutes les pages de l'espace agents demandent la
-double authentification.
+local** : c'est le compte de secours si l'annuaire ne répond plus. Personne ne peut se retirer à lui-même un profil
+d'administration, ni désactiver ou supprimer son propre compte. Un profil qui a des comptes ne peut ni devenir ni
+cesser d'être un profil d'administration (changez plutôt le profil des comptes, un par un). Donner **plus de droits**
+à un profil qui a des comptes (par exemple passer de Lecture à Modification, ou donner « Toutes » les coordonnées)
+demande de confirmer votre double authentification : la page dit ce qui s'élargit et combien de comptes sont
+concernés. Un profil d'administration garde « Toutes » les coordonnées tant qu'aucun autre administrateur actif ne
+les a (elles servent aux demandes des familles et à l'export complet). Toutes les pages de l'espace agents
+demandent la double authentification.
 
 ### 2.3 Créer un compte
 
 1. **Créer un compte**.
 2. Saisissez l'**e-mail** (c'est l'identifiant de connexion) et le **nom complet**.
-3. Choisissez le **rôle**, le professeur associé (rôle Professeur), les **agendas** et le droit de voir les
-   coordonnées des familles.
+3. Choisissez le **profil**, le professeur associé (profil qui modifie « Le sien », comme Professeur) et les
+   **agendas**.
 4. Cliquez sur **« Créer un compte »**. La personne reçoit un e-mail pour choisir son mot de passe, puis configure sa
    double authentification à sa première connexion.
 
@@ -537,7 +540,7 @@ compte ?** (seulement les actions utiles dans son état, chacune avec sa situati
 | Compte de l'annuaire dont le mot de passe de session pose problème (expiré, pas d'ordinateur de la collectivité) | **« Changer le mode de connexion »** → **Repasser en compte local** (§2.6) |
 | Départ, absence prolongée, soupçon d'usage frauduleux | **Désactiver le compte…** (rien n'est supprimé ; **« Réactiver le compte »** le rétablit). Un compte désactivé est gardé sans limite de durée |
 | Compte désactivé qui ne servira plus jamais (départ définitif, doublon, compte créé par erreur) | **Supprimer définitivement ce compte…** (§2.4 bis) : seulement pour un compte désactivé ; la suppression ne peut pas être annulée |
-| Modifier le rôle ou les droits | « Identité et droits », puis **« Enregistrer les modifications »** |
+| Modifier le profil ou les droits | « Identité et droits », puis **« Enregistrer les modifications »** |
 
 **Code demandé pour les opérations les plus sensibles.** Si votre dernière double authentification date de plus de
 5 minutes, l'application vous demande le code de votre application d'authentification avant de : créer un compte
@@ -549,7 +552,7 @@ confirmer. Le code n'est plus demandé
 pendant les 5 minutes qui suivent.
 
 Pour votre **propre** compte, vous ne pouvez ni le désactiver, ni le supprimer, ni réinitialiser votre double
-authentification, ni vous retirer le rôle d'administrateur : cela évite de vous enfermer dehors.
+authentification, ni vous retirer le profil d'administration : cela évite de vous enfermer dehors.
 
 > **Vérifiez toujours l'identité** de la personne qui demande une réinitialisation (rappel au numéro connu, demande
 > écrite de la direction). Ces opérations donnent accès à des données de mineurs.
@@ -569,7 +572,7 @@ servira plus jamais (départ définitif, doublon, compte créé par erreur), vou
 
 | Supprimé avec le compte | Gardé |
 |---|---|
-| Le compte, son mot de passe, son rôle, ses agendas et son droit de voir les coordonnées | Tous les rendez-vous et leur historique |
+| Le compte, son mot de passe, son profil, ses agendas et son droit de voir les coordonnées | Tous les rendez-vous et leur historique |
 | Sa double authentification et ses codes de secours | Le professeur associé, qui reste dans la liste des professeurs avec ses horaires |
 | Ses sessions et ses appareils reconnus | Le journal de sécurité et le journal des consultations : son nom (et son adresse) y restent affichés « Prénom Nom (compte supprimé) », pour savoir qui a fait quoi, jusqu'à l'effacement habituel de chaque ligne (12 mois après son écriture, par défaut) |
 | Ses rapports enregistrés (la page dit combien) et son affichage personnalisé de l'agenda (« Personnaliser mon agenda ») | Son nom dans l'historique des rendez-vous, les annulations en masse, les adresses bloquées et les reçus des demandes des familles |
@@ -581,11 +584,11 @@ reprend ses rendez-vous, créez-lui un nouveau compte et indiquez de nouveau son
 
 **Après la suppression**, la même adresse e-mail (et la même entrée de l'annuaire ou le même compte Microsoft) peut
 servir à créer un nouveau compte. La suppression ne peut pas être annulée ; le journal de sécurité garde la ligne
-« Compte supprimé », avec le rôle du compte et votre nom.
+« Compte supprimé », avec le profil du compte et votre nom.
 
 ### 2.5 Revue périodique des comptes
 
-Tous les trimestres, parcourez la liste : personnes parties, rôles trop larges, coordonnées accordées sans besoin,
+Tous les trimestres, parcourez la liste : personnes parties, profils trop larges, coordonnées accordées sans besoin,
 comptes jamais activés (filtre « Invitation en attente » ; l'onglet « À traiter » signale les invitations dont le lien
 n'est plus valable). Désactivez ou corrigez. Les comptes désactivés
 qui ne serviront plus peuvent être supprimés (§2.4 bis). Notez la date de la revue.
@@ -603,7 +606,7 @@ Sinon, aucun de ces écrans n'apparaît, et vous pouvez l'ignorer.
 connexion que tous les agents**. L'application ne connaît pas ce mot de passe : elle le fait vérifier par
 l'annuaire, et ne le garde jamais. Vous ne pouvez donc ni le voir, ni le changer : c'est l'affaire de la DSI.
 
-Vous continuez à tout décider dans l'application : rôle, agendas, professeur associé, droits. **Rien de cela
+Vous continuez à tout décider dans l'application : profil, agendas, professeur associé, droits. **Rien de cela
 ne vient de l'annuaire.** L'annuaire dit seulement « cette personne existe et peut se connecter » (groupe d'accès géré
 par la DSI).
 
@@ -631,8 +634,8 @@ par la DSI).
      sa session » ;
    - **Adresse dans l'annuaire** : laissez vide si c'est la même que l'e-mail du compte. Sinon, saisissez l'adresse de
      la personne telle que la DSI l'a enregistrée dans l'annuaire.
-4. Choisissez le **rôle** (Administrateur compris), le professeur associé, les **agendas** et le droit de voir les
-   coordonnées, comme pour tout compte.
+4. Choisissez le **profil** (Administrateur compris), le professeur associé et les **agendas**, comme pour tout
+   compte.
 5. Cliquez sur **« Créer un compte »**. L'application cherche la personne dans l'annuaire.
 6. **Lisez le message de confirmation** : « Compte créé et relié à l'entrée « Prénom Nom » de l'annuaire. […] ». Le
    nom entre guillemets est celui que l'annuaire connaît. **Il doit être celui de la personne.** Sinon, reliez tout de
@@ -662,7 +665,7 @@ Si l'application refuse :
     l'identifiant de l'entrée s'affiche ; c'est normal ;
   - états possibles : **« Invitation en attente »**, **« Bloqué jusqu'à HH:MM »** (trop de codes faux),
     **« Connexion par l'annuaire bloquée jusqu'à HH:MM »** (trop de mots de passe refusés par l'annuaire).
-- Vous modifiez la fiche (nom, rôle, agendas…) comme d'habitude. Cela n'interroge pas l'annuaire.
+- Vous modifiez la fiche (nom, profil, agendas…) comme d'habitude. Cela n'interroge pas l'annuaire.
 - **Changer l'e-mail** d'un compte de l'annuaire ne change pas l'entrée reliée : l'identifiant de l'entrée fait foi.
   La prochaine invitation part à la nouvelle adresse.
 - Le **mode de connexion ne se change pas dans le formulaire** : utilisez les actions « Relier… » et « Repasser en
@@ -882,7 +885,7 @@ centre d'administration Microsoft Entra, ou vous fournit un export de tous les a
 
 #### Créer un compte Microsoft
 
-1. Administration → **Comptes** → **Créer un compte**, comme pour tout compte (e-mail, nom, rôle — pas
+1. Administration → **Comptes** → **Créer un compte**, comme pour tout compte (e-mail, nom, profil — pas
    Administrateur —, professeur associé, agendas, droit de voir les coordonnées).
 2. Rubrique **« Connexion »** : mode **« Compte Microsoft de la collectivité »**, et l'**ID d'objet** fourni par la DSI.
 3. **« Créer un compte »**. La personne reçoit **« Activez votre accès à l'espace agents »** : elle suit le lien (trois

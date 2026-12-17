@@ -7,7 +7,7 @@ from django.test import SimpleTestCase
 from administration.forms_admin import MIN_CONTRAST, contrast_ratio
 from administration.tests.admin_helpers import AdminTestCase, messages_of, url
 from core import timeutils
-from core.models import Booking, SecurityEvent, StaffUser, Teacher, WeeklyAvailability
+from core.models import Booking, Profile, SecurityEvent, StaffUser, Teacher, WeeklyAvailability
 from core.tests.factories import make_booking, make_teacher, next_weekday
 
 
@@ -280,8 +280,9 @@ class TeacherLinkedToExistingAccountTests(AdminTestCase):
         create = response.context["new_account_url"]
         self.assertContains(response, "Créer un compte")
         form = self.client.get(create).context["form"]
+        profile = Profile.objects.get(pk=form.initial["profile"])  # version 1.2.0 : un profil « son agenda »
         self.assertEqual(
-            (form.initial["role"], form.initial["teacher"], form.initial["full_name"]),
+            (profile.derived_role, form.initial["teacher"], form.initial["full_name"]),
             (StaffUser.Role.PROFESSOR, teacher.pk, "Sans Compte"),
         )
         self.assertContains(self.client.get(url("teachers")), "Sans compte")

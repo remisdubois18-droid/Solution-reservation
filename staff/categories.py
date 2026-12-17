@@ -92,14 +92,14 @@ def _owners(request):
     owners = []
     if categories.can_create_common(request.user):
         owners.append((COMMON_CHOICE, "Commune à tous les agendas"))
-    managed = Teacher.objects.filter(pk__in=permissions_of(request).managed).order_by("position", "display_name")
+    managed = Teacher.objects.filter(pk__in=permissions_of(request).organizes).order_by("position", "display_name")
     owners += [(str(teacher.pk), f"Agenda {de(teacher.display_name)}") for teacher in managed]
     return owners
 
 
 def _refuse_reader(request, action):
     """Page 403 pour un agent qui ne gère aucun agenda (lecteur…), notée au journal ; sinon None."""
-    if permissions_of(request).managed or categories.can_create_common(request.user):
+    if permissions_of(request).organizes or categories.can_create_common(request.user):
         return None
     security.log_event("staff_action_refused", request, user=request.user, action=action)
     return message_page(request, 403, "Lecture seule", READ_ONLY_TEXT)
@@ -144,7 +144,7 @@ def category_list(request):
         return refused
     snapshot = permissions_of(request)
     is_admin = categories.can_create_common(request.user)
-    managed = list(Teacher.objects.filter(pk__in=snapshot.managed).order_by("position", "display_name"))
+    managed = list(Teacher.objects.filter(pk__in=snapshot.organizes).order_by("position", "display_name"))
     found = list(
         AgendaCategory.objects.filter(teacher__isnull=True)
         | AgendaCategory.objects.filter(teacher_id__in=[teacher.pk for teacher in managed])
@@ -379,7 +379,7 @@ def item_look(request, kind_slug, pk):
     if kind is None:
         raise Http404("Page introuvable.")
     item = _load_item(request, kind, pk)
-    if item.teacher_id not in permissions_of(request).managed:
+    if not permissions_of(request).manages_kind(kind, item.teacher_id):
         security.log_event(
             "staff_action_refused", request, user=request.user, action="item_look", item_kind=kind, item_id=pk
         )

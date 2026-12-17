@@ -81,7 +81,7 @@ class AccountTests(OldSessionTestCase):
         self.assertFalse(StaffUser.objects.filter(email="pirate@exemple.fr").exists())
         # La saisie est gardée (champs cachés) : le code suffit pour confirmer.
         self.assertContains(response, 'name="email" value="pirate@exemple.fr"')
-        self.assertContains(response, 'name="role" value="admin"')
+        self.assertContains(response, f'name="profile" value="{data["profile"]}"')
         with clock_at():
             response = self.client.post(url("user_create"), {**data, recent_proof.CODE_FIELD: self.code()})
         self.assertRedirects(response, url("users"), fetch_redirect_response=False)
@@ -223,7 +223,7 @@ class LinkSendingTests(OldSessionTestCase):
     def test_changement_d_adresse_et_de_droits_un_seul_code(self):
         data = account_data(email="nouvelle.adresse@exemple.fr", full_name=self.agent.full_name, role="admin")
         response = self.client.post(url("user_edit", pk=self.agent.pk), data)
-        self.assertContains(response, "Vous donnez le rôle Administrateur")
+        self.assertContains(response, escape("Vous donnez un profil d'administration"))
         self.assertContains(response, escape("Vous changez l'adresse e-mail de ce compte"))
         with clock_at():
             self.client.post(url("user_edit", pk=self.agent.pk), {**data, recent_proof.CODE_FIELD: self.code()})

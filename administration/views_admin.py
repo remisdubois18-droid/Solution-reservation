@@ -319,9 +319,9 @@ def task_groups(request):
                     "Elle ne pourra plus se connecter.",
                 ),
                 Task(
-                    "Savoir ce que chaque rôle peut voir, modifier, supprimer",
+                    "Régler les profils\u00a0: ce que chacun peut lire ou modifier",
                     reverse("administration:roles"),
-                    "Droits de chaque rôle.",
+                    "Profils, et «\u00a0Voir comme\u00a0» pour vérifier.",
                 ),
             ],
         ),

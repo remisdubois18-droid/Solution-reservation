@@ -138,7 +138,7 @@ def slot_gone_page(request, *, typed=None, deleting=False):
         "nav_section": "agenda",
         "typed": typed,
         "deleting": deleting,
-        "can_add": bool(typed) and bool(permissions_of(request).managed),
+        "can_add": bool(typed) and bool(permissions_of(request).availability),
         "back_url": next_url or reverse("staff:agenda"),
         "back_label": "Retour à l'agenda" if comes_from_agenda(next_url) else "Retour à la page précédente",
     }
@@ -147,7 +147,7 @@ def slot_gone_page(request, *, typed=None, deleting=False):
 
 def refuse_unless_manager(request, slot, action):
     """Page 403 si l'agent ne gère pas l'agenda de ce créneau ; sinon None."""
-    if slot.teacher_id in permissions_of(request).managed:
+    if slot.teacher_id in permissions_of(request).availability:
         return None
     security.log_event(
         "staff_action_refused", request, user=request.user, personal_slot=slot.pk, action=action
@@ -348,7 +348,7 @@ def personal_slot_add(request):
     debut=14:00&fin=15:00, depuis l'agenda). POST : enregistrement, ou liste des rendez-vous déjà pris à confirmer.
     """
     snapshot = permissions_of(request)
-    teachers = managed_teachers(request)
+    teachers = managed_teachers(request, categories.PERSONAL)
     next_url = next_url_of(request)
     if not teachers:
         security.log_event("staff_action_refused", request, user=request.user, action="personal_slot_add")
@@ -366,7 +366,7 @@ def personal_slot_add(request):
         refused_teacher(request, teachers)
         if form.is_valid():
             teacher_id = form.teacher_id()
-            if teacher_id not in snapshot.managed:  # garde-fou : la liste ne propose que les agendas gérés
+            if teacher_id not in snapshot.availability:  # garde-fou : la liste ne propose que les agendas gérés
                 security.log_event("staff_action_refused", request, user=request.user, action="personal_slot_add")
                 return message_page(
                     request, 403, "Ajout non autorisé", "Vous ne pouvez pas ajouter de créneau dans cet agenda."
