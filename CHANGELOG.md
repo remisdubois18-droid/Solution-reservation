@@ -14,6 +14,20 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+Kit 1.0.0 complété, aligné sur celui d'Activités Seniors. **Application inchangée (version 1.0.0), aucune migration.**
+
+### Ajouté
+
+- **`rendevo-fiche-infos.sh`** dans la partie `serveur/` du kit (et `scripts/` du dépôt) : relève sur le serveur la
+  fiche des valeurs propres à Montluçon (lecture seule, sans aucun mot de passe). La fiche est à la fin de la section 2
+  du dossier d'exploitation. `SHA256SUMS` du kit : cinq lignes.
+
+### Modifié
+
+- **Dossier d'exploitation en Word**, modifiable (`DSI_Dossier-Exploitation-Rendevo_v<X.Y>.docx`), à la place du PDF :
+  `scripts/fabriquer_dossier_word.sh` (pandoc et python-docx) remplace `scripts/fabriquer_dossier_pdf.sh` ;
+  `build_release.sh --sans-dossier` (ancien nom `--sans-dossier-pdf` encore accepté).
+
 ## [1.0.0] - 2026-12-15
 
 > **Première version stable** : la 0.7.0-rc12, éprouvée en service à l'issue de la recette de la DSI, figée comme base
@@ -33,7 +47,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Documentation du kit (17/12/2026)
 
-- Dossier d'exploitation 1.1 : nouveau nom du site `planning-des-messagers.montlucon.fr`, à changer une seule fois
+- Dossier d'exploitation 1.0 (complété le 17/12/2026) : nouveau nom du site `planning-des-messagers.montlucon.fr`, à changer une seule fois
   sur le serveur avec `./deploy/regler-ouverture.sh` (étape D4) ; annuaire réglé dès l'installation (étape C7) ;
   réglage du système avec `./deploy/regler-systeme.sh` (étape F6) ; plus de durée annoncée avant le mot de passe de
   l'administrateur. Guide de mise à jour simple : nouveau nom du site.

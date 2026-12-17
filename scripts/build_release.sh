@@ -27,10 +27,11 @@
 #                                                      l'archive d'installation), le fichier de réponses à remplir
 #                                                      (reponses-modele.conf, produit par deploy/assistant.sh --modele),
 #                                                      la liste des domaines d'e-mails temporaires
-#                                                      (domaines-email-temporaires.txt) et SHA256SUMS (empreintes de
+#                                                      (domaines-email-temporaires.txt), la fiche des valeurs propres à
+#                                                      Montluçon (rendevo-fiche-infos.sh) et SHA256SUMS (empreintes de
 #                                                      tous ces fichiers ; SHA256SUMS.sig si signé) ;
-#                                     documentation/   ce qui se lit : le dossier d'exploitation à imprimer
-#                                                      (DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf, voir plus bas), les
+#                                     documentation/   ce qui se lit : le dossier d'exploitation en Word, modifiable
+#                                                      (DSI_Dossier-Exploitation-Rendevo_v<X.Y>.docx, voir plus bas), les
 #                                                      guides en texte (PROCEDURE-INSTALLATION.md,
 #                                                      GUIDE-INSTALLATION-SIMPLE.md, GUIDE-MISE-A-JOUR-SIMPLE.md,
 #                                                      GUIDE-TOUT-EFFACER-ET-REINSTALLER.md, GUIDE-ADMINISTRATEUR.md), et
@@ -50,14 +51,14 @@
 #     scripts/build_release.sh --cle-signature ~/.ssh/resco-livraison    construction signée
 #     scripts/build_release.sh --sans-audit    construit même si pip-audit signale des failles (en connaissance de
 #                                              cause : à noter dans le CHANGELOG)
-#     scripts/build_release.sh --sans-dossier-pdf
-#                                              kit SANS le dossier d'exploitation en PDF (intégration continue, poste
+#     scripts/build_release.sh --sans-dossier
+#                                              kit SANS le dossier d'exploitation en Word (intégration continue, poste
 #                                              sans les outils ci-dessous) : à ne jamais remettre à la DSI
 #
-# Dossier d'exploitation : docs/exploitation/dossier-exploitation.md, mis en PDF par scripts/fabriquer_dossier_pdf.sh
-# (charte documentaire de la DSI) et mis dans le kit. Outils nécessaires sur le poste qui construit : pandoc,
-# node avec playwright, pdftotext, la police Calibri ou Carlito ; absents, la construction s'arrête au début (sauf
-# avec --sans-dossier-pdf).
+# Dossier d'exploitation : docs/exploitation/dossier-exploitation.md, mis en Word (modifiable) par
+# scripts/fabriquer_dossier_word.sh (charte documentaire de la DSI) et mis dans le kit. Outils nécessaires sur le poste
+# qui construit : pandoc et python-docx (requirements-dev.txt) ; absents, la construction s'arrête au début (sauf avec
+# --sans-dossier).
 #
 # Failles connues : les bibliothèques livrées sont passées à pip-audit (requirements-dev.txt ; il faut Internet). Une
 # faille connue arrête la construction ; pip-audit absent : simple avertissement (lancez-le alors à la main :
@@ -104,7 +105,7 @@ ALLOW_DIRTY=0
 SKIP_AUDIT=0
 OUTPUT_DIR="$REPO_DIR/dist"
 SIGNING_KEY="${RESCO_SIGNING_KEY:-}"
-DOSSIER_PDF=1
+DOSSIER_WORD=1
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --allow-dirty)
@@ -124,12 +125,12 @@ while [[ $# -gt 0 ]]; do
             SIGNING_KEY="$2"
             shift 2
             ;;
-        --sans-dossier-pdf)
-            DOSSIER_PDF=0
+        --sans-dossier | --sans-dossier-pdf)
+            DOSSIER_WORD=0
             shift
             ;;
         --procedure-pdf)
-            die "L'option --procedure-pdf n'existe plus : le dossier d'exploitation en PDF est fabriqué et mis dans le kit tout seul (scripts/fabriquer_dossier_pdf.sh)."
+            die "L'option --procedure-pdf n'existe plus : le dossier d'exploitation en Word est fabriqué et mis dans le kit tout seul (scripts/fabriquer_dossier_word.sh)."
             ;;
         -h | --help | --aide)
             usage
@@ -152,12 +153,12 @@ if [[ -n "$SIGNING_KEY" ]]; then
 else
     log_warn "Aucune clé de signature (--cle-signature ou RESCO_SIGNING_KEY) : les archives ne seront pas signées."
 fi
-if [[ "$DOSSIER_PDF" == "1" ]]; then
+if [[ "$DOSSIER_WORD" == "1" ]]; then
     # Vérifié dès le début (après la clé de signature) : inutile de construire pendant des minutes pour s'arrêter à la fin.
-    "$REPO_DIR/scripts/fabriquer_dossier_pdf.sh" --verifier ||
-        die "Le dossier d'exploitation en PDF ne peut pas être fabriqué sur ce poste (outils absents ci-dessus). Installez-les, ou construisez avec --sans-dossier-pdf (kit à ne pas remettre à la DSI)."
+    "$REPO_DIR/scripts/fabriquer_dossier_word.sh" --verifier ||
+        die "Le dossier d'exploitation en Word ne peut pas être fabriqué sur ce poste (outils absents ci-dessus). Installez-les, ou construisez avec --sans-dossier (kit à ne pas remettre à la DSI)."
 else
-    log_warn "--sans-dossier-pdf : le kit n'aura PAS le dossier d'exploitation en PDF. Ne le remettez pas à la DSI."
+    log_warn "--sans-dossier : le kit n'aura PAS le dossier d'exploitation en Word. Ne le remettez pas à la DSI."
 fi
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Ce n'est pas un dépôt git : impossible de lister les fichiers."
 
@@ -205,9 +206,9 @@ done >"$ALL_LIST"
 # faux fournisseur OpenID Connect des tests (e2e/faux_fournisseur_oidc.py : il importe accounts/tests/, exclu ;
 # il reste dans l'archive source), lanceur de la cible du scan ZAP (scripts/zap/demarrer_cible.sh : il crée des
 # données de démonstration ; scan.sh et regles.conf restent livrés, pour un scan de la recette), ancienne maquette,
-# source du dossier d'exploitation et ses outils de mise en page (le PDF fabriqué est dans le kit ; la source reste
+# source du dossier d'exploitation et ses outils de mise en page (le document Word fabriqué est dans le kit ; la source reste
 # dans l'archive source), éventuels résultats de construction.
-EXCLUDE='(^|/)tests/|^scripts/dossier/|^scripts/fabriquer_dossier_pdf\.sh$|^docs/exploitation/dossier-exploitation\.md$|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
+EXCLUDE='(^|/)tests/|^scripts/dossier/|^scripts/fabriquer_dossier_word\.sh$|^docs/exploitation/dossier-exploitation\.md$|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
 while IFS= read -r -d '' path; do
     if [[ ! "$path" =~ $EXCLUDE ]]; then printf '%s\0' "$path"; fi
 done <"$ALL_LIST" >"$RUNTIME_LIST"
@@ -494,8 +495,11 @@ bash "$STAGE/deploy/assistant.sh" --modele >"$KIT_SERVEUR/reponses-modele.conf"
 grep -q '^DOMAINE=' "$KIT_SERVEUR/reponses-modele.conf" ||
     die "Modèle du fichier de réponses vide ou incomplet (deploy/assistant.sh --modele)."
 cp "$STAGE/docs/exploitation/domaines-email-temporaires.txt" "$KIT_SERVEUR/"
+# Fiche des valeurs propres à Montluçon (lecture seule, sans secret) : prise dans le dépôt, à côté de l'archive.
+install -m 0755 "$REPO_DIR/scripts/rendevo-fiche-infos.sh" "$KIT_SERVEUR/rendevo-fiche-infos.sh"
 (cd "$KIT_SERVEUR" &&
-    sha256sum "$NAME.tar.gz" "$AUTO_SCRIPT" reponses-modele.conf domaines-email-temporaires.txt >SHA256SUMS)
+    sha256sum "$NAME.tar.gz" "$AUTO_SCRIPT" rendevo-fiche-infos.sh reponses-modele.conf domaines-email-temporaires.txt \
+        >SHA256SUMS)
 if [[ -n "$SIGNING_KEY" ]]; then sign_file "$SIGNING_KEY" "$KIT_SERVEUR/SHA256SUMS" >/dev/null; fi
 # Partie « documentation » : ce qui se lit, et le code source complet à conserver.
 cp "$OUTPUT_DIR/$SRC_NAME.tar.gz" "$KIT_DOC/code-source/"
@@ -505,11 +509,11 @@ cp "$STAGE/docs/exploitation/guide-mise-a-jour-simple.md" "$KIT_DOC/GUIDE-MISE-A
 cp "$STAGE/docs/exploitation/repartir-de-zero.md" "$KIT_DOC/GUIDE-TOUT-EFFACER-ET-REINSTALLER.md"
 cp "$STAGE/docs/utilisateur/guide-administrateur.md" "$KIT_DOC/GUIDE-ADMINISTRATEUR.md"
 DOSSIER=""
-DOSSIER_FICHIER="(dossier d'exploitation en PDF : absent de ce kit d'essai)"
-if [[ "$DOSSIER_PDF" == "1" ]]; then
+DOSSIER_FICHIER="(dossier d'exploitation en Word : absent de ce kit d'essai)"
+if [[ "$DOSSIER_WORD" == "1" ]]; then
     # Fabriqué depuis le dépôt (propre, vérifié plus haut) : la source du dossier n'est pas dans l'archive d'installation.
-    DOSSIER="$("$REPO_DIR/scripts/fabriquer_dossier_pdf.sh" --sortie "$WORK/dossier" | tail -n 1)"
-    [[ -f "$DOSSIER" ]] || die "Dossier d'exploitation en PDF non fabriqué (scripts/fabriquer_dossier_pdf.sh)."
+    DOSSIER="$("$REPO_DIR/scripts/fabriquer_dossier_word.sh" --sortie "$WORK/dossier" | tail -n 1)"
+    [[ -f "$DOSSIER" ]] || die "Dossier d'exploitation en Word non fabriqué (scripts/fabriquer_dossier_word.sh)."
     cp "$DOSSIER" "$KIT_DOC/"
     DOSSIER_FICHIER="$(basename "$DOSSIER")"
 fi
@@ -532,11 +536,13 @@ Le kit est rangé en deux parties :
                     le fichier de réponses, pour une installation sans question
     domaines-email-temporaires.txt
                     les adresses e-mail jetables à bloquer (facultatif)
+    rendevo-fiche-infos.sh
+                    la fiche des valeurs propres à Montluçon, relevée sur le serveur (ne modifie rien)
     SHA256SUMS      les empreintes de tous ces fichiers (vérification du kit)
 
   documentation/    CE QUI SE LIT (sur un poste, ou imprimé)
     $DOSSIER_FICHIER
-                    le dossier d'exploitation, à suivre étape par étape :
+                    le dossier d'exploitation (Word, modifiable), à suivre étape par étape :
                       partie A : mettre à jour sans rien effacer (cas normal)
                       partie B : tout effacer et réinstaller
                       partie C : installer sur un serveur neuf

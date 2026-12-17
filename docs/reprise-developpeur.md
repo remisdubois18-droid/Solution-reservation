@@ -2140,20 +2140,21 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
    en deux parties, plus `LISEZMOI.txt`. **`serveur/`** : l'archive d'installation, le **script de mise à jour sans
    question** `Rendevo-mise-a-jour-automatique-<version>.sh` (`scripts/mise_a_jour_automatique.sh` avec la version et
    l'empreinte de l'archive d'installation écrites dedans), `reponses-modele.conf` (`deploy/assistant.sh --modele`),
-   `domaines-email-temporaires.txt`, et un `SHA256SUMS` propre à ces quatre fichiers (signé avec `--cle-signature`).
-   **`documentation/`** : le dossier d'exploitation en PDF (`DSI_Dossier-Exploitation-Rendevo_v<X.Y>.pdf`), les guides
+   `domaines-email-temporaires.txt`, `rendevo-fiche-infos.sh` (fiche des valeurs propres à Montluçon, lecture seule), et
+   un `SHA256SUMS` propre à ces cinq fichiers (signé avec `--cle-signature`).
+   **`documentation/`** : le dossier d'exploitation en Word (`DSI_Dossier-Exploitation-Rendevo_v<X.Y>.docx`), les guides
    en texte (`PROCEDURE-INSTALLATION.md`, `GUIDE-INSTALLATION-SIMPLE.md`, `GUIDE-MISE-A-JOUR-SIMPLE.md`,
    `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`, `GUIDE-ADMINISTRATEUR.md`) et `code-source/` (l'archive des sources)
    (installation pas à pas, §4 ; dossier d'exploitation, annexe 1).
    Le kit se vérifie tout seul sur le serveur, rien n'est à remettre à part : `sha256sum -c SHA256SUMS`, dans
    `serveur/`, répond `OK` (dossier d'exploitation, étapes A4, B5, C5), et le script de mise à jour vérifie l'archive
    avec l'empreinte écrite en lui.
-   L'intégration continue produit les mêmes fichiers, sans le PDF (`--sans-dossier-pdf`).
+   L'intégration continue produit les mêmes fichiers, sans le document Word (`--sans-dossier`).
    **Le dossier d'exploitation** (`docs/exploitation/dossier-exploitation.md`, charte documentaire de la DSI) est mis
-   en PDF par `scripts/fabriquer_dossier_pdf.sh`, que la construction appelle : en-tête et pied de page de la charte,
-   numéros de page du sommaire, `@VERSION@` remplacé par le contenu de `VERSION`. Il faut sur le poste : pandoc, node
-   avec playwright (et son Chromium), pdftotext (poppler-utils), la police Calibri ou Carlito
-   (fonts-crosextra-carlito) ; absents, la construction s'arrête dès le début. À chaque version : relire la section 1
+   en Word, modifiable, par `scripts/fabriquer_dossier_word.sh`, que la construction appelle (pandoc avec
+   `scripts/dossier/filtre-word.lua`, puis `scripts/dossier/mise-en-forme-word.py` : A4, Calibri, en-tête et pied de
+   page de la charte, sommaire de Word, `@VERSION@` remplacé par le contenu de `VERSION`). Il faut sur le poste :
+   pandoc et python-docx (`requirements-dev.txt`) ; absents, la construction s'arrête dès le début. À chaque version : relire la section 1
    (« Ce qui change dans la version … », titre et sommaire à la nouvelle version) ; à chaque changement du dossier
    lui-même : sa version (`version-document`, ligne du tableau des versions). `scripts/tests/test_dossier.sh` vérifie
    ces versions, le sommaire, que chaque message cité existe encore mot pour mot dans les scripts (un message changé
