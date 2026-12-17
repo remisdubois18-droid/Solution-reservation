@@ -52,7 +52,7 @@ done
 
 manque=""
 command -v pandoc >/dev/null 2>&1 || manque+="pandoc "
-"$PYTHON" -c 'import docx' >/dev/null 2>&1 || manque+="python-docx (pip install -r requirements-dev.txt) "
+"$PYTHON" -I -c 'import docx' >/dev/null 2>&1 || manque+="python-docx (pip install -r requirements-dev.txt) "
 if [[ "$VERIFIER" == "1" ]]; then
     [[ -z "$manque" ]] && exit 0
     attention "Outils absents pour le dossier d'exploitation en Word : $manque"

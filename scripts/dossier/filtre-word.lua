@@ -56,7 +56,10 @@ end
 function Span(span)
   local c = span.classes
   if c:includes("vide") then span.attributes["custom-style"] = "À compléter"
+  elseif c:includes("pastille") and c:includes("vert") then span.attributes["custom-style"] = "Pastille verte"
+  elseif c:includes("pastille") and c:includes("rouge") then span.attributes["custom-style"] = "Pastille rouge"
   elseif c:includes("pastille") then span.attributes["custom-style"] = "Pastille orange"
+  elseif c:includes("rouge") then span.attributes["custom-style"] = "Texte rouge"
   elseif c:includes("num") then span.attributes["custom-style"] = "Numéro d'étape"
   elseif c:includes("titre") then span.attributes["custom-style"] = "Titre d'encadré"
   else return nil end

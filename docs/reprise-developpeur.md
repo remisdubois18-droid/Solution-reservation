@@ -1168,8 +1168,8 @@ de l'application.
 
 - **Numéro** : `VERSION` vaut 1.0.0 ; ordre 0.7.0-rc12 < 0.7.0 < 1.0.0 (`scripts/tests/test_versions.sh`). Les
   versions suivantes suivent SemVer : correctif 1.0.x, nouveauté compatible 1.x.0.
-- **Dossier d'exploitation** : version 1.0, validée (pastille verte : `.pastille.vert` dans
-  `scripts/dossier/style.css`).
+- **Dossier d'exploitation** : version 1.0, validée (pastille verte : `.pastille.vert`, mise en forme par
+  `scripts/dossier/filtre-word.lua` et `scripts/dossier/mise-en-forme-word.py`).
 - **Base de référence** : toute évolution part de cette version ; une modification passe par la rubrique « Non
   publié » du `CHANGELOG.md`, puis un nouveau numéro et un nouveau kit.
 

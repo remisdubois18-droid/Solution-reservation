@@ -151,10 +151,21 @@ def regler_styles(document):
     if vide is not None:
         vide.font.italic = True
         vide.font.color.rgb = couleur(GRIS)
-    pastille = style(document, "Pastille orange")
-    if pastille is not None:
-        pastille.font.bold = True
-        trame(pastille.element.get_or_add_rPr(), "F4B183")
+    for nom, fond, texte in (
+        ("Pastille orange", "F4B183", None),
+        ("Pastille verte", "70AD47", "FFFFFF"),
+        ("Pastille rouge", "C00000", "FFFFFF"),
+    ):
+        pastille = style(document, nom)
+        if pastille is not None:
+            pastille.font.bold = True
+            if texte:
+                pastille.font.color.rgb = couleur(texte)
+            trame(pastille.element.get_or_add_rPr(), fond)
+    rouge = style(document, "Texte rouge")
+    if rouge is not None:
+        rouge.font.bold = True
+        rouge.font.color.rgb = couleur("C00000")
     numero = style(document, "Numéro d'étape")
     if numero is not None:
         numero.font.bold = True
