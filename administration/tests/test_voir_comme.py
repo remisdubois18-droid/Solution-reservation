@@ -6,6 +6,7 @@ import datetime as dt
 import html
 from unittest import mock
 
+from django.db import transaction
 from django.urls import reverse
 
 from administration.tests.admin_helpers import AdminTestCase, login, messages_of, url
@@ -161,6 +162,58 @@ class ReadOnlyTests(PreviewTestCase):
                     'INSERT INTO "core_dataaccesslog" ("kind") VALUES (%s)', 'SELECT 1 FROM "core_booking"'):
             preview.refuse_writes(lambda *a: None, sql, [], False, {})
 
+    def test_liste_blanche_des_lectures(self):
+        # Seules les lectures passent : tout ordre inconnu, et toute lecture qui écrirait ou verrouillerait, est refusé.
+        refused = (
+            "/* note */ UPDATE core_booking SET status = 'x'", "-- note\nDELETE FROM core_booking",
+            "CALL purge()", "DO $$ BEGIN DELETE FROM core_booking; END $$", "NOTIFY canal", "SET ROLE postgres",
+            'SELECT * INTO copie FROM "core_booking"', 'SELECT 1 FROM "core_booking" FOR SHARE',
+            'SELECT 1 FROM "core_booking" FOR NO KEY UPDATE', "SELECT setval('core_booking_id_seq', 1)",
+            "SELECT nextval('core_booking_id_seq')", "SELECT pg_advisory_lock(1)", "EXPLAIN ANALYZE DELETE FROM x",
+            "", "  ",
+        )
+        for sql in refused:
+            with self.subTest(sql=sql):
+                self.assertFalse(preview.is_read(sql))
+        allowed = (
+            '(SELECT "core_booking"."id" FROM "core_booking") UNION (SELECT 1)', 'SAVEPOINT "s1"',
+            'RELEASE SAVEPOINT "s1"', 'ROLLBACK TO SAVEPOINT "s1"',
+            'SELECT "core_booking"."into_date" FROM "core_booking"',
+            "\n  INSERT INTO core_ratelimitbucket (key, window_start, count) VALUES (%s, %s, 1)",
+        )
+        for sql in allowed:
+            with self.subTest(sql=sql):
+                self.assertTrue(preview.is_read(sql))
+
+    def test_une_page_qui_ecrit_est_arretee(self):
+        # Vraie requête : la page consultée tente d'écrire ; le garde-fou l'arrête et rien n'est modifié.
+        calls = []
+
+        def writes(user):
+            calls.append(user)
+            if len(calls) == 1:  # la page seulement ; la page « lecture seule » qui suit s'affiche normalement
+                StaffUser.objects.filter(pk=self.colleague.pk).update(full_name="Modifié pendant l'aperçu")
+            return True
+
+        # Bloc à part : l'erreur marque la transaction de l'essai comme à annuler (en service, sans bloc englobant,
+        # la page « lecture seule » complète s'affiche ; ici c'est la page de secours, avec le même bouton de retour).
+        with mock.patch("core.permissions.can_bulk_cancel", side_effect=writes), transaction.atomic():
+            response = self.client.get(reverse("staff:bookings"))
+        self.assertContains(response, "Aperçu en lecture seule", status_code=403)
+        self.assertContains(response, "Revenir à mon compte", status_code=403)
+        self.assertEqual(StaffUser.objects.get(pk=self.colleague.pk).full_name, "Camille Lecture")
+
+    def test_limites_de_debit_au_nom_de_l_administrateur(self):
+        from core import security
+
+        token = security.PREVIEW.set({"real_user": self.admin})
+        try:
+            security.hit("essai", 60)
+            self.assertEqual(security.count("essai", 60), 1)
+        finally:
+            security.PREVIEW.reset(token)
+        self.assertEqual(security.count("essai", 60), 0)  # le compteur du collègue vu est intact
+
     def test_mon_compte_refuse(self):
         for name in ("accounts:password_change", "accounts:recovery_codes", "accounts:my_sessions"):
             with self.subTest(page=name):
@@ -234,6 +287,23 @@ class EndTests(PreviewTestCase):
         self.client.post(reverse("accounts:logout"))
         event = SecurityEvent.objects.get(kind="preview_ended")
         self.assertEqual((event.user, event.detail["reason"]), (self.admin, "logout"))
+
+    def test_deconnexion_pour_inactivite(self):
+        self.start_account()
+        session = self.client.session
+        session["staff_last_activity"] = 0
+        session.save()
+        self.client.get(reverse("staff:bookings"))
+        event = SecurityEvent.objects.get(kind="preview_ended")
+        self.assertEqual((event.user, event.detail["reason"]), (self.admin, "logout"))
+
+    def test_nouveau_jeton_a_la_fin(self):
+        # Un formulaire resté ouvert pendant l'aperçu ne peut plus être envoyé au nom de l'administrateur ensuite.
+        self.start_account()
+        self.client.get(reverse("staff:bookings"))  # page avec formulaires : jeton déposé
+        before = self.client.cookies["resco_csrf"].value
+        self.end()
+        self.assertNotEqual(self.client.cookies["resco_csrf"].value, before)
 
     def test_journal_lisible(self):
         self.start_account()

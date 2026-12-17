@@ -24,6 +24,10 @@ from core.models import ContactsScope, Profile
 
 # Donner l'accès à toutes les coordonnées des familles à des comptes existants : code de double authentification
 # récent, comme dans la fiche d'un compte (administration.views_accounts.user_edit).
+PROFILE_WIDENING_LEAD = (
+    "Vous donnez plus de droits aux {accounts} compte(s) qui ont ce profil\u00a0: {gains}. Ils s'appliquent dès "
+    "l'enregistrement."
+)
 PROFILE_FULL_ACCESS_LEAD = (
     "Vous donnez à ce profil l'accès à toutes les coordonnées des familles. Tous ses comptes pourront voir les e-mails "
     "et les téléphones des familles de leurs agendas."
@@ -70,12 +74,27 @@ def roles_page(request):
     )
 
 
-def _gains_all_contacts(form, before):
-    """Le profil enregistré donnerait « Toutes les coordonnées » à des comptes qui ne les avaient pas."""
+LEVELS = {"none": 0, "read": 1, "write": 2}
+SCOPES = {ContactsScope.NONE: 0, ContactsScope.OWN: 1, ContactsScope.ALL: 2}
+
+
+def widened_rights(form, profile):
+    """Réglages du profil enregistré qui donneraient PLUS de droits aux comptes qui l'ont déjà : [titre du réglage].
+    Vide pour un profil sans compte (il ne donne encore de droits à personne)."""
     if not form.accounts:
-        return False
-    after = form.cleaned_data.get("contacts_scope")
-    return after == ContactsScope.ALL and before.get("contacts_scope") != ContactsScope.ALL
+        return []
+    data = form.cleaned_data
+    gains = []
+    for field in ("bookings", "availability", "reports"):
+        if LEVELS.get(data.get(field), 0) > LEVELS.get(getattr(profile, field), 0):
+            gains.append(field)
+    if data.get("bulk_cancel") and not profile.bulk_cancel:
+        gains.append("bulk_cancel")
+    if data.get("agendas") == Profile.Agendas.SEEN and profile.agendas == Profile.Agendas.OWN:
+        gains.append("agendas")  # « Le sien » → « Tous ceux qu'il voit » : il modifie tous les agendas qu'il voit
+    if SCOPES.get(data.get("contacts_scope"), 0) > SCOPES.get(profile.contacts_scope, 0):
+        gains.append("contacts_scope")
+    return [roles.ELEMENTS_BY_FIELD[field].title for field in gains]
 
 
 def _form_page(request, form, profile, title):
@@ -117,16 +136,24 @@ def profile_create(request):
 @require_http_methods(["GET", "POST"])
 def profile_edit(request, code):
     profile = get_object_or_404(Profile, code=code)
-    before = {**profile_snapshot(profile), "contacts_scope": profile.contacts_scope}
+    before = profile_snapshot(profile)
     form = ProfileForm(posted_data(request), instance=Profile.objects.get(pk=profile.pk))
     if request.method == "POST" and form.is_valid():
-        if _gains_all_contacts(form, before):
+        gains = widened_rights(form, profile)
+        if gains:
+            # Plus de droits pour des comptes existants : confirmation par la double authentification, avec la
+            # liste de ce qui s'élargit et le nombre de comptes concernés.
             proven, error = recent_proof.verify_posted_code(request, "admin_profile")
             if not proven:
+                lead = PROFILE_WIDENING_LEAD.format(
+                    accounts=form.accounts, gains=", ".join(f"«\u00a0{title}\u00a0»" for title in gains)
+                )
+                if "Coordonnées des familles" in gains and form.cleaned_data.get("contacts_scope") == ContactsScope.ALL:
+                    lead += " " + PROFILE_FULL_ACCESS_LEAD
                 return recent_proof.step_up_page(
                     request,
                     title=f"Profil {profile.name}",
-                    lead=PROFILE_FULL_ACCESS_LEAD,
+                    lead=lead,
                     submit_label="Confirmer et enregistrer",
                     cancel_url=reverse("administration:profile_edit", kwargs={"code": profile.code}),
                     error=error,

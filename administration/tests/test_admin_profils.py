@@ -282,3 +282,49 @@ class AppliedRightsTests(AdminTestCase):
         self.assertEqual(account.role, Role.PROFESSOR)
         self.assertEqual(permissions.managed_teacher_ids(account), {self.teacher.pk})
         self.assertEqual(permissions.visible_teacher_ids(account), {self.teacher.pk, self.other_teacher.pk})
+
+
+class ReviewGuardsTests(AdminTestCase):
+    """Garde-fous ajoutés à la relecture de la version 1.2.0."""
+
+    def test_le_compte_d_un_professeur_suit_le_profil_professeur_modifie(self):
+        professor = Profile.objects.get(code="professor")
+        professor.reports = Level.READ
+        professor.save()
+        self.assertEqual(Profile.for_teacher(professor.contacts_scope), professor)
+        variant = Profile.for_teacher(ContactsScope.ALL if professor.contacts_scope != ContactsScope.ALL else "none")
+        self.assertEqual(variant.reports, Level.READ)  # la variante reprend les réglages actuels, pas ceux d'origine
+        self.assertEqual(variant.agendas, Profile.Agendas.OWN)
+        self.assertFalse(variant.is_admin)
+
+    def test_plus_de_droits_demande_le_code(self):
+        self.admin.totp_secret = totp.generate_secret()
+        self.admin.totp_confirmed_at = timeutils.now()
+        self.admin.save(update_fields=["totp_secret", "totp_confirmed_at"])
+        session = self.client.session
+        session["staff_login_at"] = int((timeutils.now() - dt.timedelta(minutes=10)).timestamp())
+        session.save()
+        data = profile_data(name="Lecteur", bookings="write", availability="read", reports="none")
+        response = self.client.post(url("profile_edit", code="reader"), data)
+        self.assertContains(response, "Confirmez que c'est bien vous")
+        self.assertContains(response, "Rendez-vous des familles")
+        self.assertEqual(Profile.objects.get(code="reader").bookings, Level.READ)
+        # Retirer des droits ne demande rien.
+        Profile.objects.filter(code="reader").update(reports=Level.READ)
+        response = self.client.post(
+            url("profile_edit", code="reader"), profile_data(name="Lecteur", bookings="read", reports="none")
+        )
+        self.assertRedirects(response, url("roles"))
+
+    def test_un_administrateur_garde_toutes_les_coordonnees(self):
+        response = self.client.post(
+            url("profile_edit", code="admin"), profile_data(name="Administrateur", is_admin="on", contacts_scope="own")
+        )
+        self.assertContains(response, "Aucun autre administrateur actif")
+        self.assertEqual(Profile.objects.get(code="admin").contacts_scope, ContactsScope.ALL)
+
+    def test_nouveau_compte_lecteur_par_defaut(self):
+        Profile.objects.create(code="planning", name="Planning", order=99, bookings=Level.WRITE,
+                               availability=Level.WRITE)
+        reader = Profile.objects.get(code="reader")
+        self.assertContains(self.client.get(url("user_create")), f'<option value="{reader.pk}" selected')

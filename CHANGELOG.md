@@ -28,14 +28,16 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   (aucune, de ses rendez-vous, toutes), statistiques, administration du site. On crée un profil, on en copie un, on
   le modifie (les droits de tous ses comptes changent aussitôt) ou on supprime un profil sans compte. Quatre profils
   de départ redonnent exactement les quatre anciens rôles. Chaque création, modification ou suppression est notée
-  au journal de sécurité ; donner « Toutes » les coordonnées à un profil qui a des comptes demande de confirmer la
-  double authentification.
+  au journal de sécurité ; donner plus de droits à un profil qui a des comptes (Lecture → Modification, « Toutes »
+  les coordonnées…) demande de confirmer la double authentification. Un compte créé avec la fiche d'un professeur
+  reçoit le profil « Professeur » tel que vous l'avez réglé ; un nouveau compte se voit proposer le profil Lecteur.
 - **« Voir comme »** : depuis la page Profils (un profil) ou la fiche d'un compte (une personne), l'administrateur
   voit l'espace agents exactement comme elle, en **lecture seule** : bandeau « Aperçu : vous voyez l'outil comme… »
   sur chaque page, bouton « Revenir à mon compte ». Rien ne peut être modifié, téléchargé ni exporté ; les pages
   « Mon compte » sont fermées ; les coordonnées des familles ne s'affichent que si l'administrateur et la personne
-  peuvent les voir. Fin automatique après 30 minutes ou à la déconnexion. Début et fin notés au journal de
-  sécurité, au nom de l'administrateur (les consultations aussi).
+  peuvent les voir. Fin automatique après 30 minutes ou à la déconnexion (même pour inactivité). Début et fin notés
+  au journal de sécurité, au nom de l'administrateur (les consultations aussi). Garde-fou de la base : pendant
+  l'aperçu, seules les lectures passent.
 
 ### Modifié
 

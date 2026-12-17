@@ -87,6 +87,24 @@ DIRECTORY_UNAVAILABLE = (
 # ---------------------------------------------------------------------------
 
 
+
+def default_profile_pk():
+    """Profil proposé pour un nouveau compte : Lecteur, sinon celui qui donne le moins de droits."""
+    profiles = list(Profile.objects.filter(is_admin=False).order_by("order", "pk"))
+    for profile in profiles:
+        if profile.code == "reader":
+            return profile.pk
+    levels = {"none": 0, "read": 1, "write": 2}
+    scopes = {"none": 0, "own": 1, "all": 2}
+
+    def weight(profile):
+        return (
+            levels.get(profile.bookings, 0) + levels.get(profile.availability, 0) + levels.get(profile.reports, 0)
+            + scopes.get(profile.contacts_scope, 0) + int(profile.bulk_cancel)
+        )
+
+    return min(profiles, key=weight).pk if profiles else None
+
 class TeacherChoiceMixin:
     """Dans les listes de professeurs, signale ceux avec qui les familles ne peuvent plus réserver : « (hors
     réservation) », sans accord (le genre du professeur n'est pas connu)."""
@@ -444,9 +462,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         self.original = {"pk": self.instance.pk, "role": self.instance.role, "is_active": self.instance.is_active}
         if self.instance.pk is None and not self.initial.get("profile"):
             # Nouveau compte : le profil Lecteur (le moins de droits) est proposé, jamais l'administration.
-            self.initial["profile"] = Profile.objects.filter(is_admin=False).order_by("-order").values_list(
-                "pk", flat=True
-            ).first()
+            self.initial["profile"] = default_profile_pk()
         self.before = account_snapshot(self.instance)
         self.fields["teacher"].empty_label = "Aucun"
         self.fields["profile"].empty_label = None

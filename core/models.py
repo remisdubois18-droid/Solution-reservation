@@ -265,6 +265,38 @@ class Profile(models.Model):
         return StaffUser.Role.READER
 
     @classmethod
+    def for_teacher(cls, contacts_scope):
+        """Profil du compte créé ou relié avec la fiche d'un professeur (« Ajouter un professeur ») : un profil
+        « Le sien » tel que l'administrateur l'a réglé, jamais les droits d'origine du rôle. D'abord le profil
+        « Professeur » s'il modifie toujours « Le sien », sinon le premier profil « Le sien » ; s'il n'a pas les
+        coordonnées demandées, un profil « Le sien » qui les a, sinon une variante qui copie ses réglages."""
+        contacts_scope = contacts_scope or ContactsScope.NONE
+        candidates = list(
+            cls.objects.filter(is_admin=False, agendas=cls.Agendas.OWN).order_by("order", "pk")
+        )
+        candidates.sort(key=lambda profile: profile.code != StaffUser.Role.PROFESSOR)  # « Professeur » d'abord
+        if not candidates:
+            return cls.for_legacy(StaffUser.Role.PROFESSOR, contacts_scope)
+        for profile in candidates:
+            if profile.contacts_scope == contacts_scope:
+                return profile
+        base = candidates[0]
+        rights = {right: getattr(base, right) for right in PROFILE_RIGHTS}
+        same = cls.objects.filter(contacts_scope=contacts_scope, **rights).order_by("order", "pk").first()
+        if same is not None:
+            return same
+        code = f"{base.code}-{contacts_scope}"[:40]
+        name = f"{base.name} ({ContactsScope(contacts_scope).label.lower()})"[:60]
+        first_code, first_name, suffix = code, name, 2
+        while cls.objects.filter(Q(code=code) | Q(name=name)).exists():
+            code, name = f"{first_code[:36]}-{suffix}", f"{first_name[:56]} {suffix}"
+            suffix += 1
+        return cls.objects.create(
+            code=code, name=name, description=base.description, order=base.order + 1,
+            contacts_scope=contacts_scope, **rights,
+        )
+
+    @classmethod
     def for_legacy(cls, role, contacts_scope):
         """Profil qui donne exactement les droits d'un ancien couple (rôle, coordonnées) : celui de départ du rôle s'il
         a ces coordonnées, sinon sa variante (créée au besoin). Sert à la migration 0036, et au code qui crée encore

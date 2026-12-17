@@ -21,11 +21,13 @@ Règles (les mêmes que dans l'outil des seniors) :
 - Le début et la fin de chaque aperçu sont notés au journal de sécurité, au nom de l'administrateur.
 """
 
+import re
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import connection
 from django.http import HttpResponse, JsonResponse
-from django.middleware.csrf import get_token
+from django.middleware.csrf import get_token, rotate_token
 from django.shortcuts import redirect
 from django.urls import Resolver404, resolve, reverse
 from django.utils.html import escape
@@ -55,8 +57,17 @@ ALLOWED_TYPES = ("text/html", "application/json", "text/plain", "text/css", "tex
 
 # Seules écritures acceptées pendant l'aperçu : le journal de sécurité et celui des consultations (au nom de
 # l'administrateur, voir core.security.log_event et core.access_log.record).
-WRITES = ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "MERGE", "COPY", "CREATE", "ALTER", "DROP", "GRANT", "REVOKE",
-          "LOCK", "VACUUM", "REINDEX", "CLUSTER", "COMMENT", "SECURITY", "REFRESH")
+# Liste blanche : seules les lectures passent (plus les écritures de journal ci-dessous). Tout le reste est refusé.
+READS = ("SELECT", "SAVEPOINT", "RELEASE", "ROLLBACK")
+# Lectures qui écriraient ou verrouilleraient quand même : SELECT … INTO, verrous de ligne, fonctions à effet de bord.
+READ_TRAPS = re.compile(
+    r"\bINTO\b|\bFOR\s+(?:NO\s+KEY\s+UPDATE|UPDATE|KEY\s+SHARE|SHARE)\b"
+    r"|\b(?:nextval|setval|set_config|pg_notify|pg_advisory\w*|pg_try_advisory\w*|lo_\w+|dblink\w*"
+    r"|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_read_\w+|pg_ls_\w+"
+    r"|pg_file_\w+|pg_sleep\w*)\s*\(",
+    re.IGNORECASE,
+)
+LEADING_NOISE = re.compile(r"\A(?:\s+|\(|/\*.*?\*/|--[^\n]*(?:\n|\Z))+", re.DOTALL)
 # Le compteur des limites de débit (core.security.hit) s'écrit aussi : il ne garde qu'un nombre de requêtes.
 ALLOWED_INSERTS = (
     'INSERT INTO "core_securityevent"',
@@ -204,6 +215,9 @@ def end(request, reason):
         return None
     seen_as = state.get("label", "") if isinstance(state, dict) else ""
     security.log_event("preview_ended", request, user=request.user, seen_as=seen_as, reason=reason)
+    # Nouveau jeton anti-falsification : un formulaire resté ouvert pendant l'aperçu ne peut plus être envoyé au nom
+    # de l'administrateur une fois l'aperçu terminé.
+    rotate_token(request)
     return state
 
 
@@ -216,12 +230,20 @@ def active(request):
 
 def refuse_writes(execute, sql, params, many, context):
     """Garde-fou de la base pendant l'aperçu : toute écriture est refusée, sauf celle des deux journaux."""
-    text = sql.lstrip().lstrip("(").lstrip()
-    word = text.split(None, 1)[0].upper() if text else ""
-    if word == "WITH" or word in WRITES or " FOR UPDATE" in text.upper():
-        if not text.startswith(ALLOWED_INSERTS):
-            raise ReadOnlyPreview("Écriture refusée pendant l'aperçu.")
+    if not is_read(sql):
+        raise ReadOnlyPreview("Écriture refusée pendant l'aperçu.")
     return execute(sql, params, many, context)
+
+
+def is_read(sql):
+    """Vrai pour une lecture pure, ou pour l'une des écritures de journal autorisées (ALLOWED_INSERTS)."""
+    text = LEADING_NOISE.sub("", sql or "")
+    if text.startswith(ALLOWED_INSERTS):
+        return True
+    word = text.split(None, 1)[0].upper() if text else ""
+    if word not in READS:
+        return False
+    return word != "SELECT" or not READ_TRAPS.search(text)
 
 
 def read_only_page(request, text=READ_ONLY_TEXT):

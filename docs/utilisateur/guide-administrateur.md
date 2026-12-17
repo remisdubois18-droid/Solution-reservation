@@ -497,8 +497,11 @@ le donner.
 **Garde-fous.** Il reste toujours au moins un administrateur actif, et au moins **un administrateur en compte
 local** : c'est le compte de secours si l'annuaire ne répond plus. Personne ne peut se retirer à lui-même un profil
 d'administration, ni désactiver ou supprimer son propre compte. Un profil qui a des comptes ne peut ni devenir ni
-cesser d'être un profil d'administration (changez plutôt le profil des comptes, un par un) ; donner à un tel profil
-« Toutes » les coordonnées demande de confirmer votre double authentification. Toutes les pages de l'espace agents
+cesser d'être un profil d'administration (changez plutôt le profil des comptes, un par un). Donner **plus de droits**
+à un profil qui a des comptes (par exemple passer de Lecture à Modification, ou donner « Toutes » les coordonnées)
+demande de confirmer votre double authentification : la page dit ce qui s'élargit et combien de comptes sont
+concernés. Un profil d'administration garde « Toutes » les coordonnées tant qu'aucun autre administrateur actif ne
+les a (elles servent aux demandes des familles et à l'export complet). Toutes les pages de l'espace agents
 demandent la double authentification.
 
 ### 2.3 Créer un compte

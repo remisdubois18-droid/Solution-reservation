@@ -14,7 +14,7 @@ from django.utils.text import slugify
 
 from administration.roles import ELEMENTS_BY_FIELD
 from core.forms import AccessibleFormMixin
-from core.models import ContactsScope, Profile
+from core.models import ContactsScope, Profile, StaffUser
 
 Level = Profile.Level
 NBSP = "\u00a0"
@@ -88,6 +88,20 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        narrowed = cleaned.get("contacts_scope") not in (None, ContactsScope.ALL)
+        if self.instance.pk and self.instance.is_admin and narrowed:
+            # Les demandes des familles (copie, effacement) et l'export complet demandent un administrateur actif avec
+            # toutes les coordonnées : il en reste toujours un.
+            others = StaffUser.objects.filter(
+                is_active=True, role=StaffUser.Role.ADMIN, contacts_scope=ContactsScope.ALL
+            ).exclude(profile=self.instance)
+            if self.instance.accounts.filter(is_active=True).exists() and not others.exists():
+                self.add_error(
+                    "contacts_scope",
+                    "Aucun autre administrateur actif n'a toutes les coordonnées\u00a0: les demandes des familles et "
+                    "l'export complet deviendraient impossibles. Gardez «\u00a0Toutes\u00a0», ou donnez d'abord à un "
+                    "administrateur un profil d'administration qui les a.",
+                )
         if cleaned.get("is_admin"):
             return cleaned  # tous les droits : Profile.normalize remet les autres réglages au maximum
         writes = cleaned.get("bookings") == Level.WRITE

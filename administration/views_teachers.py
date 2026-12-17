@@ -53,6 +53,7 @@ from core.francais import de
 from core.models import (
     Booking,
     OutboundEmail,
+    Profile,
     StaffUser,
     Teacher,
 )
@@ -181,10 +182,10 @@ def teacher_create(request):
                     account = StaffUser.objects.create_user(
                         email=data["account_email"],
                         full_name=teacher.display_name,
-                        role=Role.PROFESSOR,
+                        # Profil « Le sien » tel que l'administrateur l'a réglé (page Profils).
+                        profile=Profile.for_teacher(data["account_contacts"]),
                         teacher=teacher,
                         all_teachers=data["account_all_teachers"],
-                        contacts_scope=data["account_contacts"],
                     )
                     if entry is not None:
                         # Source, identifiant de l'entrée, mot de passe inutilisable, e-mail d'activation, journal.
@@ -280,10 +281,9 @@ def link_existing_account(request, form):
         account.teacher = teacher
         fields = ["teacher"]
         if account.role == Role.READER:
-            account.role = Role.PROFESSOR
+            account.apply_profile(Profile.for_teacher(data["account_contacts"]))
             account.all_teachers = data["account_all_teachers"]
-            account.contacts_scope = data["account_contacts"]
-            fields += ["role", "all_teachers", "contacts_scope"]
+            fields += ["profile", "role", "all_teachers", "contacts_scope"]
         account.save(update_fields=fields)
         if account.role == Role.MANAGER and not account.all_teachers:
             account.perimeter.add(teacher)

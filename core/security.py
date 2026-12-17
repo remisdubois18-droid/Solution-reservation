@@ -68,6 +68,17 @@ def client_ip(request):
     return _normalize(remote_ip)
 
 
+# Aperçu « Voir comme » en cours pendant la requête (core/preview.py) : {"real_user", "target", "label"}. Tout ce
+# qui est noté pendant l'aperçu l'est au nom de l'administrateur, avec la mention du compte ou du profil vu.
+PREVIEW = contextvars.ContextVar("resco_preview", default=None)
+
+
+def _preview_key(key):
+    """Compteur de l'administrateur pendant un aperçu « Voir comme » : jamais celui du collègue vu."""
+    preview = PREVIEW.get()
+    return key if preview is None else f"apercu:{preview['real_user'].pk}:{key}"
+
+
 def _window_start(window_seconds):
     epoch = int(timezone.now().timestamp())
     return dt.datetime.fromtimestamp(epoch - epoch % window_seconds, tz=dt.timezone.utc)
@@ -77,12 +88,16 @@ def count(key, window_seconds):
     """Valeur actuelle du compteur `key` pour la fenêtre courante, SANS l'incrémenter (0 s'il n'existe pas)."""
     from core.models import RateLimitBucket
 
+    key = _preview_key(key)
     row = RateLimitBucket.objects.filter(key=key[:200], window_start=_window_start(window_seconds)).first()
     return row.count if row is not None else 0
 
 
 def hit(key, window_seconds):
-    """Incrémente le compteur `key` pour la fenêtre courante et renvoie sa valeur."""
+    """Incrémente le compteur `key` pour la fenêtre courante et renvoie sa valeur. Pendant un aperçu « Voir comme »
+    (core/preview.py), les compteurs sont ceux de l'administrateur : l'aperçu n'épuise jamais les limites du
+    collègue vu."""
+    key = _preview_key(key)
     window_start = _window_start(window_seconds)
     with connection.cursor() as cursor:
         cursor.execute(
@@ -100,11 +115,6 @@ def hit(key, window_seconds):
 def allow(key, limit, window_seconds):
     """Vrai tant que la limite n'est pas dépassée sur la fenêtre."""
     return hit(key, window_seconds) <= limit
-
-
-# Aperçu « Voir comme » en cours pendant la requête (core/preview.py) : {"real_user", "target", "label"}. Tout ce
-# qui est noté pendant l'aperçu l'est au nom de l'administrateur, avec la mention du compte ou du profil vu.
-PREVIEW = contextvars.ContextVar("resco_preview", default=None)
 
 
 def log_event(kind, request=None, user=None, **detail):
