@@ -20,7 +20,8 @@ agent peut changer pour lui seul (couleurs « Créneau libre » et « Créneau p
 
 Droits (vérifiés ici ET par les vues, côté serveur) :
 - une catégorie commune se crée, se modifie et se supprime par un administrateur seulement ;
-- une catégorie d'un professeur, par un agent qui GÈRE cet agenda (core.permissions.managed_teacher_ids) ;
+- une catégorie d'un professeur, par un agent qui GÈRE cet agenda (rendez-vous ou disponibilités :
+  core.permissions.organized_teacher_ids) ;
 - un lecteur ne crée ni ne modifie rien.
 
 Couleurs : toujours « #rrggbb » en minuscules, revérifiées ici avant d'être enregistrées ; elles n'arrivent dans les
@@ -111,7 +112,7 @@ def can_manage(user, category):
     """Vrai si l'agent peut renommer, recolorer ou supprimer cette catégorie."""
     if category.teacher_id is None:
         return permissions.is_admin(user)
-    return category.teacher_id in permissions.managed_teacher_ids(user)
+    return category.teacher_id in permissions.organized_teacher_ids(user)
 
 
 def can_create_common(user):
@@ -194,7 +195,7 @@ def create(*, name, color, teacher_id, user):
     name, color = clean_name(name), clean_color(color)
     if teacher_id is None and not can_create_common(user):
         raise CategoryError("Seul un administrateur crée une catégorie commune à tous les agendas.")
-    if teacher_id is not None and teacher_id not in permissions.managed_teacher_ids(user):
+    if teacher_id is not None and teacher_id not in permissions.organized_teacher_ids(user):
         raise CategoryError("Vous ne gérez pas cet agenda.")
     if not color:
         raise CategoryError("Choisissez une couleur.")

@@ -14,6 +14,47 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [1.2.0] - 2026-12-17
+
+> Profils de droits réglables et aperçu « Voir comme ». Compatible avec la 1.1.0 : **aucun compte ne change de
+> droits**. **Une migration, réversible** (retour refusé tant qu'un compte a un profil sur mesure, voir ci-dessous).
+
+### Ajouté
+
+- **Profils de droits** (Administration → Comptes → « Profils », qui remplace « Droits de chaque rôle ») : un tableau,
+  une colonne par profil ; pour chaque élément, **Lecture** ou **Modification** (ou **Aucun accès** pour les
+  statistiques) : rendez-vous des familles, disponibilités (horaires, créneaux, fermetures, durée, créneaux
+  personnels), agendas modifiés (tous ceux qu'il voit, ou le sien), annulation en masse, coordonnées des familles
+  (aucune, de ses rendez-vous, toutes), statistiques, administration du site. On crée un profil, on en copie un, on
+  le modifie (les droits de tous ses comptes changent aussitôt) ou on supprime un profil sans compte. Quatre profils
+  de départ redonnent exactement les quatre anciens rôles. Chaque création, modification ou suppression est notée
+  au journal de sécurité ; donner « Toutes » les coordonnées à un profil qui a des comptes demande de confirmer la
+  double authentification.
+- **« Voir comme »** : depuis la page Profils (un profil) ou la fiche d'un compte (une personne), l'administrateur
+  voit l'espace agents exactement comme elle, en **lecture seule** : bandeau « Aperçu : vous voyez l'outil comme… »
+  sur chaque page, bouton « Revenir à mon compte ». Rien ne peut être modifié, téléchargé ni exporté ; les pages
+  « Mon compte » sont fermées ; les coordonnées des familles ne s'affichent que si l'administrateur et la personne
+  peuvent les voir. Fin automatique après 30 minutes ou à la déconnexion. Début et fin notés au journal de
+  sécurité, au nom de l'administrateur (les consultations aussi).
+
+### Modifié
+
+- **Fiche d'un compte** : on y choisit le **profil** (à la place du rôle et du droit aux coordonnées, désormais
+  dans le profil). La liste des comptes se filtre par profil ; le nom du profil s'affiche en haut de chaque page.
+- Menus de l'espace agents : « Disponibilités » n'apparaît qu'aux profils qui les modifient, « Rapports » qu'aux
+  profils qui ont accès aux statistiques.
+- Guide de l'administrateur : §2.1 à §2.3 réécrits (profils, « Voir comme »).
+
+### Mise à jour
+
+- Migration `core 0036_profils`, **réversible** : elle crée les profils et donne à chaque compte celui qui lui garde
+  exactement ses droits (variante « Gestionnaire (toutes les coordonnées) », etc. quand le droit aux coordonnées
+  diffère). Le rôle et le droit aux coordonnées restent recopiés dans chaque compte.
+- **Retour arrière vers la 1.1.0** : refusé, sans rien modifier, tant qu'un compte a un profil qui ne correspond pas
+  exactement à l'un des quatre rôles (la 1.1.0 lui donnerait les droits de son rôle, parfois plus larges). Donnez
+  d'abord à ces comptes l'un des quatre profils de départ ; le message du refus les nomme.
+- Aucune variable nouvelle, aucun fichier nginx ni unité systemd à reporter.
+
 ## [1.1.0] - 2026-12-17
 
 > Nouveautés compatibles avec la 1.0.0 : administrateur relié à l'annuaire, mode de connexion à l'ajout d'un

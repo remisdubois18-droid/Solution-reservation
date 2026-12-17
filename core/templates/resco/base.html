@@ -15,6 +15,16 @@
     <aside class="env-banner" aria-label="Environnement">Environnement de {% if resco_env == "recette" %}recette{% else %}développement{% endif %} : n'utilisez pas de données réelles.</aside>
   {% endif %}
   <a class="skip-link" href="#main-content">Aller au contenu</a>
+  {% if request.preview %}
+    {# Aperçu « Voir comme » (core/preview.py) : sur chaque page de l'espace agents, avec le bouton de retour. #}
+    <aside class="preview-banner" aria-label="Aperçu «&nbsp;Voir comme&nbsp;»">
+      <p><strong>Aperçu&nbsp;: vous voyez l'outil comme {{ request.preview.label }}.</strong> Lecture seule&nbsp;: rien ne peut être modifié.{% if request.preview.own_without_teacher %} Ce compte type n'a pas de professeur associé&nbsp;: il ne modifie aucun agenda. Pour voir un agenda modifiable, lancez l'aperçu depuis la fiche d'un compte de ce profil.{% endif %}</p>
+      <form method="post" action="{% url 'administration:preview_end' %}">
+        {% csrf_token %}
+        <button class="button small-button" type="submit">Revenir à mon compte</button>
+      </form>
+    </aside>
+  {% endif %}
   {% if not is_embed %}
     {% block header %}
       <header class="site-header">

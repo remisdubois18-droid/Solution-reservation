@@ -126,7 +126,7 @@ def load_item(request, kind, pk, action):
 
 def refuse_read_only(request, item, kind, action):
     """Page 403 si l'agent ne gère pas l'agenda de cet élément (noté au journal) ; sinon None."""
-    if item.teacher_id in permissions_of(request).managed:
+    if permissions_of(request).manages_kind(kind, item.teacher_id):
         return None
     security.log_event(
         "staff_action_refused", request, user=request.user, action=action, item_kind=kind, item_id=item.pk
@@ -374,14 +374,15 @@ def agenda_move(request, kind_slug, pk):
             "Déplacement impossible",
             "Cet élément est annulé, terminé ou déjà commencé : il ne peut plus être déplacé.",
         )
-    teachers = managed_teachers(request)
+    teachers = managed_teachers(request, kind)
     if request.method == "POST":
         limited = too_many_actions(request)
         if limited:
             return limited
         form = ItemMomentForm(request.POST, teachers=teachers, kind=kind)
         if form.is_valid():
-            if form.teacher_id() not in permissions_of(request).managed:  # garde-fou : la liste ne propose qu'eux
+            # Garde-fou : la liste ne propose qu'eux.
+            if form.teacher_id() not in permissions_of(request).kind_teachers(kind):
                 security.log_event(
                     "staff_action_refused", request, user=request.user, action="agenda_move_target", item_kind=kind,
                     item_id=item.pk,
@@ -406,7 +407,7 @@ def move_context(request, kind, item, form, next_url, now, conflict=None, person
     direct = request.GET.get("direct") == "1" and request.method != "POST" and kind != categories.BOOKING
     context.update(state="", slot_links=[], conflict=[], conflict_counts={}, kept=0, personal_error=personal_error)
     valid = form.is_bound and form.is_valid() and form.starts_at is not None
-    if valid and form.teacher_id() not in permissions_of(request).managed:
+    if valid and form.teacher_id() not in permissions_of(request).kind_teachers(kind):
         valid = False
     if valid and kind == categories.OPENING and opening_grid_error(form, item, copying=copying):
         # Heures proposées dans les champs, erreur en tête : jamais d'envoi direct après un glisser-déposer.
@@ -670,14 +671,14 @@ def agenda_copy(request, kind_slug, pk):
             "utilisez « Nouveau rendez-vous » dans l'agenda.",
         )
     now = timeutils.now()
-    teachers = managed_teachers(request)
+    teachers = managed_teachers(request, kind)
     if request.method == "POST":
         limited = too_many_actions(request)
         if limited:
             return limited
         form = ItemMomentForm(request.POST, teachers=teachers, kind=kind)
         if form.is_valid():
-            if form.teacher_id() not in permissions_of(request).managed:
+            if form.teacher_id() not in permissions_of(request).kind_teachers(kind):
                 security.log_event(
                     "staff_action_refused", request, user=request.user, action="agenda_copy_target", item_kind=kind,
                     item_id=item.pk,

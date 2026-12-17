@@ -30,6 +30,7 @@ from accounts.tests.helpers import (
 )
 from core import security
 from core.models import OutboundEmail, StaffUser
+from core.tests.factories import with_profile
 
 SETUP = "/gestion/double-authentification/activation"
 
@@ -320,6 +321,7 @@ class CancelledActivationTests(AccountsTestCase):
             "contacts_scope": self.user.contacts_scope,
             "all_teachers": "on",
         }
+        data = with_profile(data)
         self.user.refresh_from_db()
         revoked_before = self.user.links_revoked_at  # posé par l'envoi du lien d'activation
         self.assertRedirects(client.post(edit, data), edit, fetch_redirect_response=False)

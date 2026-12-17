@@ -174,6 +174,180 @@ class SchoolClass(ListItem):
 # ---------------------------------------------------------------------------
 
 
+class ContactsScope(models.TextChoices):
+    """Droit de voir l'e-mail et le téléphone des familles (StaffUser.ContactsScope, Profile.contacts_scope)."""
+
+    NONE = "none", "Aucune coordonnée"
+    OWN = "own", "Coordonnées de ses rendez-vous"
+    ALL = "all", "Toutes les coordonnées"
+
+
+class Profile(models.Model):
+    """Profil de droits (version 1.2.0) : ce qu'un agent peut voir ou modifier, élément par élément.
+
+    Chaque compte a un profil (Administration → Comptes → Profils). Les règles sont appliquées par
+    core/permissions.py, qui lit le profil du compte. Le rôle et le droit aux coordonnées du compte
+    (StaffUser.role, StaffUser.contacts_scope) en sont DÉDUITS et recopiés dans le compte à chaque
+    enregistrement (StaffUser.save, Profile.save) : le code et les garde-fous qui les lisent restent justes, et une
+    version précédente du code, relancée sur une base migrée (retour arrière), retrouve les mêmes droits.
+    """
+
+    class Level(models.TextChoices):
+        NONE = "none", "Aucun accès"
+        READ = "read", "Lecture"
+        WRITE = "write", "Modification"
+
+    class Agendas(models.TextChoices):
+        SEEN = "seen", "Tous les agendas qu'il voit"
+        OWN = "own", "Son agenda et ceux qu'il gère en plus"
+
+    code = models.SlugField("code", max_length=40, unique=True)
+    name = models.CharField("nom du profil", max_length=60, unique=True)
+    description = models.CharField("pour qui", max_length=250, blank=True, default="")
+    order = models.PositiveSmallIntegerField("ordre", default=100)
+    is_admin = models.BooleanField("administration du site", default=False)
+    bookings = models.CharField(
+        "rendez-vous des familles", max_length=8, choices=Level.choices, default=Level.READ
+    )
+    availability = models.CharField(
+        "disponibilités et créneaux personnels", max_length=8, choices=Level.choices, default=Level.READ
+    )
+    contacts_scope = models.CharField(
+        "coordonnées des familles", max_length=8, choices=ContactsScope.choices, default=ContactsScope.NONE
+    )
+    reports = models.CharField("statistiques", max_length=8, choices=Level.choices, default=Level.READ)
+    bulk_cancel = models.BooleanField("annuler plusieurs rendez-vous en une fois", default=False)
+    agendas = models.CharField(
+        "agendas qu'il modifie", max_length=8, choices=Agendas.choices, default=Agendas.SEEN
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["order", "name"]
+        verbose_name = "profil"
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        self.normalize()
+        super().save(*args, **kwargs)
+        # Les comptes de ce profil reçoivent aussitôt le rôle et le droit aux coordonnées qui en découlent.
+        StaffUser.objects.filter(profile=self).exclude(
+            role=self.derived_role, contacts_scope=self.contacts_scope
+        ).update(role=self.derived_role, contacts_scope=self.contacts_scope)
+
+    def normalize(self):
+        """Un profil d'administration a tous les droits sur tous les agendas (seules les coordonnées se
+        choisissent) : les autres réglages sont forcés, pour que la base ne garde jamais de réglage trompeur."""
+        if self.is_admin:
+            self.bookings = self.availability = self.reports = self.Level.WRITE
+            self.bulk_cancel = True
+            self.agendas = self.Agendas.SEEN
+        else:
+            if self.bookings == self.Level.NONE:
+                self.bookings = self.Level.READ  # l'agenda se voit toujours : Lecture au minimum
+            if self.availability == self.Level.NONE:
+                self.availability = self.Level.READ
+            if self.bookings != self.Level.WRITE:
+                self.bulk_cancel = False  # annuler en masse, c'est modifier des rendez-vous
+
+    @property
+    def derived_role(self):
+        """Rôle recopié dans les comptes de ce profil (StaffUser.role) : il sert aux garde-fous des administrateurs,
+        aux journaux, et au code qui distingue « son agenda » (professeur)."""
+        if self.is_admin:
+            return StaffUser.Role.ADMIN
+        if self.agendas == self.Agendas.OWN:
+            return StaffUser.Role.PROFESSOR
+        if self.Level.WRITE in (self.bookings, self.availability):
+            return StaffUser.Role.MANAGER
+        return StaffUser.Role.READER
+
+    @classmethod
+    def for_legacy(cls, role, contacts_scope):
+        """Profil qui donne exactement les droits d'un ancien couple (rôle, coordonnées) : celui de départ du rôle s'il
+        a ces coordonnées, sinon sa variante (créée au besoin). Sert à la migration 0036, et au code qui crée encore
+        un compte par son rôle (commande createadmin, ajout d'un professeur, jeux de données de test)."""
+        role = role if role in DEFAULT_PROFILES else StaffUser.Role.READER
+        contacts_scope = contacts_scope or ContactsScope.NONE
+        base = DEFAULT_PROFILES[role]
+        rights = {key: value for key, value in base.items() if key in PROFILE_RIGHTS}
+        same = cls.objects.filter(contacts_scope=contacts_scope, **rights).order_by("order", "pk").first()
+        if same is not None:
+            return same
+        code, name = role, base["name"]
+        if cls.objects.filter(Q(code=code) | Q(name=name)).exists():
+            code = f"{role}-{contacts_scope}"
+            name = f"{base['name']} ({ContactsScope(contacts_scope).label.lower()})"
+        first_code, first_name, suffix = code, name, 2
+        while cls.objects.filter(Q(code=code) | Q(name=name)).exists():
+            code, name = f"{first_code}-{suffix}", f"{first_name} {suffix}"
+            suffix += 1
+        return cls.objects.create(
+            code=code,
+            name=name,
+            description=base["description"],
+            order=base["order"],
+            contacts_scope=contacts_scope,
+            **rights,
+        )
+
+
+# Réglages de droits d'un profil (hors nom, description et coordonnées).
+PROFILE_RIGHTS = ("is_admin", "bookings", "availability", "reports", "bulk_cancel", "agendas")
+
+# Les quatre profils de départ : exactement les droits des quatre rôles des versions 1.1.0 et antérieures
+# (administration/roles.py de la version 1.1.0). Le droit aux coordonnées, réglé jusqu'ici compte par compte, vient
+# en plus (Profile.for_legacy).
+DEFAULT_PROFILES = {
+    "admin": {
+        "name": "Administrateur",
+        "description": "Tous les droits, y compris l'administration du site.",
+        "order": 10,
+        "is_admin": True,
+        "bookings": "write",
+        "availability": "write",
+        "reports": "write",
+        "bulk_cancel": True,
+        "agendas": "seen",
+    },
+    "manager": {
+        "name": "Gestionnaire",
+        "description": "Gère les rendez-vous et les disponibilités des agendas qu'il voit.",
+        "order": 20,
+        "is_admin": False,
+        "bookings": "write",
+        "availability": "write",
+        "reports": "write",
+        "bulk_cancel": True,
+        "agendas": "seen",
+    },
+    "professor": {
+        "name": "Professeur",
+        "description": "Gère son agenda ; consulte ceux de ses collègues choisis dans son compte.",
+        "order": 30,
+        "is_admin": False,
+        "bookings": "write",
+        "availability": "write",
+        "reports": "read",
+        "bulk_cancel": False,
+        "agendas": "own",
+    },
+    "reader": {
+        "name": "Lecteur",
+        "description": "Consulte les agendas et peut réserver un créneau libre.",
+        "order": 40,
+        "is_admin": False,
+        "bookings": "read",
+        "availability": "read",
+        "reports": "read",
+        "bulk_cancel": False,
+        "agendas": "seen",
+    },
+}
+
+
 class StaffUserManager(BaseUserManager):
     use_in_migrations = True
 
@@ -212,10 +386,7 @@ class StaffUser(AbstractBaseUser):
         MANAGER = "manager", "Gestionnaire"
         ADMIN = "admin", "Administrateur"
 
-    class ContactsScope(models.TextChoices):
-        NONE = "none", "Aucune coordonnée"
-        OWN = "own", "Coordonnées de ses rendez-vous"
-        ALL = "all", "Toutes les coordonnées"
+    ContactsScope = ContactsScope
 
     class AuthSource(models.TextChoices):
         """Qui vérifie le mot de passe de l'agent (docs/cadrage/05-connexion-annuaire.md, section 6)."""
@@ -228,6 +399,18 @@ class StaffUser(AbstractBaseUser):
     email = models.EmailField("e-mail", unique=True)
     full_name = models.CharField("nom complet", max_length=150)
     role = models.CharField("rôle", max_length=12, choices=Role.choices, default=Role.READER)
+    # Version 1.2.0 : profil de droits du compte (Administration → Comptes → Profils). Le rôle ci-dessus et le droit
+    # aux coordonnées (contacts_scope) en sont déduits à chaque enregistrement (save). Vide en base seulement pour
+    # une ligne écrite par une version précédente du code (retour arrière) : elle reçoit son profil à son prochain
+    # enregistrement, et ses droits restent ceux de son rôle (core.permissions.profile_of).
+    profile = models.ForeignKey(
+        Profile,
+        verbose_name="profil",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="accounts",
+    )
     teacher = models.ForeignKey(
         Teacher,
         verbose_name="professeur associé",
@@ -371,6 +554,44 @@ class StaffUser(AbstractBaseUser):
         local = self.auth_source == self.AuthSource.LOCAL and not self.has_usable_password()
         external = self.auth_source in (self.AuthSource.LDAP, self.AuthSource.OIDC) and not self.has_mfa
         return local or external
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        instance = super().from_db(db, field_names, values)
+        # Valeurs lues en base : save() reconnaît ainsi un rôle ou des coordonnées posés directement par le code.
+        instance._rights_loaded = (instance.__dict__.get("profile_id"), instance.__dict__.get("role"),
+                                   instance.__dict__.get("contacts_scope"))
+        return instance
+
+    def apply_profile(self, profile=None):
+        """Pose le profil, puis recopie dans le compte le rôle et le droit aux coordonnées qui en découlent.
+
+        Sans profil donné : le profil actuel (relu en base, au cas où il vient d'être modifié), sauf si le code a posé
+        directement un autre rôle ou d'autres coordonnées (code et jeux de données d'avant les profils) : le compte
+        reçoit alors le profil qui donne exactement ces droits (Profile.for_legacy). Un compte sans profil aussi."""
+        if profile is not None:
+            self.profile = profile
+        else:
+            loaded = getattr(self, "_rights_loaded", None)
+            legacy_change = loaded is not None and loaded[0] == self.profile_id and (
+                (self.role, self.contacts_scope) != loaded[1:]
+            )
+            if self.profile_id is None or legacy_change:
+                self.profile = Profile.for_legacy(self.role, self.contacts_scope)
+            else:
+                self.profile = Profile.objects.get(pk=self.profile_id)
+        self.role = self.profile.derived_role
+        self.contacts_scope = self.profile.contacts_scope
+
+    def save(self, *args, **kwargs):
+        synced = {"profile", "role", "contacts_scope"}
+        update_fields = kwargs.get("update_fields")
+        if update_fields is None or synced & set(update_fields):
+            self.apply_profile()
+            if update_fields is not None:
+                kwargs["update_fields"] = set(update_fields) | synced
+        super().save(*args, **kwargs)
+        self._rights_loaded = (self.profile_id, self.role, self.contacts_scope)
 
     def set_password(self, raw_password):
         # Garde-fou en plus de la contrainte staffuser_ldap_no_password : un compte qui n'est pas

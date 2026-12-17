@@ -2,9 +2,10 @@
  *
  * Les pages fonctionnent entièrement sans ce script ; il ne fait qu'aider :
  * - donner le focus au résumé des erreurs (un lecteur d'écran le lit aussitôt) ;
- * - masquer, dans le formulaire d'un compte, les champs qui ne concernent pas le rôle choisi
+ * - masquer, dans le formulaire d'un compte, les champs qui ne concernent pas le profil choisi
  *   (le serveur ignore de toute façon ces champs : cela ne sert qu'à simplifier l'écran) ;
- * - adapter au rôle le titre du choix des agendas et les droits de départ d'un nouveau compte ;
+ * - masquer, dans le formulaire d'un profil, les réglages sans objet pour un profil d'administration ;
+ * - adapter au profil le titre du choix des agendas et les droits de départ d'un nouveau compte ;
  * - afficher la couleur choisie pour un professeur et son contraste avec le texte blanc ;
  * - proposer le bouton « Copier le code » de la page d'intégration ;
  * - refermer les menus « Autres actions » des listes par Échap ou par un clic à côté, un seul ouvert à la fois ;
@@ -23,17 +24,36 @@
   }
 
   // --- Champs selon le rôle ------------------------------------------------------------
-  var roleSelect = document.getElementById('id_role');
+  // On choisit un profil ; chaque choix porte le rôle qui en découle (data-role).
+  var roleSelect = document.getElementById('id_profile') || document.getElementById('id_role');
+  var roleOf = function () {
+    var option = roleSelect.options ? roleSelect.options[roleSelect.selectedIndex] : null;
+    return (option && option.getAttribute('data-role')) || roleSelect.value;
+  };
   var roleGroups = document.querySelectorAll('[data-visible-for]');
   if (roleSelect && roleGroups.length) {
     var updateRoleGroups = function () {
       Array.prototype.forEach.call(roleGroups, function (group) {
         var roles = group.getAttribute('data-visible-for').split(' ');
-        group.classList.toggle('hidden', roles.indexOf(roleSelect.value) === -1);
+        group.classList.toggle('hidden', roles.indexOf(roleOf()) === -1);
       });
     };
     roleSelect.addEventListener('change', updateRoleGroups);
     updateRoleGroups();
+  }
+
+  // --- Profil d'administration ----------------------------------------------------------
+  // Un profil d'administration a tous les droits : ses autres réglages sont ignorés par le serveur, on les masque.
+  var profileForm = document.querySelector('form[data-profile-form]');
+  var adminBox = profileForm ? profileForm.querySelector('input[name="is_admin"]') : null;
+  if (adminBox) {
+    var updateAdminParts = function () {
+      Array.prototype.forEach.call(profileForm.querySelectorAll('[data-hidden-for-admin]'), function (part) {
+        part.classList.toggle('hidden', adminBox.checked);
+      });
+    };
+    adminBox.addEventListener('change', updateAdminParts);
+    updateAdminParts();
   }
 
   // --- Agendas d'un compte ---------------------------------------------------------------
@@ -58,7 +78,7 @@
     var allLegend = document.querySelector('#id_all_teachers > legend');
     var updateAllLabel = function () {
       if (!allLegend) return;
-      var role = roleSelect ? roleSelect.value : '';
+      var role = roleSelect ? roleOf() : '';
       allLegend.textContent = allTeachers.first.getAttribute('data-label-' + role) ||
         allTeachers.first.getAttribute('data-label-default') || allLegend.textContent;
     };
@@ -104,8 +124,8 @@
       radio.addEventListener('change', markTouched);
     });
     var applyDefaults = function () {
-      if (touched || roleSelect.value === 'admin') return;
-      var professor = roleSelect.value === 'professor';
+      if (touched || roleOf() === 'admin') return;
+      var professor = roleOf() === 'professor';
       allTeachers.choose(!professor);
       var scope = newAccountForm.querySelector(
         'input[name="contacts_scope"][value="' + (professor ? 'own' : 'none') + '"]'

@@ -5,9 +5,18 @@ administrateurs. Les actions qui modifient des données n'acceptent que la méth
 """
 
 from django.urls import path
+from django.views.generic import RedirectView
 
 from administration import views_admin as views
-from administration import views_blocklist, views_guides, views_oidc, views_rgpd, views_roles, views_texts
+from administration import (
+    views_blocklist,
+    views_guides,
+    views_oidc,
+    views_preview,
+    views_rgpd,
+    views_roles,
+    views_texts,
+)
 
 urlpatterns = [
     # « À traiter » (adresse de l'ancien accueil, inchangée) et « Que voulez-vous faire ? »
@@ -18,7 +27,14 @@ urlpatterns = [
     # Comptes des agents
     path("comptes", views.users, name="users"),
     path("comptes/nouveau", views.user_create, name="user_create"),
-    path("comptes/droits-des-roles", views_roles.roles_page, name="roles"),
+    path("comptes/profils", views_roles.roles_page, name="roles"),
+    path("comptes/droits-des-roles", RedirectView.as_view(pattern_name="administration:roles", permanent=False)),
+    path("comptes/profils/nouveau", views_roles.profile_create, name="profile_create"),
+    path("comptes/profils/<slug:code>", views_roles.profile_edit, name="profile_edit"),
+    path("comptes/profils/<slug:code>/supprimer", views_roles.profile_delete, name="profile_delete"),
+    # « Voir comme » un compte ou un profil, en lecture seule (core/preview.py, version 1.2.0)
+    path("voir-comme", views_preview.preview_start, name="preview_start"),
+    path("voir-comme/fin", views_preview.preview_end, name="preview_end"),
     path("comptes/<int:pk>", views.user_edit, name="user_edit"),
     path("comptes/<int:pk>/desactiver", views.user_deactivate, name="user_deactivate"),
     path("comptes/<int:pk>/reactiver", views.user_reactivate, name="user_reactivate"),

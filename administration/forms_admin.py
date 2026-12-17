@@ -21,7 +21,7 @@ from django.utils.html import format_html
 from accounts import services as account_services
 from core.forms import AccessibleFormMixin
 from core.instruments import comparable_label, same_label
-from core.models import OutboundEmail, SecurityEvent, SiteSettings, StaffUser, Teacher
+from core.models import OutboundEmail, Profile, SecurityEvent, SiteSettings, StaffUser, Teacher
 from core.services import mail as mail_service
 
 Role = StaffUser.Role
@@ -103,6 +103,29 @@ class TeacherMultipleChoiceField(TeacherChoiceMixin, forms.ModelMultipleChoiceFi
     pass
 
 
+class ProfileSelect(forms.Select):
+    """Liste des profils : chaque choix porte le rôle qui en découle (attribut data-role), que le script de la page
+    (administration/static/administration/admin.js) lit pour n'afficher que les réglages utiles."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        profile = getattr(value, "instance", None)
+        if profile is not None:
+            option["attrs"]["data-role"] = profile.derived_role
+        return option
+
+
+class ProfileChoiceField(forms.ModelChoiceField):
+    widget = ProfileSelect
+
+    def __init__(self, *args, **kwargs):
+        kwargs["queryset"] = Profile.objects.all()
+        super().__init__(*args, **kwargs)
+
+    def label_from_instance(self, obj):
+        return obj.name
+
+
 # ---------------------------------------------------------------------------
 # Comptes des agents
 # ---------------------------------------------------------------------------
@@ -163,6 +186,7 @@ def account_snapshot(account):
     return {
         "email": account.email,
         "full_name": account.full_name,
+        "profile": account.profile.name if account.profile_id else "aucun",
         "role": account.get_role_display(),
         "teacher": account.teacher.display_name if account.teacher_id else "aucun",
         "all_teachers": "oui" if account.all_teachers else "non",
@@ -175,7 +199,9 @@ def account_snapshot(account):
 
 # Les deux familles de changements journalisées séparément.
 IDENTITY_FIELDS = ("email", "full_name")
-RIGHTS_FIELDS = ("role", "teacher", "all_teachers", "perimeter", "extra_managed", "contacts_scope", "can_edit_texts")
+RIGHTS_FIELDS = (
+    "profile", "role", "teacher", "all_teachers", "perimeter", "extra_managed", "contacts_scope", "can_edit_texts"
+)
 
 
 def snapshot_changes(before, after, fields):
@@ -258,27 +284,17 @@ class AllAgendasWidget(forms.RadioSelect):
         return False
 
 
-# Version 0.7.0-rc3 : lecteur et professeur saisissent un rendez-vous sur un créneau libre d'un agenda consulté
-# (staff.actions.booking_create) ; le reste de cet agenda reste en lecture seule pour eux.
-ROLE_MORE_HELP = (
-    "Lecteur\u00a0: consulte les agendas choisis. Professeur\u00a0: gère son agenda\u00a0; il voit ceux de ses "
-    "collègues seulement si vous les choisissez dans «\u00a0Agendas\u00a0». Lecteur et professeur peuvent "
-    "enregistrer un rendez-vous sur un créneau libre d'un agenda qu'ils consultent\u00a0; le déplacer, le modifier "
-    "ou l'annuler reste à qui gère cet agenda. Gestionnaire\u00a0: gère les rendez-vous des agendas choisis. "
-    "Administrateur\u00a0: tous les droits, y compris l'administration."
+# Version 1.2.0 : le détail de chaque profil est sur la page Comptes → Profils (administration/views_profiles.py).
+PROFILE_MORE_HELP = (
+    "Chaque profil dit, pour les rendez-vous des familles, les disponibilités et les statistiques\u00a0: Lecture ou "
+    "Modification\u00a0; et quelles coordonnées des familles la personne voit. Le profil «\u00a0Administrateur\u00a0» "
+    "donne en plus l'administration du site. Modifier un profil change aussitôt les droits de tous ses comptes."
 )
 TEACHER_MORE_HELP = (
     "Pour les autres rôles, ce choix est facultatif\u00a0: il propose seulement cet agenda en premier dans les "
     "Disponibilités, et le professeur reste prévenu des changements faits par ce compte (sauf si ce compte utilise "
     "l'adresse de notification du professeur\u00a0: c'est alors la même personne)."
 )
-CONTACTS_MORE_HELP = (
-    f"Un administrateur a besoin de «\u00a0{CONTACTS_SCOPE_LABELS[Scope.ALL]}\u00a0» pour l'export complet des "
-    "données et les «\u00a0Demandes des familles\u00a0». Un lecteur ne gère aucun rendez-vous\u00a0: pour lui, "
-    f"«\u00a0{CONTACTS_SCOPE_LABELS[Scope.NONE]}\u00a0» ou «\u00a0{CONTACTS_SCOPE_LABELS[Scope.ALL]}\u00a0»."
-)
-
-
 # Aide du « Mode de connexion » (création d'un compte, ajout d'un professeur). Version 1.1.0 : un administrateur peut
 # aussi se connecter par l'annuaire ; il reste toujours au moins un administrateur en compte local (check_admin_guard).
 # Elle ne cite que les connexions activées sur ce serveur (rien de l'annuaire si seul Microsoft l'est).
@@ -355,9 +371,8 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         fields = [
             "email",
             "full_name",
-            "role",
+            "profile",
             "teacher",
-            "contacts_scope",
             "all_teachers",
             "perimeter",
             "extra_managed",
@@ -365,15 +380,15 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         ]
         field_classes = {
             "teacher": TeacherChoiceField,
+            "profile": ProfileChoiceField,
             "perimeter": TeacherMultipleChoiceField,
             "extra_managed": TeacherMultipleChoiceField,
         }
         labels = {
             "email": "Adresse e-mail professionnelle",
             "full_name": "Nom complet",
-            "role": "Rôle",
+            "profile": "Profil",
             "teacher": "Professeur associé",
-            "contacts_scope": "Droit de voir les coordonnées des familles",
             # Audit ux-agents#7 : « Tous les professeurs » seul ne disait pas ce qui était accordé. Le titre suit le
             # rôle choisi (ALL_TEACHERS_LABELS, adapté aussi par administration/static/administration/admin.js).
             "all_teachers": "Agendas",
@@ -386,13 +401,15 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
                 "C'est l'identifiant de connexion. L'invitation à créer son mot de passe est envoyée à cette adresse."
             ),
             "full_name": "Prénom et nom, tels qu'ils apparaîtront dans l'application.",
-            # Audit bugs-fonctionnels#12 : depuis la 0.3.4, un professeur ne voit pas forcément les autres agendas.
-            # Détail de chaque rôle derrière « En savoir plus » (ROLE_MORE_HELP).
-            "role": "Ce que la personne peut faire dans l'espace agents.",
-            "teacher": "Obligatoire pour un compte Professeur\u00a0: c'est l'agenda sur lequel la personne arrive.",
-            "contacts_scope": (
-                "Un droit à part de celui de voir les agendas\u00a0: sans lui, les e-mails et téléphones des familles "
-                "restent masqués."
+            # Version 1.2.0 : les droits se règlent par profil (Comptes → Profils), coordonnées des familles comprises.
+            "profile": (
+                "Ce que la personne peut voir et modifier, élément par élément (rendez-vous, disponibilités, "
+                "coordonnées des familles, statistiques). Les profils se règlent dans Comptes → Profils."
+            ),
+            "teacher": (
+                "Obligatoire avec un profil qui modifie «\u00a0son agenda\u00a0» (professeur)\u00a0: c'est l'agenda "
+                "sur "
+                "lequel la personne arrive."
             ),
             # all_teachers : aide d'une phrase par rôle, posée dans __init__ (ALL_TEACHERS_HELP).
             "perimeter": f"À cocher avec «\u00a0{CHOSEN_AGENDAS}\u00a0».",
@@ -408,7 +425,6 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         widgets = {
             "email": forms.EmailInput(attrs={"autocomplete": "off", "autocapitalize": "off", "spellcheck": "false"}),
             "full_name": forms.TextInput(attrs={"autocomplete": "off"}),
-            "contacts_scope": forms.RadioSelect,
             "all_teachers": AllAgendasWidget,
             "perimeter": forms.CheckboxSelectMultiple,
             "extra_managed": forms.CheckboxSelectMultiple,
@@ -426,12 +442,18 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         self.acting_user = acting_user
         # État du compte AVANT toute modification : sert aux garde-fous et au journal.
         self.original = {"pk": self.instance.pk, "role": self.instance.role, "is_active": self.instance.is_active}
+        if self.instance.pk is None and not self.initial.get("profile"):
+            # Nouveau compte : le profil Lecteur (le moins de droits) est proposé, jamais l'administration.
+            self.initial["profile"] = Profile.objects.filter(is_admin=False).order_by("-order").values_list(
+                "pk", flat=True
+            ).first()
         self.before = account_snapshot(self.instance)
         self.fields["teacher"].empty_label = "Aucun"
-        self.fields["contacts_scope"].choices = list(CONTACTS_SCOPE_LABELS.items())
-        self.fields["role"].more_help = ROLE_MORE_HELP
+        self.fields["profile"].empty_label = None
+        self.fields["profile"].required = True
+        self.fields["profile"].error_messages["required"] = "Choisissez le profil de la personne."
+        self.fields["profile"].more_help = PROFILE_MORE_HELP
         self.fields["teacher"].more_help = TEACHER_MORE_HELP
-        self.fields["contacts_scope"].more_help = CONTACTS_MORE_HELP
         self._describe_all_teachers()
         # Entrée de l'annuaire trouvée par clean() à la création d'un compte de l'annuaire (sinon None).
         self.directory_entry = None
@@ -452,10 +474,13 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             )
 
     def current_role(self):
-        """Rôle à l'affichage : celui envoyé, sinon la valeur pré-remplie, sinon celui du compte."""
+        """Rôle (déduit du profil) à l'affichage : celui du profil envoyé, sinon pré-rempli, sinon celui du compte."""
         if self.is_bound:
-            return self.data.get(self.add_prefix("role"), "")
-        return self.initial.get("role") or self.instance.role
+            chosen = self.data.get(self.add_prefix("profile"), "")
+        else:
+            chosen = self.initial.get("profile") or self.instance.profile_id
+        profile = Profile.objects.filter(pk=chosen).first() if str(chosen or "").isdigit() else None
+        return profile.derived_role if profile is not None else self.instance.role
 
     def _describe_all_teachers(self):
         """Titre et aide du choix « Tous les agendas » · « Ces agendas seulement » selon le rôle (audit ux-agents#7).
@@ -521,22 +546,21 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        role = cleaned.get("role")
-        if role is None:
+        profile = cleaned.get("profile")
+        if profile is None:
             return cleaned
+        # Version 1.2.0 : le rôle et le droit aux coordonnées découlent du profil choisi (StaffUser.save les recopie) ;
+        # ils restent dans cleaned_data pour les garde-fous et la vue (preuve récente pour un accès complet).
+        role = cleaned["role"] = profile.derived_role
+        cleaned["contacts_scope"] = profile.contacts_scope
         teacher = cleaned.get("teacher")
-        scope = cleaned.get("contacts_scope")
 
-        # Cohérence entre le rôle et les autres champs.
+        # Cohérence entre le profil et les autres champs.
         if role == Role.PROFESSOR and not teacher and "teacher" not in self.errors:
             self.add_error(
-                "teacher", "Un compte Professeur doit être associé à un professeur\u00a0: choisissez son agenda."
-            )
-        if role == Role.READER and scope == Scope.OWN:
-            self.add_error(
-                "contacts_scope",
-                "Un lecteur ne gère aucun rendez-vous\u00a0: choisissez «\u00a0Aucune coordonnée\u00a0» "
-                "ou «\u00a0Toutes les coordonnées\u00a0».",
+                "teacher",
+                f"Un compte avec le profil «{NBSP}{profile.name}{NBSP}» doit être associé à un professeur\u00a0: "
+                "choisissez son agenda.",
             )
 
         # Les champs qui ne concernent pas le rôle choisi sont remis à leur valeur neutre : ainsi la base
@@ -572,7 +596,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
                     acting_user=self.acting_user,
                 )
             except GuardError as error:
-                self.add_error("role", str(error))
+                self.add_error("profile", str(error))
 
         if cleaned.get("auth_mode") == Source.LDAP:
             self._clean_directory_entry(cleaned)
@@ -665,7 +689,9 @@ class AccountFilterForm(forms.Form):
         help_text="",
         widget=forms.TextInput(attrs={"type": "search", "autocomplete": "off"}),
     )
-    role = forms.ChoiceField(label="Rôle", choices=[("", "Tous les rôles")] + Role.choices, required=False)
+    profile = forms.ModelChoiceField(
+        label="Profil", queryset=Profile.objects.all(), required=False, empty_label="Tous les profils"
+    )
     state = forms.ChoiceField(label="État", choices=STATES, required=False)
 
 

@@ -1,5 +1,6 @@
 """Outils de sécurité partagés : adresse IP réelle, limitation de débit, journal de sécurité."""
 
+import contextvars
 import datetime as dt
 import ipaddress
 import logging
@@ -101,9 +102,19 @@ def allow(key, limit, window_seconds):
     return hit(key, window_seconds) <= limit
 
 
+# Aperçu « Voir comme » en cours pendant la requête (core/preview.py) : {"real_user", "target", "label"}. Tout ce
+# qui est noté pendant l'aperçu l'est au nom de l'administrateur, avec la mention du compte ou du profil vu.
+PREVIEW = contextvars.ContextVar("resco_preview", default=None)
+
+
 def log_event(kind, request=None, user=None, **detail):
     from core.models import SecurityEvent
 
+    preview = PREVIEW.get()
+    if preview is not None:
+        if user is None or user is preview["target"] or getattr(user, "pk", None) in (0, preview["target"].pk):
+            user = preview["real_user"]
+        detail.setdefault("seen_as", preview["label"])
     ip = getattr(request, "client_ip", None) if request is not None else None
     if user is not None and not getattr(user, "pk", None):
         user = None

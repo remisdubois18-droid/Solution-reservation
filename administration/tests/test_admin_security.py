@@ -6,6 +6,7 @@ from administration.tests.admin_helpers import AdminTestCase, url
 from administration.views_admin import SECURITY_LOG_SIZE, detail_lines, format_value
 from core import security, timeutils
 from core.models import SecurityEvent
+from core.tests.factories import with_profile
 
 
 def make_event(kind="login_success", minutes_ago=0, **extra):
@@ -86,13 +87,15 @@ class SecurityLogTests(AdminTestCase):
     def test_un_changement_de_droits_apparait_en_ancien_vers_nouveau(self):
         self.client.post(
             url("user_edit", pk=self.agent.pk),
-            {
-                "email": self.agent.email,
-                "full_name": self.agent.full_name,
-                "role": "manager",
-                "contacts_scope": "none",
-                "all_teachers": "on",
-            },
+            with_profile(
+                {
+                    "email": self.agent.email,
+                    "full_name": self.agent.full_name,
+                    "role": "manager",
+                    "contacts_scope": "none",
+                    "all_teachers": "on",
+                }
+            ),
         )
         html = self.client.get(url("security")).content.decode()
         self.assertIn("Droits d&#x27;un compte modifiés", html)

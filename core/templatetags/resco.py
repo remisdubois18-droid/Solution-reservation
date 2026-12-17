@@ -236,6 +236,24 @@ def staff_session_timer(context):
 
 
 @register.simple_tag
+def staff_menu_rights(request):
+    """Ce que le menu de l'espace agents propose selon le profil du compte (version 1.2.0) : nom du profil (pastille
+    en haut à droite), page Disponibilités (« Disponibilités » en Modification sur au moins un agenda), Rapports
+    (« Statistiques » au moins en Lecture). Chaque page revérifie elle-même les droits."""
+    from core import permissions  # import local : core.permissions importe les modèles
+
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        return {"profile_name": "", "availability": False, "reports": False}
+    profile = permissions.profile_of(user)
+    return {
+        "profile_name": profile.name,
+        "availability": profile.availability == profile.Level.WRITE,
+        "reports": permissions.can_view_reports(user),
+    }
+
+
+@register.simple_tag
 def sees_only_own_agendas(user):
     """Vrai si l'agent ne voit que les agendas qu'il gère (professeur limité à son agenda, réglage par défaut depuis
     la version 0.3.4) : la note du menu ne lui parle pas alors des agendas de ses collègues (audit ux-agents#11)."""

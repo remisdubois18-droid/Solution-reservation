@@ -15,12 +15,33 @@ sont la seule source de vérité sur « qui voit quoi » et « qui modifie quoi 
   créneau libre depuis la version 0.7.0-rc3).
 - Coordonnées (e-mail, téléphone) : habilitation distincte —
   aucune / celles des rendez-vous qu'il gère / toutes celles qu'il voit.
+
+Version 1.2.0 : ces règles se règlent par PROFIL (core.models.Profile, Administration → Comptes → Profils). Les
+quatre profils de départ redonnent exactement les quatre rôles ci-dessus. Pour chaque élément, Lecture ou
+Modification : rendez-vous des familles, disponibilités (et créneaux personnels, catégories, rappels), statistiques ;
+plus l'annulation en masse, les agendas concernés par la modification (tous ceux qu'il voit, ou « son agenda et ceux
+qu'il gère en plus », comme un professeur) et l'administration du site. Le rôle du compte (StaffUser.role) est
+déduit du profil : « professeur » = agendas « le sien », « administrateur » = administration du site.
 """
 
-from core.models import StaffUser, Teacher
+from core.models import DEFAULT_PROFILES, PROFILE_RIGHTS, Profile, StaffUser, Teacher
 
 Role = StaffUser.Role
 Scope = StaffUser.ContactsScope
+Level = Profile.Level
+
+
+def profile_of(user):
+    """Profil d'un compte. Une ligne sans profil (écrite par une version précédente du code, retour arrière) garde
+    les droits de son rôle : profil de départ de ce rôle, non enregistré."""
+    if getattr(user, "profile_id", None):
+        return user.profile
+    base = DEFAULT_PROFILES.get(getattr(user, "role", None), DEFAULT_PROFILES[Role.READER])
+    return Profile(
+        name=base["name"],
+        contacts_scope=getattr(user, "contacts_scope", Scope.NONE),
+        **{key: base[key] for key in PROFILE_RIGHTS},
+    )
 
 
 def _active(user):
@@ -52,20 +73,44 @@ def visible_teacher_ids(user):
     return ids
 
 
-def managed_teacher_ids(user):
-    """Ensemble des identifiants de professeurs dont l'agent gère les rendez-vous."""
+def _own_teacher_ids(user):
+    """Son agenda (professeur associé) et ceux qu'il gère en plus."""
+    ids = set(user.extra_managed.values_list("id", flat=True))
+    if user.teacher_id:
+        ids.add(user.teacher_id)
+    return ids
+
+
+def _modifiable_teacher_ids(user, element, visible=None, own=None):
+    """Agendas sur lesquels l'agent a « Modification » pour cet élément du profil (bookings ou availability).
+    `visible`, `own` : agendas qu'il voit, et les siens, s'ils sont déjà calculés (une requête de moins)."""
     if not _active(user):
         return set()
-    if user.role == Role.ADMIN:
-        return set(Teacher.objects.values_list("id", flat=True))
-    if user.role == Role.MANAGER:
-        return visible_teacher_ids(user)
-    if user.role == Role.PROFESSOR:
-        ids = set(user.extra_managed.values_list("id", flat=True))
-        if user.teacher_id:
-            ids.add(user.teacher_id)
-        return ids
-    return set()
+    profile = profile_of(user)
+    if getattr(profile, element) != Level.WRITE:
+        return set()
+    if profile.agendas == Profile.Agendas.OWN and user.role != Role.ADMIN:
+        return set(own) if own is not None else _own_teacher_ids(user)
+    # Administrateur : tous les agendas, qui sont aussi ceux qu'il voit ; sinon, ceux qu'il voit.
+    return set(visible) if visible is not None else visible_teacher_ids(user)
+
+
+def managed_teacher_ids(user):
+    """Ensemble des identifiants de professeurs dont l'agent gère les rendez-vous (« Rendez-vous des familles » en
+    Modification, sur les agendas que son profil lui fait modifier)."""
+    return _modifiable_teacher_ids(user, "bookings")
+
+
+def availability_teacher_ids(user):
+    """Agendas dont l'agent modifie les disponibilités, les créneaux personnels, les catégories et les rappels
+    (« Disponibilités » en Modification)."""
+    return _modifiable_teacher_ids(user, "availability")
+
+
+def organized_teacher_ids(user):
+    """Agendas que l'agent organise : il y modifie les rendez-vous OU les disponibilités (catégories de l'agenda,
+    rappels, page « Que voulez-vous faire ? »)."""
+    return managed_teacher_ids(user) | availability_teacher_ids(user)
 
 
 def can_view_teacher(user, teacher_id):
@@ -99,15 +144,21 @@ def can_edit_contacts(user, booking):
 
 
 def can_manage_availability(user, teacher_id):
-    return can_manage_teacher(user, teacher_id)
+    return teacher_id in availability_teacher_ids(user)
 
 
 def can_view_reports(user):
-    return _active(user)
+    return _active(user) and profile_of(user).reports != Level.NONE
 
 
 def can_build_reports(user):
-    return _active(user) and user.role in (Role.ADMIN, Role.MANAGER)
+    return _active(user) and profile_of(user).reports == Level.WRITE
+
+
+def can_bulk_cancel(user):
+    """Annuler plusieurs rendez-vous en une fois (sur les agendas dont il gère les rendez-vous)."""
+    profile = profile_of(user) if _active(user) else None
+    return profile is not None and profile.bookings == Level.WRITE and profile.bulk_cancel
 
 
 class PermissionSnapshot:
@@ -116,7 +167,14 @@ class PermissionSnapshot:
     def __init__(self, user):
         self.user = user
         self.visible = visible_teacher_ids(user)
-        self.managed = managed_teacher_ids(user)
+        own = None
+        if _active(user) and profile_of(user).agendas == Profile.Agendas.OWN:
+            own = _own_teacher_ids(user)
+        self.managed = _modifiable_teacher_ids(user, "bookings", self.visible, own)
+        # Version 1.2.0 : agendas dont il modifie les disponibilités (créneaux, fermetures, créneaux personnels), et
+        # agendas qu'il organise (l'un OU l'autre : catégories, rappels, déplacer ou dupliquer un élément).
+        self.availability = _modifiable_teacher_ids(user, "availability", self.visible, own)
+        self.organizes = self.managed | self.availability
         self.scope = user.contacts_scope if _active(user) else Scope.NONE
 
     def can_view(self, booking):
@@ -124,6 +182,15 @@ class PermissionSnapshot:
 
     def can_manage(self, booking):
         return booking.teacher_id in self.managed
+
+    def manages_kind(self, kind, teacher_id):
+        """Peut-il modifier un élément de l'agenda de ce type (core.services.categories : BOOKING, OPENING,
+        CLOSURE, PERSONAL) ? Un rendez-vous suit « Rendez-vous des familles », le reste « Disponibilités »."""
+        return teacher_id in (self.managed if kind == "booking" else self.availability)
+
+    def kind_teachers(self, kind):
+        """Agendas où il peut modifier ce type d'élément."""
+        return self.managed if kind == "booking" else self.availability
 
     def can_view_contacts(self, booking):
         if booking.teacher_id not in self.visible:

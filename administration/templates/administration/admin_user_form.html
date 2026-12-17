@@ -37,7 +37,7 @@ connexion » (élément details, sans script).
 
       <section class="panel panel-padded account-actions" id="que-faire" aria-labelledby="actions-title">
         <h2 id="actions-title">Que faire pour ce compte&nbsp;?</h2>
-        {% if can_unlock or can_invite or can_send_phone_activation or can_reset_mfa or can_password_link or can_deactivate or can_reactivate %}
+        {% if can_unlock or can_invite or can_send_phone_activation or can_reset_mfa or can_password_link or can_deactivate or can_reactivate or can_preview %}
           <ul class="action-list">
             {% if can_unlock %}
               <li>
@@ -75,6 +75,12 @@ connexion » (élément details, sans script).
               <li>
                 <div><strong>Réinitialiser le mot de passe</strong><p>Mot de passe oublié&nbsp;: la personne reçoit un lien pour en choisir un nouveau. Vous ne voyez jamais ce mot de passe.</p></div>
                 <form method="post" action="{% url 'administration:user_password_link' pk=account.pk %}">{% csrf_token %}<button class="button secondary" type="submit">Réinitialiser le mot de passe</button></form>
+              </li>
+            {% endif %}
+            {% if can_preview %}
+              <li>
+                <div><strong>Voir l'outil comme cette personne</strong><p>Vous voyez l'espace agents exactement comme elle, avec son profil et ses agendas, en lecture seule&nbsp;: rien ne peut être modifié. Un bandeau rappelle l'aperçu sur chaque page, avec le bouton «&nbsp;Revenir à mon compte&nbsp;». L'aperçu est noté dans le journal de sécurité.</p></div>
+                <form method="post" action="{% url 'administration:preview_start' %}">{% csrf_token %}<input type="hidden" name="compte" value="{{ account.pk }}"><input type="hidden" name="next" value="{% url 'administration:user_edit' pk=account.pk %}"><button class="button secondary" type="submit">Voir comme {{ account.full_name }}</button></form>
               </li>
             {% endif %}
             {% if can_reactivate %}
@@ -162,9 +168,9 @@ connexion » (élément details, sans script).
       {% endif %}
 
       <section class="form-section" aria-labelledby="role-title">
-        {% if account %}<h3 id="role-title">Rôle</h3>{% else %}<h2 id="role-title">Rôle</h2>{% endif %}
-        {% include "administration/admin_field.html" with field=form.role %}
-        <p class="form-note">Ce que chaque rôle peut voir, ajouter, modifier ou supprimer&nbsp;: <a href="{% url 'administration:roles' %}">droits de chaque rôle</a>.</p>
+        {% if account %}<h3 id="role-title">Profil</h3>{% else %}<h2 id="role-title">Profil</h2>{% endif %}
+        {% include "administration/admin_field.html" with field=form.profile %}
+        <p class="form-note">Ce que chaque profil peut lire ou modifier, élément par élément&nbsp;: <a href="{% url 'administration:roles' %}">page Profils</a>.</p>
         {% include "administration/admin_field.html" with field=form.teacher %}
       </section>
 
@@ -181,11 +187,6 @@ connexion » (élément details, sans script).
           {% include "administration/admin_field.html" with field=form.extra_managed %}
         </div>
         <p class="form-note" data-visible-for="admin">Pour un administrateur&nbsp;: tous les agendas sont visibles et modifiables, sans réglage.</p>
-      </section>
-
-      <section class="form-section" aria-labelledby="contacts-title">
-        {% if account %}<h3 id="contacts-title">Coordonnées des familles</h3>{% else %}<h2 id="contacts-title">Coordonnées des familles</h2>{% endif %}
-        {% include "administration/admin_field.html" with field=form.contacts_scope %}
       </section>
 
       {# Administrateurs seulement : pour un autre rôle, la case est décochée à l'enregistrement (forms_admin.py). #}

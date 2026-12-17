@@ -181,7 +181,7 @@ def grants_full_access(role, contacts_scope):
 
 
 FULL_ACCESS_LEAD = (
-    "Vous donnez le rôle Administrateur ou l'accès à toutes les coordonnées des familles. Ces droits permettent de "
+    "Vous donnez un profil d'administration ou l'accès à toutes les coordonnées des familles. Ces droits permettent de "
     "voir et d'exporter les données de tous les élèves."
 )
 # Changement d'adresse : les liens personnels (invitation, mot de passe, activation du téléphone, « mot de passe

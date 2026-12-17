@@ -18,6 +18,7 @@ from accounts.tests.helpers import clock_at, code_for
 from accounts.tests.oidc_helpers import OidcTestCase, events, make_oidc_agent, query_of
 from accounts.tests.oidc_provider import TENANT_ID
 from core.models import StaffUser
+from core.tests.factories import with_profile
 
 OTHER_ID = f"oid:12345678-1234-4234-8234-123456789012@{TENANT_ID}"
 
@@ -145,7 +146,7 @@ class AdminRaceTests(OidcTestCase):
             mock.patch("administration.forms_admin.find_oidc_id", return_value=self.provider.external_id()),
             mock.patch.object(services, "switch_auth_source", side_effect=IntegrityError("staffuser_external_id")),
         ):
-            response = self.client.post(reverse("administration:user_create"), data)
+            response = self.client.post(reverse("administration:user_create"), with_profile(data))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["form"].errors["oidc_subject"], [services.OIDC_ID_ALREADY_LINKED])
         self.assertFalse(StaffUser.objects.filter(email="nouveau@example.invalid").exists())

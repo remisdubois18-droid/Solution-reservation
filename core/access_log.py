@@ -17,6 +17,7 @@ staff/display.py) ou `record` (cas particuliers), puis ajouter un test qui écho
 """
 
 from core.models import DataAccessLog
+from core.security import PREVIEW
 
 Kind = DataAccessLog.Kind
 
@@ -24,6 +25,9 @@ Kind = DataAccessLog.Kind
 def record(request, kind, references=(), count=None):
     """Écrit une consultation de l'agent connecté. `count` : nombre de lignes (par défaut, celui des références)."""
     user = getattr(request, "user", None)
+    preview = PREVIEW.get()
+    if preview is not None:
+        user = preview["real_user"]  # aperçu « Voir comme » (core/preview.py) : c'est l'administrateur qui voit
     if user is None or not getattr(user, "pk", None):
         return None
     if getattr(request, "method", "") == "HEAD":  # outil de contrôle de liens : rien n'est montré à personne

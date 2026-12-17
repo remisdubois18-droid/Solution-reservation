@@ -55,15 +55,16 @@ HOURLY_FAMILY_EMAILS = 300
 
 
 def refuse_unless_allowed(request):
-    """Page 403 si l'agent n'est ni gestionnaire ni administrateur ; sinon None."""
-    if request.user.role in (Role.ADMIN, Role.MANAGER):
+    """Page 403 si le profil de l'agent ne permet pas d'annuler plusieurs rendez-vous en une fois ; sinon None."""
+    if permissions.can_bulk_cancel(request.user):
         return None
     security.log_event("staff_action_refused", request, user=request.user, action="bulk_cancel")
     return message_page(
         request,
         403,
         "Action réservée",
-        "L'annulation en masse est réservée aux gestionnaires et aux administrateurs.",
+        "Votre profil ne permet pas d'annuler plusieurs rendez-vous en une fois. Demandez ce droit à un "
+        "administrateur.",
         nav_section="bookings",
     )
 

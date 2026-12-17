@@ -80,7 +80,7 @@ def agenda_display(request):
     category_list = categories.visible_to(request.user)
     category_colors = categories.agent_colors(request.user)
     # Son des rappels : seulement pour un agent qui peut en choisir (il gère un agenda).
-    reminders = bool(permissions_of(request).managed)
+    reminders = bool(permissions_of(request).organizes)
     form_options = {
         "several_agendas": several_agendas,
         "reminders": reminders,

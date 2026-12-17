@@ -124,7 +124,7 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_
         return [], []
     items = []
     for opening in openings:
-        managed = opening.teacher_id in snapshot.managed
+        managed = opening.teacher_id in snapshot.availability
         items.append(
             OpeningItem(
                 teacher_name=shown[opening.teacher_id].display_name,
@@ -153,7 +153,7 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_
         if not teacher.active:
             continue  # professeur qui ne propose plus de rendez-vous en ligne : aucun créneau libre à montrer
         # Saisie directe : tout agenda consulté (version 0.7.0-rc3) ; « Que voulez-vous faire ? » : qui le gère.
-        manages = teacher_pk in snapshot.managed
+        manages = teacher_pk in snapshot.organizes
         by_day = availability.free_slots_by_day(teacher, monday, monday + dt.timedelta(days=6), now=now)
         for day, slots in sorted(by_day.items()):
             for slot in slots:

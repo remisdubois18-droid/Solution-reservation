@@ -13,7 +13,7 @@ from django.urls import reverse
 from administration.tests.admin_helpers import AdminTestCase, login, messages_of, url
 from core import site_texts
 from core.models import SecurityEvent, SiteText, StaffUser
-from core.tests.factories import make_user
+from core.tests.factories import make_user, with_profile
 
 Role = StaffUser.Role
 NBSP = "\u00a0"
@@ -29,14 +29,16 @@ def text_of(response):
 
 def admin_account_data(account, **extra):
     """Envoi du formulaire « Identité et droits » d'un compte d'administrateur, sans rien changer d'autre."""
-    return {
-        "email": account.email,
-        "full_name": account.full_name,
-        "role": "admin",
-        "contacts_scope": "all",
-        "all_teachers": "on",
-        **extra,
-    }
+    return with_profile(
+        {
+            "email": account.email,
+            "full_name": account.full_name,
+            "role": "admin",
+            "contacts_scope": "all",
+            "all_teachers": "on",
+            **extra,
+        }
+    )
 
 
 class SansLeDroitTests(AdminTestCase):
@@ -127,6 +129,7 @@ class DroitDansLaFicheDuCompteTests(AdminTestCase):
             "all_teachers": "on",
             "can_edit_texts": "on",
         }
+        data = with_profile(data)
         self.assertEqual(self.client.post(url("user_edit", pk=manager.pk), data).status_code, 302)
         manager.refresh_from_db()
         self.assertFalse(manager.can_edit_texts)
