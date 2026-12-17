@@ -39,6 +39,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 - **Procédure d'exploitation en Word**, modifiable : le kit contient la procédure validée par la DSI,
   `PRJ-RESCO-Procedure-Exploitation-v1.0.docx` (étapes A, C, B, D, E, F), à la place du dossier en PDF.
+- **Premier administrateur jamais pré-rempli** : son adresse e-mail et son nom ne sont plus gardés par
+  `deploy/desinstaller.sh` (ni lus sur l'installation en place) et ne sont plus proposés entre crochets par
+  l'assistant, même s'ils sont dans un fichier gardé par une version précédente ; ils se tapent à chaque installation.
 - **Un administrateur peut être relié à l'annuaire ou au compte Microsoft** : à la création du compte, en le reliant
   ensuite, ou en nommant administrateur un compte déjà relié. Règle qui remplace « un administrateur est toujours un
   compte local » : il reste toujours **au moins un administrateur actif en compte local**, le compte de secours si

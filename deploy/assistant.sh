@@ -261,6 +261,9 @@ lire_reglages_gardes() {
         valeur="$(trim "${ligne#*=}")"
         if [[ " ${REPONSES_SECRETES[*]} " == *" $cle "* ]]; then
             continue
+        elif [[ "$cle" == ADMIN_EMAIL || "$cle" == ADMIN_NOM ]]; then
+            # Jamais pré-remplis (adresse et nom d'une personne), même dans un fichier d'une version précédente.
+            continue
         elif [[ -n "$en_place" && "$cle" == ANNUAIRE* ]]; then
             continue
         elif [[ "$cle" == "ANNUAIRE_FILTRE" ]]; then

@@ -16,7 +16,7 @@
 #      certificat et la clé de confiance des livraisons ;
 #   3. réglages gardés : fichier 0600 SANS AUCUN secret (mots de passe, clés, secret Microsoft), au format du fichier
 #      de réponses de l'assistant (relu sans erreur par --reponses), avec le nom du site, les réseaux, le certificat,
-#      le relais d'envoi, l'annuaire (autorité copiée à côté), le premier administrateur et les réglages ajoutés ;
+#      le relais d'envoi, l'annuaire (autorité copiée à côté) et les réglages ajoutés ; jamais le premier administrateur ;
 #   4. options --garder-sauvegardes, --supprimer-certificat (Let's Encrypt compris) et --ne-rien-garder ; base sur un
 #      autre serveur jamais supprimée ; frontal repris tel quel ; certificat temporaire supprimé (sans toucher à
 #      celui de Let's Encrypt) ;
@@ -350,8 +350,8 @@ obtenu="$(valeur ANNUAIRE)|$(valeur ANNUAIRE_ADRESSE)|$(valeur ANNUAIRE_IP)|$(va
     ok "annuaire, sans le mot de passe du compte de service ; autorité copiée à côté" || fail "annuaire : $obtenu"
 [[ "$(valeur ANNUAIRE_FILTRE)" == "(&(objectCategory=person)(memberOf=CN=Rendevo,OU=Groupes,DC=ville,DC=local))" ]] &&
     ok "filtre de l'annuaire relu à l'identique" || fail "filtre : $(valeur ANNUAIRE_FILTRE)"
-[[ "$(valeur ADMIN_EMAIL)|$(valeur ADMIN_NOM)" == "admin@ville.fr|Camille Durand" ]] && ok "premier administrateur" ||
-    fail "administrateur : $(valeur ADMIN_EMAIL)"
+! grep -qE '^ADMIN_(EMAIL|NOM)=' "$GARDES" && ! grep -q 'admin@ville.fr' "$GARDES" &&
+    ok "premier administrateur jamais gardé (jamais pré-rempli)" || fail "administrateur gardé : $(grep '^ADMIN' "$GARDES")"
 [[ "$(valeur CONTACT_TELEPHONE)|$(valeur CONTACT_EMAIL)" == "04 70 00 00 00|accueil@conservatoire.fr" ]] &&
     ok "coordonnées du conservatoire" || fail "coordonnées : $(grep '^CONTACT' "$GARDES")"
 [[ "$(valeur RESCO_BACKUP_KEEP_DAILY)|$(valeur RESCO_LICENSEE_NAME)" == "20|Ville de Montluçon" ]] &&
@@ -379,7 +379,7 @@ assistant 'PREPARATION=1; REP[SMTP_MOT_DE_PASSE]=tape; REP[ANNUAIRE_MOT_DE_PASSE
     for c in DOMAINE RESEAU_ADMIN PARE_FEU RESEAU_SUPERVISION SERVEURS_NTP CERTIFICAT CERTIFICAT_FULLCHAIN SMTP_HOTE SMTP_PORT \
         MAIL_EXPEDITEUR ANNUAIRE ANNUAIRE_ADRESSE ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_FILTRE ANNUAIRE_SEUIL ADMIN_EMAIL ADMIN_NOM \
         CONTACT_TELEPHONE CONTACT_EMAIL; do
-        printf "%s=%s\n" "$c" "${REP[$c]}"; done
+        printf "%s=%s\n" "$c" "${REP[$c]:-}"; done
     for c in "${!GARDES[@]}"; do printf "garde:%s\n" "$c"; done'
 attendu="rc=0
 DOMAINE=reservation.ville.fr
@@ -398,8 +398,8 @@ ANNUAIRE_IP=192.0.2.10
 ANNUAIRE_AUTORITE=$S/root/rendevo-annuaire-ca.pem
 ANNUAIRE_FILTRE=(&(objectCategory=person)(memberOf=CN=Rendevo,OU=Groupes,DC=ville,DC=local))
 ANNUAIRE_SEUIL=5
-ADMIN_EMAIL=admin@ville.fr
-ADMIN_NOM=Camille Durand
+ADMIN_EMAIL=
+ADMIN_NOM=
 CONTACT_TELEPHONE=04 70 00 00 00
 CONTACT_EMAIL=accueil@conservatoire.fr"
 [[ "$(grep -v '^garde:' <<<"$OUT")" == "$attendu" ]] && ok "chaque réponse gardée est proposée par défaut" ||
@@ -420,6 +420,13 @@ OUT="$(RESCO_ENV_FILE="$WORK/reinstalle.env" RESCO_REGLAGES_GARDES="$GARDES" RES
 grep -qx 'RESCO_BACKUP_KEEP_DAILY=35' "$WORK/reinstalle.env" && grep -qx "RESCO_LICENSEE_NAME=Ville de Montluçon" "$WORK/reinstalle.env" &&
     ok "réglages ajoutés recopiés ; une valeur déjà enregistrée n'est pas remplacée" || fail "recopie : $(cat "$WORK/reinstalle.env") $OUT"
 
+# Fichier gardé par une version précédente, avec le premier administrateur : jamais proposé.
+printf 'SMTP_HOTE=relais.ville.fr\nADMIN_EMAIL=admin@ville.fr\nADMIN_NOM=Camille Durand\n' >"$WORK/ancien-garde.conf"
+OUT="$(RESCO_REGLAGES_GARDES="$WORK/ancien-garde.conf" bash -c '. "$1/deploy/assistant.sh"; lire_reglages_gardes >/dev/null 2>&1
+    printf "%s|%s|%s" "${GARDES[SMTP_HOTE]:-}" "${GARDES[ADMIN_EMAIL]:-}" "${GARDES[ADMIN_NOM]:-}"' _ "$REPO" 2>&1)"
+[[ "$OUT" == "relais.ville.fr||" ]] && ok "ancien fichier gardé : administrateur ignoré, jamais pré-rempli" ||
+    fail "ancien fichier gardé : $OUT"
+
 OUT="$(TLS="$S/tls" RESCO_TLS_DIR="$S/tls" RESCO_USER=root bash -c '. "$1/deploy/assistant.sh"
     REP[DOMAINE]=reservation.ville.fr; REP[CERTIFICAT_FULLCHAIN]="$TLS/fullchain.pem"; REP[CERTIFICAT_CLE]="$TLS/privkey.pem"
     chmod 0640 "$TLS/privkey.pem"; installer_certificat_dsi' _ "$REPO" 2>&1)"; RC=$?
@@ -439,15 +446,16 @@ done
     ! grep -q DROP "$NOTES/sql" 2>/dev/null &&
     ok "--reglages-seulement : rien n'est supprimé, ni le fichier gardé ni l'autorité copiés" ||
     fail "--reglages-seulement ($RC) : manquent :$restes ; $OUT"
-[[ "$(sed -n 's/^SMTP_HOTE=//p' "$EN_PLACE")" == "relais.ville.fr" && "$(sed -n 's/^ADMIN_EMAIL=//p' "$EN_PLACE")" == "admin@ville.fr" &&
+[[ "$(sed -n 's/^SMTP_HOTE=//p' "$EN_PLACE")" == "relais.ville.fr" &&
     "$(sed -n 's/^ANNUAIRE_AUTORITE=//p' "$EN_PLACE")" == "$S/etc/resco/ldap-ca.pem" ]] && ! grep -q 'valeur-secrete' "$EN_PLACE" &&
-    ok "--reglages-seulement : relais, administrateur, autorité en place, aucun mot de passe" || fail "réglages en place : $(cat "$EN_PLACE")"
+    ! grep -q '^ADMIN_' "$EN_PLACE" &&
+    ok "--reglages-seulement : relais, autorité en place ; ni administrateur ni mot de passe" || fail "réglages en place : $(cat "$EN_PLACE")"
 
 # Contrôleur trouvé par le DNS (aucune ligne de l'assistant dans /etc/hosts) : les réglages sont écrits quand même.
 grep -vF "$MARK_HOSTS" "$S/hosts" >"$WORK/hosts.sans" && cat "$WORK/hosts.sans" >"$S/hosts"
 rm -f "$EN_PLACE"
 OUT="$(faux_serveur "$REPO/deploy/desinstaller.sh" --reglages-seulement "$EN_PLACE" </dev/null 2>&1)"; RC=$?
-[[ "$RC" -eq 0 ]] && grep -qx 'ANNUAIRE=oui' "$EN_PLACE" && grep -qx 'ANNUAIRE_IP=' "$EN_PLACE" && grep -q '^ADMIN_EMAIL=' "$EN_PLACE" &&
+[[ "$RC" -eq 0 ]] && grep -qx 'ANNUAIRE=oui' "$EN_PLACE" && grep -qx 'ANNUAIRE_IP=' "$EN_PLACE" &&
     ok "--reglages-seulement sans ligne du contrôleur dans /etc/hosts : réglages écrits, adresse vide" ||
     fail "sans ligne dans /etc/hosts ($RC) : $OUT $(cat "$EN_PLACE" 2>/dev/null)"
 installer_faux_serveur
@@ -461,9 +469,9 @@ assistant_installe 'for c in SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR MAIL_EXPEDITEU
         printf "%s=%s\n" "$c" "${GARDES[$c]:-}"; done; for c in "${!GARDES[@]}"; do printf "garde:%s\n" "$c"; done
     printf "lus=%s\n" "$GARDES_LUS"'
 [[ "$OUT" == *"Rendevo est déjà installé : ses réglages sont proposés entre crochets"* && "$OUT" == *"SMTP_HOTE=relais.ville.fr"* &&
-    "$OUT" == *"SMTP_PORT=587"* && "$OUT" == *"SMTP_UTILISATEUR=rendevo"* && "$OUT" == *"ADMIN_EMAIL=admin@ville.fr"* &&
+    "$OUT" == *"SMTP_PORT=587"* && "$OUT" == *"SMTP_UTILISATEUR=rendevo"* && "$OUT" == *"ADMIN_EMAIL="$'\n'* && "$OUT" != *"admin@ville.fr"* &&
     "$OUT" == *"CONTACT_EMAIL=accueil@conservatoire.fr"* && "$OUT" == *"lus=0"* ]] &&
-    ok "relance sur un serveur installé : relais, expéditeur, administrateur, coordonnées proposés" ||
+    ok "relance sur un serveur installé : relais, expéditeur, coordonnées proposés ; administrateur jamais pré-rempli" ||
     fail "relance : $OUT"
 grep -qE '^garde:(ANNUAIRE|SMTP_MOT_DE_PASSE)' <<<"$OUT" && fail "annuaire ou mot de passe repris des réglages en place : $OUT" ||
     ok "relance : ni l'annuaire (déjà proposé par ses questions) ni aucun mot de passe repris"

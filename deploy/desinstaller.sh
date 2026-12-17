@@ -22,7 +22,8 @@
 #     automatiques, durée maximale du journal système (il contient encore des adresses IP notées par l'application :
 #     elles s'effacent ainsi d'elles-mêmes) ; les paquets Debian (PostgreSQL, nginx, Python) ;
 #   - les réglages SANS secret (nom du site, relais de la DSI, réseaux, certificat, relais d'envoi sans son mot de
-#     passe, annuaire sans le mot de passe du compte de service, premier administrateur, réglages ajoutés à la main)
+#     passe, annuaire sans le mot de passe du compte de service, réglages ajoutés à la main ; jamais l'adresse
+#     ni le nom du premier administrateur)
 #     dans /root/rendevo-reglages-gardes.conf, et le certificat de l'autorité de l'annuaire dans
 #     /root/rendevo-annuaire-ca.pem : deploy/assistant.sh les propose pour réinstaller sans tout retaper, sauf les
 #     mots de passe ;
@@ -140,11 +141,6 @@ reseaux_supervision() {
     } | grep -vxE '127\.0\.0\.1|::1' | awk '!vu[$0]++' | paste -sd, -
 }
 
-# premier_administrateur BASE : « adresse|nom » du plus ancien compte administrateur local actif, ou rien.
-premier_administrateur() {
-    sql "$1" "SELECT email, full_name FROM core_staffuser WHERE is_active AND role = 'admin' AND auth_source = 'local' ORDER BY created_at, id LIMIT 1"
-}
-
 # coordonnees_conservatoire BASE : « e-mail|téléphone » de contact du conservatoire (Paramètres), ou rien.
 coordonnees_conservatoire() {
     sql "$1" "SELECT contact_email, contact_phone FROM core_sitesettings WHERE id = 1"
@@ -154,7 +150,7 @@ coordonnees_conservatoire() {
 # installé ; le certificat de l'autorité de l'annuaire est copié à côté. Format : celui du fichier de réponses de
 # l'assistant (deploy/assistant.sh --modele), plus les réglages supplémentaires RESCO_…=valeur.
 ecrire_reglages_gardes() {
-    local fichier="$1" base="$2" site site_nginx frontal admin contact cle autorite nom ip
+    local fichier="$1" base="$2" site site_nginx frontal contact cle autorite nom ip
     site="$(nom_du_site)"
     site_nginx="$(frontal_site_nginx || true)"
     frontal=""
@@ -222,11 +218,7 @@ EOF
         else
             printf 'ANNUAIRE=non\n'
         fi
-        admin=""
-        if [[ "$base" == "1" ]]; then admin="$(premier_administrateur "$(reglage RESCO_DB_NAME | grep . || echo resco)")"; fi
-        if [[ "$admin" == *"|"* ]]; then
-            printf 'ADMIN_EMAIL=%s\nADMIN_NOM=%s\n' "${admin%%|*}" "${admin#*|}"
-        fi
+        # Jamais l'adresse ni le nom du premier administrateur : ils ne sont jamais pré-remplis à la réinstallation.
         contact=""
         if [[ "$base" == "1" ]]; then contact="$(coordonnees_conservatoire "$(reglage RESCO_DB_NAME | grep . || echo resco)")"; fi
         if [[ "$contact" == *"|"* ]]; then
