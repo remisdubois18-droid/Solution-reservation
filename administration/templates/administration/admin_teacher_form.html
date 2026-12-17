@@ -62,6 +62,12 @@ genre du professeur n'est pas connu.
           <p>Le professeur reçoit un compte pour voir et gérer ses rendez-vous (confirmer, déplacer, annuler). Il est créé en même temps que le professeur. Si la personne a déjà un compte (même adresse e-mail), la page propose de lui relier ce professeur.</p>
           {% include "administration/admin_field.html" with field=form.account_email %}
           {% if form.existing_account %}{% include "administration/admin_field.html" with field=form.link_account %}{% endif %}
+          {% if form.asks_auth_mode %}
+            {# Version 1.0.0 : mode de connexion du nouveau compte (local, annuaire, Microsoft), comme « Créer un compte ». Ignoré pour un compte existant relié. #}
+            {% include "administration/admin_field.html" with field=form.auth_mode %}
+            {% if form.directory_address %}{% include "administration/admin_field.html" with field=form.directory_address %}{% endif %}
+            {% if form.oidc_subject %}{% include "administration/admin_field.html" with field=form.oidc_subject %}{% endif %}
+          {% endif %}
           {% include "administration/admin_field.html" with field=form.account_all_teachers %}
           {% include "administration/admin_field.html" with field=form.account_contacts %}
         </section>

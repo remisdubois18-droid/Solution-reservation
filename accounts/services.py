@@ -65,13 +65,11 @@ from core.models import (
 from core.services import mail
 
 # Messages des refus (ValueError) : ils peuvent être affichés tels quels à l'administrateur.
-ADMIN_MUST_BE_LOCAL = (
-    "Un administrateur doit avoir un compte local : c'est le compte de secours si l'annuaire tombe en panne."
-)
+# Choix du propriétaire (version 1.0.0) : un administrateur peut se connecter par l'annuaire ou par Microsoft. Le
+# compte de secours reste garanti autrement : il reste toujours au moins UN administrateur local actif
+# (last_local_admin, vérifié ici à la bascule et par administration.forms_admin.check_admin_guard). Le message du refus
+# ne cite que les connexions activées sur ce serveur : last_local_admin_message().
 DIRECTORY_DISABLED = "La connexion par l'annuaire de la collectivité n'est pas activée sur ce serveur."
-ADMIN_MUST_BE_LOCAL_OIDC = (
-    "Un administrateur doit avoir un compte local : c'est le compte de secours si Microsoft est injoignable."
-)
 OIDC_DISABLED = "La connexion par le compte Microsoft de la collectivité n'est pas activée sur ce serveur."
 OIDC_ID_ALREADY_LINKED = "Ce compte Microsoft est déjà relié à un autre compte de l'application."
 BAD_OIDC_ID = "Identifiant du compte Microsoft absent ou mal formé."
@@ -86,6 +84,35 @@ NO_LOCAL_PASSWORD = (
 
 # Champs TOTP effacés par une réinitialisation de la double authentification.
 MFA_FIELDS = ["totp_secret", "totp_confirmed_at", "totp_last_step"]
+
+
+def rescue_reason():
+    """Ce qui peut ne plus répondre, selon les connexions activées : « l'annuaire », « Microsoft » ou les deux."""
+    if oidc_enabled():
+        return "l'annuaire ou Microsoft" if directory_enabled() else "Microsoft"
+    return "l'annuaire"
+
+
+def last_local_admin_message():
+    """Refus affichable : retirer le dernier administrateur local actif (le compte de secours)."""
+    return (
+        f"Ce compte est le dernier administrateur local actif\u00a0: c'est le compte de secours si {rescue_reason()} "
+        "ne répond plus. Créez ou activez d'abord un autre administrateur en compte local."
+    )
+
+
+def last_local_admin(account, lock=False):
+    """Vrai si `account` est le seul administrateur local actif (le compte de secours si l'annuaire ou Microsoft ne
+    répond plus). `lock=True`, dans une transaction : les lignes des administrateurs actifs sont verrouillées, pour
+    que deux changements simultanés ne retirent pas chacun « l'autre » compte de secours."""
+    admins = StaffUser.objects.filter(role=StaffUser.Role.ADMIN, is_active=True)
+    if lock:
+        admins = admins.select_for_update()
+    rows = list(admins.values_list("pk", "auth_source"))
+    local = StaffUser.AuthSource.LOCAL
+    if (account.pk, local) not in rows:
+        return False  # pas un administrateur local actif : rien à protéger
+    return not any(source == local for pk, source in rows if pk != account.pk)
 
 
 def _link(route, user):
@@ -546,7 +573,8 @@ def switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=
 
     Tout se fait dans une transaction, compte verrouillé, avec des update_fields explicites : les autres
     champs du compte (nom, rôle, e-mail…) ne sont jamais réécrits. `account` est mis à jour en mémoire.
-    Lève ValueError (message affichable) : administrateur vers l'annuaire, fonction désactivée, identifiant
+    Lève ValueError (message affichable) : dernier administrateur local actif vers l'annuaire ou Microsoft (le compte
+    de secours), fonction désactivée, identifiant
     absent ou mal formé, identifiant déjà relié à un autre compte, compte déjà local. Une IntegrityError reste
     possible si deux administrateurs relient la même entrée au même instant : à rattraper par l'appelant.
     Renvoie True si un e-mail a été mis en file.
@@ -577,8 +605,8 @@ def switch_auth_source(account, new_source, external_id="", reset_mfa=False, by=
         if new_source == local and old_source == local:
             raise ValueError(ALREADY_LOCAL)
         if new_source != local:
-            if fresh.role == StaffUser.Role.ADMIN:
-                raise ValueError(ADMIN_MUST_BE_LOCAL_OIDC if new_source == oidc_source else ADMIN_MUST_BE_LOCAL)
+            if old_source == local and last_local_admin(fresh, lock=True):
+                raise ValueError(last_local_admin_message())
             taken = StaffUser.objects.filter(auth_source=new_source, external_id=external_id).exclude(pk=fresh.pk)
             if taken.exists():
                 raise ValueError(OIDC_ID_ALREADY_LINKED if new_source == oidc_source else ENTRY_ALREADY_LINKED)

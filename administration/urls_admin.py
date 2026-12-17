@@ -7,7 +7,7 @@ administrateurs. Les actions qui modifient des données n'acceptent que la méth
 from django.urls import path
 
 from administration import views_admin as views
-from administration import views_blocklist, views_guides, views_oidc, views_rgpd, views_texts
+from administration import views_blocklist, views_guides, views_oidc, views_rgpd, views_roles, views_texts
 
 urlpatterns = [
     # « À traiter » (adresse de l'ancien accueil, inchangée) et « Que voulez-vous faire ? »
@@ -18,6 +18,7 @@ urlpatterns = [
     # Comptes des agents
     path("comptes", views.users, name="users"),
     path("comptes/nouveau", views.user_create, name="user_create"),
+    path("comptes/droits-des-roles", views_roles.roles_page, name="roles"),
     path("comptes/<int:pk>", views.user_edit, name="user_edit"),
     path("comptes/<int:pk>/desactiver", views.user_deactivate, name="user_deactivate"),
     path("comptes/<int:pk>/reactiver", views.user_reactivate, name="user_reactivate"),

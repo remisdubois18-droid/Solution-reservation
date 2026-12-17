@@ -70,3 +70,41 @@ class CreatePageTextsTests(AdminTestCase):
         )
         self.assertNotIn("annuaire", text.lower())
         self.assertNotIn("Microsoft", text)
+
+
+class TeacherCreatePageTextsTests(AdminTestCase):
+    """Version 1.0.0 : « Ajouter un professeur » demande aussi le mode de connexion, avec la même règle de textes."""
+
+    def page_text(self):
+        response = self.client.get(url("teacher_create"))
+        self.assertEqual(response.status_code, 200)
+        return html.unescape(re.sub(r"<[^>]+>", " ", response.content.decode())), response
+
+    @override_settings(RESCO_LDAP_URI="", **OIDC_SETTINGS)
+    def test_microsoft_seul_aucun_texte_de_l_annuaire(self):
+        text, response = self.page_text()
+        self.assertNotIn("annuaire", text.lower())
+        self.assertIn("Compte Microsoft de la collectivité", text)
+        self.assertIn("(compte Microsoft) y est envoyé", response.context["form"].fields["account_email"].help_text)
+
+    def test_annuaire_seul_aucun_texte_de_microsoft(self):
+        with ldap_settings(), override_settings(RESCO_OIDC_ISSUER=""):
+            text, response = self.page_text()
+        self.assertNotIn("Microsoft", text)
+        self.assertIn("Annuaire de la collectivité", text)
+        self.assertIn("(compte de l'annuaire) y est envoyé", response.context["form"].fields["account_email"].help_text)
+
+    def test_les_deux_fonctions_les_deux_modes_cites(self):
+        with ldap_settings(), override_settings(**OIDC_SETTINGS):
+            text, response = self.page_text()
+        self.assertIn("compte de secours si l'annuaire ou Microsoft ne répond plus", text)
+        self.assertIn(
+            "(compte de l'annuaire ou Microsoft) y est envoyé", response.context["form"].fields["account_email"].help_text
+        )
+
+    @override_settings(RESCO_LDAP_URI="", RESCO_OIDC_ISSUER="")
+    def test_aucune_fonction_pas_de_mode_de_connexion(self):
+        text, response = self.page_text()
+        self.assertNotIn("auth_mode", response.context["form"].fields)
+        self.assertNotIn("annuaire", text.lower())
+        self.assertNotIn("Microsoft", text)

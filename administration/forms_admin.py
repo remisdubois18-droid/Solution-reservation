@@ -113,7 +113,8 @@ class GuardError(Exception):
 
 
 def check_admin_guard(*, pk, role, is_active, new_role, new_active, acting_user, lock=False):
-    """Refuse de retirer le dernier administrateur actif, ou de se retirer soi-même ce rôle.
+    """Refuse de retirer le dernier administrateur actif, le dernier administrateur LOCAL actif (compte de secours
+    si l'annuaire ou Microsoft ne répond plus), ou de se retirer soi-même ce rôle.
 
     - pk, role, is_active : état ACTUEL du compte (tel qu'il est en base) ;
     - new_role, new_active : état voulu ;
@@ -134,11 +135,16 @@ def check_admin_guard(*, pk, role, is_active, new_role, new_active, acting_user,
     admins = StaffUser.objects.filter(role=Role.ADMIN, is_active=True)
     if lock:
         admins = admins.select_for_update()
-    if not [other for other in admins.values_list("pk", flat=True) if other != pk]:
+    rows = list(admins.values_list("pk", "auth_source"))
+    if not [other for other, _source in rows if other != pk]:
         raise GuardError(
             "Ce compte est le dernier administrateur actif. Créez ou activez d'abord un autre "
             "administrateur\u00a0: l'application ne doit jamais se retrouver sans administrateur."
         )
+    # Version 1.0.0 : un administrateur peut être relié à l'annuaire ou à Microsoft ; il reste toujours au moins un
+    # administrateur LOCAL actif, le compte de secours si l'annuaire ou Microsoft ne répond plus.
+    if (pk, Source.LOCAL) in rows and not [other for other, source in rows if other != pk and source == Source.LOCAL]:
+        raise GuardError(account_services.last_local_admin_message())
 
 
 # Droit de voir les coordonnées des familles (nom 23 du choix du propriétaire, version 0.7.0-rc2) : les libellés du
@@ -273,6 +279,67 @@ CONTACTS_MORE_HELP = (
 )
 
 
+# Aide du « Mode de connexion » (création d'un compte, ajout d'un professeur). Version 1.0.0 : un administrateur peut
+# aussi se connecter par l'annuaire ; il reste toujours au moins un administrateur en compte local (check_admin_guard).
+# Elle ne cite que les connexions activées sur ce serveur (rien de l'annuaire si seul Microsoft l'est).
+def connection_mode_help():
+    return (
+        "Il se change ensuite depuis la fiche du compte. Gardez toujours au moins un administrateur en compte "
+        f"local\u00a0: c'est le compte de secours si {account_services.rescue_reason()} ne répond plus."
+    )
+
+
+# Les trois modes de connexion proposés à la création d'un compte (formulaire « Créer un compte » et « Ajouter un
+# professeur ») ; seuls ceux dont la fonction est activée sur le serveur sont affichés.
+AUTH_MODES = [
+    (Source.LOCAL, "Compte local\u00a0: la personne choisit son mot de passe grâce à une invitation par e-mail"),
+    (Source.LDAP, "Annuaire de la collectivité\u00a0: la personne se connecte avec le mot de passe de sa session"),
+    (Source.OIDC, "Compte Microsoft de la collectivité\u00a0: la personne se connecte sur la page de Microsoft"),
+]
+
+
+def enabled_auth_modes():
+    """Modes de connexion activés sur ce serveur (le compte local l'est toujours)."""
+    return {
+        Source.LOCAL: True,
+        Source.LDAP: account_services.directory_enabled(),
+        Source.OIDC: account_services.oidc_enabled(),
+    }
+
+
+def add_connection_fields(form):
+    """Ajoute à un formulaire de création les champs HORS modèle du mode de connexion (section 9.2) : « Mode de
+    connexion », et selon les fonctions activées « ID d'objet du compte Microsoft » et « Adresse dans l'annuaire ».
+    Ne fait rien si ni l'annuaire ni Microsoft ne sont activés : une valeur postée pour ces champs est alors ignorée.
+    La source et l'identifiant ne sont jamais écrits par le formulaire : la vue les pose ensuite avec
+    accounts.services.switch_auth_source."""
+    enabled = enabled_auth_modes()
+    if not (enabled[Source.LDAP] or enabled[Source.OIDC]):
+        return
+    form.fields["auth_mode"] = forms.ChoiceField(
+        label="Mode de connexion",
+        choices=[(value, label) for value, label in AUTH_MODES if enabled[value]],
+        initial=Source.LOCAL,
+        widget=forms.RadioSelect,
+        help_text=connection_mode_help(),
+        error_messages={"required": "Choisissez le mode de connexion.", "invalid_choice": "Mode inconnu."},
+    )
+    if enabled[Source.OIDC]:
+        form.fields["oidc_subject"] = oidc_subject_field(required=False)
+        required_text = "Obligatoire pour un compte Microsoft, à laisser vide sinon. "
+        form.fields["oidc_subject"].help_text = required_text + OIDC_ID_HELP
+    if enabled[Source.LDAP]:
+        form.fields["directory_address"] = forms.EmailField(
+            label="Adresse dans l'annuaire",
+            required=False,
+            max_length=254,
+            help_text="Pour un compte de l'annuaire seulement. Laissez vide si c'est l'adresse e-mail du compte.",
+            error_messages={"invalid": "Saisissez une adresse valide, par exemple prenom.nom@exemple.fr."},
+            widget=forms.EmailInput(attrs={"autocomplete": "off", "autocapitalize": "off", "spellcheck": "false"}),
+        )
+    form._link_fields()  # relie aussi ces champs à leur aide (accessibilité)
+
+
 class AccountForm(AccessibleFormMixin, forms.ModelForm):
     """Création et modification d'un compte d'agent (e-mail, nom, rôle, périmètre, coordonnées).
 
@@ -282,12 +349,6 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
     une modification ordinaire ne peut pas les réécrire à partir d'une copie périmée. Pour un compte de
     l'annuaire, la vue les pose ensuite avec accounts.services.switch_auth_source.
     """
-
-    AUTH_MODES = [
-        (Source.LOCAL, "Compte local\u00a0: la personne choisit son mot de passe grâce à une invitation par e-mail"),
-        (Source.LDAP, "Annuaire de la collectivité\u00a0: la personne se connecte avec le mot de passe de sa session"),
-        (Source.OIDC, "Compte Microsoft de la collectivité\u00a0: la personne se connecte sur la page de Microsoft"),
-    ]
 
     class Meta:
         model = StaffUser
@@ -418,11 +479,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
     def _add_directory_fields(self):
         """Les deux champs hors modèle de la création d'un compte (section 9.2). Fonction désactivée : ils
         n'existent pas, et une valeur postée pour eux est simplement ignorée."""
-        enabled = {
-            Source.LOCAL: True,
-            Source.LDAP: account_services.directory_enabled(),
-            Source.OIDC: account_services.oidc_enabled(),
-        }
+        enabled = enabled_auth_modes()
         # L'aide ne cite que les modes activés. Pour un compte Microsoft, l'adresse n'est pas l'identifiant de
         # connexion (il se connecte chez Microsoft) : elle ne sert qu'à l'e-mail d'activation.
         if not enabled[Source.OIDC]:
@@ -440,30 +497,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
                 "C'est l'identifiant de connexion d'un compte local ou de l'annuaire. L'invitation (compte local) ou "
                 "l'e-mail d'activation (compte de l'annuaire ou Microsoft) est envoyé à cette adresse."
             )
-        self.fields["auth_mode"] = forms.ChoiceField(
-            label="Mode de connexion",
-            choices=[(value, label) for value, label in self.AUTH_MODES if enabled[value]],
-            initial=Source.LOCAL,
-            widget=forms.RadioSelect,
-            help_text="Il se change ensuite depuis la fiche du compte. Un administrateur a toujours un compte local.",
-            error_messages={"required": "Choisissez le mode de connexion.", "invalid_choice": "Mode inconnu."},
-        )
-        if enabled[Source.OIDC]:
-            self.fields["oidc_subject"] = oidc_subject_field(required=False)
-            required_text = "Obligatoire pour un compte Microsoft, à laisser vide sinon. "
-            self.fields["oidc_subject"].help_text = required_text + OIDC_ID_HELP
-        if not enabled[Source.LDAP]:
-            self._link_fields()
-            return
-        self.fields["directory_address"] = forms.EmailField(
-            label="Adresse dans l'annuaire",
-            required=False,
-            max_length=254,
-            help_text="Pour un compte de l'annuaire seulement. Laissez vide si c'est l'adresse e-mail du compte.",
-            error_messages={"invalid": "Saisissez une adresse valide, par exemple prenom.nom@exemple.fr."},
-            widget=forms.EmailInput(attrs={"autocomplete": "off", "autocapitalize": "off", "spellcheck": "false"}),
-        )
-        self._link_fields()  # relie aussi ces deux champs à leur aide (accessibilité)
+        add_connection_fields(self)
 
     @property
     def asks_auth_mode(self):
@@ -526,16 +560,6 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             # Son propre agenda est toujours visible : le cocher dans « Professeurs concernés » ne sert à rien.
             cleaned["perimeter"] = cleaned["perimeter"].exclude(pk=teacher.pk)
 
-        # Un compte de l'annuaire n'est jamais administrateur (la base l'impose aussi : contrainte
-        # staffuser_admin_is_local). Il faut le dire ici : la source n'étant pas un champ du formulaire, la
-        # validation automatique du modèle ne vérifie pas cette règle.
-        if role == Role.ADMIN and not self.instance.is_local:
-            oidc_account = self.instance.auth_source == Source.OIDC
-            message = account_services.ADMIN_MUST_BE_LOCAL
-            if oidc_account:
-                message = account_services.ADMIN_MUST_BE_LOCAL_OIDC
-            self.add_error("role", message)
-
         # Garde-fou : dernier administrateur, auto-rétrogradation (revérifié au moment d'enregistrer).
         if self.original["pk"]:
             try:
@@ -553,20 +577,15 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         if cleaned.get("auth_mode") == Source.LDAP:
             self._clean_directory_entry(cleaned)
         elif cleaned.get("auth_mode") == Source.OIDC:
-            # Un administrateur a toujours un compte local ; sinon l'identifiant saisi doit être valable et libre.
-            if cleaned["role"] == Role.ADMIN:
-                self.add_error("auth_mode", account_services.ADMIN_MUST_BE_LOCAL_OIDC)
-            else:
-                self.oidc_external_id = find_oidc_id(self, "oidc_subject", cleaned.get("oidc_subject"))
+            # L'identifiant saisi doit être valable et libre.
+            self.oidc_external_id = find_oidc_id(self, "oidc_subject", cleaned.get("oidc_subject"))
         return cleaned
 
     def _clean_directory_entry(self, cleaned):
-        """Création d'un compte de l'annuaire (section 9.2) : refusée pour un administrateur ; sinon l'entrée est
-        cherchée dans l'annuaire avec l'adresse indiquée (ou l'adresse e-mail du compte), et doit pouvoir être
-        reliée. Une modification ordinaire, elle, n'interroge jamais l'annuaire."""
-        if cleaned["role"] == Role.ADMIN:
-            self.add_error("auth_mode", account_services.ADMIN_MUST_BE_LOCAL)
-            return
+        """Création d'un compte de l'annuaire (section 9.2) : l'entrée est cherchée dans l'annuaire avec l'adresse
+        indiquée (ou l'adresse e-mail du compte), et doit pouvoir être reliée. Depuis la version 1.0.0, un
+        administrateur peut aussi être un compte de l'annuaire. Une modification ordinaire, elle, n'interroge jamais
+        l'annuaire."""
         if self.errors:
             return  # l'annuaire n'est interrogé que pour un formulaire par ailleurs correct
         address = cleaned.get("directory_address") or cleaned["email"]
@@ -575,10 +594,10 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
     def explain_conflict(self):
         """À appeler après un refus de la base (IntegrityError) à l'enregistrement.
 
-        Entre la vérification et l'enregistrement, un autre administrateur a pu prendre la même adresse e-mail,
-        relier la même entrée de l'annuaire à un autre compte, ou relier ce compte à l'annuaire pendant qu'on lui
-        donnait le rôle d'administrateur. Ajoute l'erreur qui l'explique et renvoie True ; renvoie False si la
-        cause est inconnue (l'appelant laisse alors l'erreur remonter : elle signale un défaut à corriger).
+        Entre la vérification et l'enregistrement, un autre administrateur a pu prendre la même adresse e-mail, ou
+        relier la même entrée de l'annuaire (ou le même compte Microsoft) à un autre compte. Ajoute l'erreur qui
+        l'explique et renvoie True ; renvoie False si la cause est inconnue (l'appelant laisse alors l'erreur
+        remonter : elle signale un défaut à corriger).
         """
         others = StaffUser.objects.exclude(pk=self.original["pk"])
         if others.filter(email__iexact=self.cleaned_data["email"]).exists():
@@ -590,13 +609,6 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             return True
         if self.oidc_external_id and others.filter(auth_source=Source.OIDC, external_id=self.oidc_external_id).exists():
             self.add_error("oidc_subject", account_services.OIDC_ID_ALREADY_LINKED)
-            return True
-        source = StaffUser.objects.filter(pk=self.original["pk"]).values_list("auth_source", flat=True).first()
-        if self.cleaned_data["role"] == Role.ADMIN and source not in (None, Source.LOCAL):
-            message = account_services.ADMIN_MUST_BE_LOCAL
-            if source == Source.OIDC:
-                message = account_services.ADMIN_MUST_BE_LOCAL_OIDC
-            self.add_error("role", message)
             return True
         return False
 
@@ -864,6 +876,11 @@ class TeacherCreateForm(TeacherForm):
     """Ajout d'un professeur AVEC son compte de l'espace agents : sans compte, le professeur ne pourrait ni voir ni
     gérer ses rendez-vous. Le compte (rôle Professeur, relié à ce professeur) reçoit une invitation par e-mail.
 
+    Version 1.0.0 : si l'annuaire (ou Microsoft) est activé, la page demande aussi le « Mode de connexion » du
+    nouveau compte, comme « Créer un compte » (mêmes champs : add_connection_fields). Compte de l'annuaire : l'entrée
+    est cherchée à l'enregistrement (directory_entry), puis la vue relie le compte (switch_auth_source), qui envoie
+    l'e-mail d'activation au lieu de l'invitation.
+
     Personne qui a déjà un compte (même adresse) : la page propose de lui relier ce professeur (case « Relier ce
     professeur à ce compte », `existing_account`) au lieu d'en créer un autre. Avant, elle renvoyait vers « Comptes »,
     où le rôle Professeur demande un professeur… qu'on ne pouvait pas créer sans nouveau compte.
@@ -926,6 +943,19 @@ class TeacherCreateForm(TeacherForm):
         # Compte qui a déjà l'adresse saisie, sans professeur associé (clean_account_email) : à relier si la case
         # « Relier ce professeur à ce compte » est cochée.
         self.existing_account = None
+        # Nouveau compte de l'annuaire : l'entrée trouvée par clean() ; compte Microsoft : l'identifiant épinglé.
+        self.directory_entry = None
+        self.oidc_external_id = ""
+        add_connection_fields(self)
+        if self.asks_auth_mode:
+            # Seules les connexions activées sont citées (rien de l'annuaire si seul Microsoft l'est, et inversement).
+            enabled = enabled_auth_modes()
+            labels = {Source.LDAP: "de l'annuaire", Source.OIDC: "Microsoft"}
+            others = " ou ".join(label for source, label in labels.items() if enabled[source])
+            self.fields["account_email"].help_text = (
+                "Identifiant de connexion à l'espace agents. L'invitation (compte local) ou l'e-mail d'activation "
+                f"(compte {others}) y est envoyé."
+            )
         # Un nouveau professeur passe en dernier (move_item renumérote ensuite 1, 2, 3…).
         last = Teacher.objects.aggregate(last=Max("position"))["last"]
         self.instance.position = 0 if last is None else last + 1
@@ -970,6 +1000,11 @@ class TeacherCreateForm(TeacherForm):
         self.existing_account = account
         return email
 
+    @property
+    def asks_auth_mode(self):
+        """Vrai si la page propose le mode de connexion du nouveau compte (annuaire ou Microsoft activé)."""
+        return "auth_mode" in self.fields
+
     def clean(self):
         cleaned = super().clean()
         account = self.existing_account
@@ -980,7 +1015,30 @@ class TeacherCreateForm(TeacherForm):
                 f"ce professeur, cochez «{NBSP}Relier ce professeur à ce compte{NBSP}» juste en dessous, puis "
                 "enregistrez.",
             )
+        if account is not None:
+            return cleaned  # compte existant relié : il garde son mode de connexion, le choix est ignoré
+        mode = cleaned.get("auth_mode")
+        if mode == Source.OIDC:
+            self.oidc_external_id = find_oidc_id(self, "oidc_subject", cleaned.get("oidc_subject"))
+        elif mode == Source.LDAP and not self.errors and cleaned.get("account_email"):
+            # L'annuaire n'est interrogé que pour un formulaire par ailleurs correct (comme « Créer un compte »).
+            address = cleaned.get("directory_address") or cleaned["account_email"]
+            self.directory_entry = find_directory_entry(self, "directory_address", address)
         return cleaned
+
+    def explain_conflict(self):
+        """Après un refus de la base (IntegrityError) : adresse prise, ou entrée de l'annuaire (compte Microsoft)
+        reliée entre-temps à un autre compte. Ajoute l'erreur qui l'explique."""
+        entry = self.directory_entry
+        def taken(source, external_id):
+            return bool(external_id) and StaffUser.objects.filter(auth_source=source, external_id=external_id).exists()
+
+        if entry is not None and taken(Source.LDAP, entry.external_id):
+            self.add_error("directory_address", account_services.ENTRY_ALREADY_LINKED)
+        elif taken(Source.OIDC, self.oidc_external_id):
+            self.add_error("oidc_subject", account_services.OIDC_ID_ALREADY_LINKED)
+        else:
+            self.add_error("account_email", EMAIL_TAKEN)
 
 
 def teacher_snapshot(teacher):

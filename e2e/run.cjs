@@ -53,6 +53,7 @@ const ADMIN_PAGES = [
   ['/gestion/administration/professeurs', '15c-professeurs'],
   ['/gestion/administration/professeurs/ordre', '15d-professeurs-changer-l-ordre'],
   ['/gestion/administration/comptes', '15e-comptes'],
+  ['/gestion/administration/comptes/droits-des-roles', '15e2-droits-de-chaque-role'],
   ['/gestion/administration/courriels', '15f-e-mails'],
   ['/gestion/administration/parametres', '15g-reglages'],
   ['/gestion/administration/parametres/reservation', '15h-reglages-reservation-et-rappels'],

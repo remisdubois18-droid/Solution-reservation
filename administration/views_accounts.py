@@ -103,8 +103,8 @@ def ldap_link_refusal(account):
     """Pourquoi ce compte ne peut pas être relié à l'annuaire (message affichable), ou "" s'il le peut."""
     if not account_services.directory_enabled():
         return account_services.DIRECTORY_DISABLED
-    if account.role == Role.ADMIN:
-        return account_services.ADMIN_MUST_BE_LOCAL
+    if account_services.last_local_admin(account):
+        return account_services.last_local_admin_message()  # le compte de secours (revérifié sous verrou à la bascule)
     return ""
 
 
@@ -112,8 +112,8 @@ def oidc_link_refusal(account):
     """Pourquoi ce compte ne peut pas être relié à un compte Microsoft (message affichable), ou "" s'il le peut."""
     if not account_services.oidc_enabled():
         return account_services.OIDC_DISABLED
-    if account.role == Role.ADMIN:
-        return account_services.ADMIN_MUST_BE_LOCAL_OIDC
+    if account_services.last_local_admin(account):
+        return account_services.last_local_admin_message()  # le compte de secours (revérifié sous verrou à la bascule)
     return ""
 
 

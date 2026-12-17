@@ -164,6 +164,7 @@ connexion » (élément details, sans script).
       <section class="form-section" aria-labelledby="role-title">
         {% if account %}<h3 id="role-title">Rôle</h3>{% else %}<h2 id="role-title">Rôle</h2>{% endif %}
         {% include "administration/admin_field.html" with field=form.role %}
+        <p class="form-note">Ce que chaque rôle peut voir, ajouter, modifier ou supprimer&nbsp;: <a href="{% url 'administration:roles' %}">droits de chaque rôle</a>.</p>
         {% include "administration/admin_field.html" with field=form.teacher %}
       </section>
 

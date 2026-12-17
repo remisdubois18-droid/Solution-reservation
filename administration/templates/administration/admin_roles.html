@@ -1,0 +1,54 @@
+{% extends "administration/admin_base.html" %}
+{% comment %}
+« Droits de chaque rôle » (views_roles.roles_page, version 1.0.0) : un tableau par sujet, une colonne par rôle. Le
+contenu vient de administration/roles.py (aussi repris dans le guide de l'administrateur). La page décrit les règles ;
+chaque page de l'application les revérifie elle-même.
+{% endcomment %}
+{% block admin_content %}
+  <p><a class="back-link" href="{% url 'administration:users' %}">&larr; Retour à la liste des comptes</a></p>
+  <div class="section-stack">
+    <section class="panel panel-padded" aria-labelledby="roles-words-title">
+      <h2 id="roles-words-title">Les mots du tableau</h2>
+      <dl class="detail-list">
+        {% for term, meaning in definitions %}
+          <div><dt>{{ term }}</dt><dd>{{ meaning }}</dd></div>
+        {% endfor %}
+      </dl>
+    </section>
+
+    {% for section in sections %}
+      <section class="panel table-panel" aria-labelledby="roles-section-{{ forloop.counter }}">
+        <h2 id="roles-section-{{ forloop.counter }}" class="panel-padded">{{ section.title }}</h2>
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="roles-section-{{ forloop.counter }}">
+          <table class="roles-table">
+            <caption class="sr-only">{{ section.title }}&nbsp;: droits de chaque rôle</caption>
+            <colgroup><col class="roles-col-action">{% for name in role_names %}<col class="roles-col-role">{% endfor %}</colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Action</th>
+                {% for name in role_names %}<th scope="col">{{ name }}</th>{% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in section.rows %}
+                <tr>
+                  <th scope="row">{{ row.action }}</th>
+                  {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {% endfor %}
+
+    <section class="panel panel-padded" aria-labelledby="roles-safety-title">
+      <h2 id="roles-safety-title">Garde-fous</h2>
+      <ul>
+        <li>Il reste toujours au moins un administrateur actif{% if external_login %}, et au moins un administrateur en compte local&nbsp;: c'est le compte de secours si {{ rescue_reason }} ne répond plus. Un administrateur peut aussi se connecter par {{ external_login }}{% endif %}.</li>
+        <li>Personne ne peut se retirer à lui-même le rôle d'administrateur, ni désactiver ou supprimer son propre compte.</li>
+        <li>Toutes les pages de l'espace agents demandent la double authentification.</li>
+      </ul>
+    </section>
+  </div>
+{% endblock %}

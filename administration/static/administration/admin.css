@@ -139,6 +139,20 @@
 .admin-page main tbody tr:last-child th[scope="row"] {
   border-bottom:0;
 }
+/* « Droits de chaque rôle » : mêmes largeurs de colonnes dans tous les tableaux de la page, pour lire un rôle de haut
+   en bas. Les titres de colonnes peuvent passer à la ligne (colonnes étroites sur téléphone). */
+.admin-page main .roles-table {
+  table-layout:fixed;
+}
+.admin-page main .roles-table .roles-col-action {
+  width:36%;
+}
+.admin-page main .roles-table .roles-col-role {
+  width:16%;
+}
+.admin-page main .roles-table thead th {
+  white-space:normal;
+}
 .admin-page main .cell-primary {
   display:block;
   font-size:.875rem;

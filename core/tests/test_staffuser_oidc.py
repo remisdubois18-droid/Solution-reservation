@@ -44,9 +44,9 @@ class OidcConstraintTests(TestCase):
         with self.assertRaisesMessage(IntegrityError, "staffuser_ldap_no_password"), transaction.atomic():
             StaffUser.objects.filter(pk=user.pk).update(password="argon2$faux")
 
-    def test_jamais_administrateur(self):
-        with self.assertRaisesMessage(IntegrityError, "staffuser_admin_is_local"), transaction.atomic():
-            oidc_user(role="admin")
+    def test_administrateur_permis(self):
+        # Version 1.0.0 : un administrateur peut être un compte Microsoft (contrainte staffuser_admin_is_local retirée).
+        self.assertEqual(oidc_user(role="admin").role, "admin")
 
     def test_compte_local_sans_identifiant(self):
         with self.assertRaisesMessage(IntegrityError, "staffuser_external_id_matches_source"), transaction.atomic():

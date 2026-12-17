@@ -59,7 +59,7 @@ d'e-mails relèvent de la gestion du rendez-vous demandé. Le consentement n'est
 |---|---|
 | **Élèves**, dont des **mineurs** | Personnes pour lesquelles un rendez-vous est pris |
 | **Responsables légaux / familles** | Personnes qui réservent et reçoivent les e-mails (la réservation est ouverte à tous, pas seulement aux élèves inscrits) |
-| **Agents de la collectivité et professeurs** | Utilisateurs de l'espace de gestion (professeurs, gestionnaires, administrateur, lecteurs), dont ceux dont le compte est relié à l'annuaire de la collectivité (jamais un administrateur) |
+| **Agents de la collectivité et professeurs** | Utilisateurs de l'espace de gestion (professeurs, gestionnaires, administrateur, lecteurs), dont ceux dont le compte est relié à l'annuaire de la collectivité (au moins un administrateur reste en compte local) |
 | **Visiteurs du site** | Adresse IP dans les journaux de sécurité et d'accès |
 | **Personnes citées dans un créneau personnel** (novembre 2026) | Le titre et la note d'un créneau personnel de l'agenda sont des textes libres d'un agent : ils peuvent citer une personne (« Rendez-vous avec la maman de Léa »). Les guides demandent de ne pas y écrire d'information sur la santé ou la vie privée |
 
@@ -303,7 +303,7 @@ exposée à Internet et l'annuaire interne de la collectivité, qui voit passer 
 concernés (valables aussi pour leur poste, leur messagerie, leur VPN), après un code de double authentification.
 Si la connexion par le compte Microsoft est activée : l'application ne voit pas les mots de passe ; elle reçoit
 l'identité de l'agent de Microsoft (§4) ; dépendance au service en nuage de Microsoft pour la connexion des agents
-concernés (les administrateurs restent en compte local).
+concernés (au moins un administrateur reste en compte local).
 **Avis du DPO** : [AIPD nécessaire / non nécessaire — motivation].
 
 ## 13. Sous-traitance et conventions

@@ -14,27 +14,57 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
-Kit 1.0.0 complété, aligné sur celui d'Activités Seniors. **Application inchangée (version 1.0.0), aucune migration.**
+## [1.0.0] - 2026-12-17
+
+> **Première version stable** : la 0.7.0-rc12, éprouvée en service à l'issue de la recette de la DSI, figée comme base
+> de référence le 15/12/2026, puis complétée le 17/12/2026 avant sa mise en service : administrateur relié à
+> l'annuaire, mode de connexion à l'ajout d'un professeur, tableau des droits de chaque rôle, fiche des valeurs propres
+> à Montluçon, dossier d'exploitation en Word. **Une migration, réversible.** Les versions de recette 0.7.0-rc1 à
+> 0.7.0-rc12, décrites ci-dessous, en font toutes partie.
 
 ### Ajouté
 
+- **« Ajouter un professeur » propose le mode de connexion du compte** créé avec la fiche, comme « Créer un compte »,
+  si l'annuaire ou le compte Microsoft est en service : compte local (invitation pour choisir le mot de passe),
+  annuaire de la collectivité (« Adresse dans l'annuaire », facultative si c'est l'e-mail saisi ; le message de
+  confirmation donne le nom de l'entrée trouvée ; e-mail d'activation) ou compte Microsoft (« ID d'objet »).
+  Auparavant, le compte du professeur était toujours un compte local. Sans annuaire ni Microsoft, rien ne change.
+- **Page « Droits de chaque rôle »** (Administration → Comptes ; aussi depuis la fiche d'un compte, sous « Rôle », et
+  depuis « Que voulez-vous faire ? ») : pour l'administrateur, le gestionnaire, le professeur et le lecteur, ce que
+  chacun peut voir, ajouter, modifier ou supprimer (rendez-vous, coordonnées des familles, disponibilités,
+  catégories et rappels, statistiques, administration, son compte), avec le sens de « Agendas vus », « Agendas
+  gérés » et « Coordonnées des familles », et les garde-fous. Le même tableau est au §2.2 bis du guide de
+  l'administrateur.
 - **`rendevo-fiche-infos.sh`** dans la partie `serveur/` du kit (et `scripts/` du dépôt) : relève sur le serveur la
   fiche des valeurs propres à Montluçon (lecture seule, sans aucun mot de passe). La fiche est à la fin de la section 2
   du dossier d'exploitation. `SHA256SUMS` du kit : cinq lignes.
 
 ### Modifié
 
+- **Un administrateur peut être relié à l'annuaire ou au compte Microsoft** : à la création du compte, en le reliant
+  ensuite, ou en nommant administrateur un compte déjà relié. Règle qui remplace « un administrateur est toujours un
+  compte local » : il reste toujours **au moins un administrateur actif en compte local**, le compte de secours si
+  l'annuaire ou Microsoft ne répond plus. L'application refuse de relier à l'annuaire, de désactiver ou de changer de
+  rôle ce dernier administrateur local, avec le message « Ce compte est le dernier administrateur local actif :
+  c'est le compte de secours si l'annuaire ne répond plus. Créez ou activez d'abord un autre administrateur en compte
+  local. » Le contrôle `ldap_check` compte toujours les administrateurs locaux (avertissement sous deux).
+- Message de la page de connexion quand Microsoft ne répond pas : « Un administrateur en compte local peut toujours
+  se connecter. »
+- Guides (administrateur, mise à jour simple), dossier d'exploitation 1.0, annuaire, compte Microsoft, incidents,
+  mesures de sécurité et registre RGPD : nouvelle règle des administrateurs.
 - **Dossier d'exploitation en Word**, modifiable (`DSI_Dossier-Exploitation-Rendevo_v<X.Y>.docx`), à la place du PDF :
   `scripts/fabriquer_dossier_word.sh` (pandoc et python-docx) remplace `scripts/fabriquer_dossier_pdf.sh` ;
   `build_release.sh --sans-dossier` (ancien nom `--sans-dossier-pdf` encore accepté).
 
-## [1.0.0] - 2026-12-15
+### Mise à jour
 
-> **Première version stable** : la 0.7.0-rc12, éprouvée en service à l'issue de la recette de la DSI, figée comme base
-> de référence. **Aucune migration, aucun changement de l'application.** Les versions de recette 0.7.0-rc1 à
-> 0.7.0-rc12, décrites ci-dessous, en font toutes partie.
+- Migration `core 0035_administrateur_annuaire`, **réversible** : elle retire la contrainte de base « administrateur
+  = compte local ». Aucune variable nouvelle, aucun fichier nginx ni unité systemd à reporter ; mise à jour par la
+  partie A du dossier d'exploitation.
+- Retour vers la 0.7.0-rc12 sans perte, après avoir repassé en compte local les administrateurs reliés à l'annuaire ou à
+  Microsoft (sinon `rollback.sh` refuse le retour à l'essai à blanc, sans rien modifier).
 
-### Modifié
+### Modifié (15/12/2026)
 
 - Numéro de version 1.0.0 (kit `kit-rendevo-1.0.0.zip`, archive `resco-1.0.0.tar.gz`, script
   `Rendevo-mise-a-jour-automatique-1.0.0.sh`).
@@ -51,14 +81,7 @@ Kit 1.0.0 complété, aligné sur celui d'Activités Seniors. **Application inch
   sur le serveur avec `./deploy/regler-ouverture.sh` (étape D4) ; annuaire réglé dès l'installation (étape C7) ;
   réglage du système avec `./deploy/regler-systeme.sh` (étape F6) ; plus de durée annoncée avant le mot de passe de
   l'administrateur. Guide de mise à jour simple : nouveau nom du site.
-- Kit `kit-rendevo-1.0.0.zip` refait avec cette documentation : sa partie `serveur/` est celle du 15/12/2026, octet
-  pour octet (mêmes empreintes dans `SHA256SUMS`). L'application et la mise à jour ne changent pas.
-
-### Mise à jour
-
-- Depuis la 0.7.0-rc12 : aucune migration, aucune variable nouvelle ; mise à jour par la partie A du dossier
-  d'exploitation. Retour vers la 0.7.0-rc12 sans perte. Depuis une version plus ancienne, les notes des versions de
-  recette s'appliquent aussi.
+- Kit `kit-rendevo-1.0.0.zip` refait le 17/12/2026 avec cette documentation et les ajouts ci-dessus.
 
 ## [0.7.0-rc12] - 2026-12-15
 

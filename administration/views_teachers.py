@@ -25,6 +25,7 @@ from administration.common import (
     DEFAULT_COLOR,
     TOO_MANY_MAILS,
     Role,
+    Source,
     allow_mail_action,
     confirmation_page,
     log,
@@ -45,6 +46,7 @@ from administration.forms_admin import (
     snapshot_changes,
     teacher_snapshot,
 )
+from administration.views_accounts import entry_text
 from administration.views_availability import has_schedule, own_durations, schedule_annotations
 from core import timeutils
 from core.francais import de
@@ -149,7 +151,9 @@ def teacher_order(request):
 @administrator_required
 @require_http_methods(["GET", "POST"])
 def teacher_create(request):
-    """Ajout d'un professeur et de son compte (rôle Professeur, invitation par e-mail), enregistrés ensemble."""
+    """Ajout d'un professeur et de son compte (rôle Professeur), enregistrés ensemble. Compte local : invitation par
+    e-mail ; compte de l'annuaire ou Microsoft (version 1.0.0) : le compte est relié à son entrée, et l'e-mail
+    d'activation part à la place de l'invitation (accounts.services.switch_auth_source)."""
     form = TeacherCreateForm(posted_data(request))
     if request.method == "POST" and form.is_valid() and form.existing_account is not None:
         # Adresse d'un compte existant, case « Relier ce professeur à ce compte » cochée (sinon formulaire refusé).
@@ -161,7 +165,11 @@ def teacher_create(request):
             form.add_error(None, TOO_MANY_MAILS)
         else:
             data = form.cleaned_data
+            entry = form.directory_entry  # compte de l'annuaire : l'entrée trouvée par le formulaire ; sinon None
+            oidc_id = form.oidc_external_id  # compte Microsoft : l'identifiant épinglé ; sinon ""
             try:
+                # Fiche, compte et e-mail (invitation ou activation) sont enregistrés ensemble : l'un sans l'autre
+                # n'existe pas.
                 with transaction.atomic():
                     teacher = form.save(commit=False)
                     copied = not teacher.notification_email and mail_service.domain_allowed(
@@ -178,13 +186,30 @@ def teacher_create(request):
                         all_teachers=data["account_all_teachers"],
                         contacts_scope=data["account_contacts"],
                     )
-                    account_services.send_invitation(account, request)
+                    if entry is not None:
+                        # Source, identifiant de l'entrée, mot de passe inutilisable, e-mail d'activation, journal.
+                        account_services.switch_auth_source(
+                            account, Source.LDAP, external_id=entry.external_id, by=request.user, request=request
+                        )
+                    elif oidc_id:
+                        account_services.switch_auth_source(
+                            account, Source.OIDC, external_id=oidc_id, by=request.user, request=request
+                        )
+                    else:
+                        account_services.send_invitation(account, request)
             except IntegrityError:
-                # Un autre administrateur vient de créer un compte avec cette adresse.
-                form.add_error("account_email", EMAIL_TAKEN)
+                # Un autre administrateur vient de créer un compte avec cette adresse, ou de relier la même entrée.
+                form.explain_conflict()
+            except ValueError as error:
+                if entry is None and not oidc_id:
+                    raise
+                # Refus de switch_auth_source (message affichable), par exemple entrée reliée entre-temps.
+                form.add_error(None, str(error))
             else:
                 log(request, "admin_teacher_created", teacher=teacher.pk, name=teacher.display_name)
                 rights = {name: value for name, value in account_snapshot(account).items() if name in RIGHTS_FIELDS}
+                if entry is not None or oidc_id:
+                    rights["source"] = account.auth_source
                 log_about(request, "admin_user_created", account, **rights)
                 next_step = (
                     "Il reste à ajouter ses horaires habituels (bouton «\u00a0Disponibilités\u00a0» en haut de sa "
@@ -195,10 +220,23 @@ def teacher_create(request):
                     "réserver."
                 )
                 # Phrases sans accord : le genre du professeur n'est pas connu.
+                if entry is not None:
+                    sent = (
+                        f"compte relié à {entry_text(entry)}. Un e-mail d'activation est envoyé à "
+                        f"{account.email}\u00a0: la personne y saisira le mot de passe de sa session, puis "
+                        "configurera sa double authentification."
+                    )
+                elif oidc_id:
+                    sent = (
+                        "compte relié au compte Microsoft d'identifiant "
+                        f"{account_services.short_external_id(oidc_id)}. Un e-mail d'activation est envoyé à "
+                        f"{account.email}\u00a0: la personne s'y connectera avec son compte Microsoft, puis "
+                        "configurera sa double authentification."
+                    )
+                else:
+                    sent = f"une invitation est envoyée à {account.email} pour choisir son mot de passe."
                 messages.success(
-                    request,
-                    f"Fiche et compte créés pour {teacher.display_name}\u00a0: une invitation est envoyée à "
-                    f"{account.email} pour choisir son mot de passe. {next_step}",
+                    request, f"Fiche et compte créés pour {teacher.display_name}\u00a0: {sent} {next_step}"
                 )
                 if not teacher.notification_email:
                     messages.info(
