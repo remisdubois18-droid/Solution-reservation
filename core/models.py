@@ -335,7 +335,7 @@ class StaffUser(AbstractBaseUser):
                 condition=Q(auth_source="local") | Q(password__startswith=UNUSABLE_PASSWORD_PREFIX),
                 name="staffuser_ldap_no_password",
             ),
-            # Version 1.0.0 : la contrainte « un administrateur est toujours un compte local »
+            # Version 1.1.0 : la contrainte « un administrateur est toujours un compte local »
             # (staffuser_admin_is_local) est retirée (migration 0035). Le compte de secours est gardé par
             # l'application : il reste toujours au moins un administrateur local actif
             # (accounts.services.last_local_admin).

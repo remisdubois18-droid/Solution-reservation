@@ -141,7 +141,7 @@ def check_admin_guard(*, pk, role, is_active, new_role, new_active, acting_user,
             "Ce compte est le dernier administrateur actif. Créez ou activez d'abord un autre "
             "administrateur\u00a0: l'application ne doit jamais se retrouver sans administrateur."
         )
-    # Version 1.0.0 : un administrateur peut être relié à l'annuaire ou à Microsoft ; il reste toujours au moins un
+    # Version 1.1.0 : un administrateur peut être relié à l'annuaire ou à Microsoft ; il reste toujours au moins un
     # administrateur LOCAL actif, le compte de secours si l'annuaire ou Microsoft ne répond plus.
     if (pk, Source.LOCAL) in rows and not [other for other, source in rows if other != pk and source == Source.LOCAL]:
         raise GuardError(account_services.last_local_admin_message())
@@ -279,7 +279,7 @@ CONTACTS_MORE_HELP = (
 )
 
 
-# Aide du « Mode de connexion » (création d'un compte, ajout d'un professeur). Version 1.0.0 : un administrateur peut
+# Aide du « Mode de connexion » (création d'un compte, ajout d'un professeur). Version 1.1.0 : un administrateur peut
 # aussi se connecter par l'annuaire ; il reste toujours au moins un administrateur en compte local (check_admin_guard).
 # Elle ne cite que les connexions activées sur ce serveur (rien de l'annuaire si seul Microsoft l'est).
 def connection_mode_help():
@@ -583,7 +583,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
 
     def _clean_directory_entry(self, cleaned):
         """Création d'un compte de l'annuaire (section 9.2) : l'entrée est cherchée dans l'annuaire avec l'adresse
-        indiquée (ou l'adresse e-mail du compte), et doit pouvoir être reliée. Depuis la version 1.0.0, un
+        indiquée (ou l'adresse e-mail du compte), et doit pouvoir être reliée. Depuis la version 1.1.0, un
         administrateur peut aussi être un compte de l'annuaire. Une modification ordinaire, elle, n'interroge jamais
         l'annuaire."""
         if self.errors:
@@ -876,7 +876,7 @@ class TeacherCreateForm(TeacherForm):
     """Ajout d'un professeur AVEC son compte de l'espace agents : sans compte, le professeur ne pourrait ni voir ni
     gérer ses rendez-vous. Le compte (rôle Professeur, relié à ce professeur) reçoit une invitation par e-mail.
 
-    Version 1.0.0 : si l'annuaire (ou Microsoft) est activé, la page demande aussi le « Mode de connexion » du
+    Version 1.1.0 : si l'annuaire (ou Microsoft) est activé, la page demande aussi le « Mode de connexion » du
     nouveau compte, comme « Créer un compte » (mêmes champs : add_connection_fields). Compte de l'annuaire : l'entrée
     est cherchée à l'enregistrement (directory_entry), puis la vue relie le compte (switch_auth_source), qui envoie
     l'e-mail d'activation au lieu de l'invitation.

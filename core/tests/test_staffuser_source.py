@@ -24,7 +24,7 @@ MIGRATION = "0002_staffuser_auth_source"
 BEFORE = [("core", "0001_initial")]
 NEW_COLUMNS = ("auth_source", "external_id", "ldap_failures", "ldap_locked_until")
 # Contraintes posées par la migration 0002. La dernière, « administrateur = compte local », est retirée par la
-# migration 0035 (version 1.0.0) : un administrateur peut être relié à l'annuaire ou à Microsoft.
+# migration 0035 (version 1.1.0) : un administrateur peut être relié à l'annuaire ou à Microsoft.
 CONSTRAINTS = (
     "staffuser_external_id_unique",
     "staffuser_external_id_matches_source",
@@ -196,7 +196,7 @@ class ConstraintTests(TestCase):
         with self.assertRefused("staffuser_ldap_no_password"), transaction.atomic():
             user.save()
 
-    # Version 1.0.0 : la contrainte « administrateur = compte local » (staffuser_admin_is_local) est retirée. Le
+    # Version 1.1.0 : la contrainte « administrateur = compte local » (staffuser_admin_is_local) est retirée. Le
     # compte de secours est gardé par l'application (dernier administrateur local actif : accounts.services,
     # administration.forms_admin.check_admin_guard ; tests dans test_admin_ldap et test_services_ldap).
     def test_administrateur_annuaire_permis(self):

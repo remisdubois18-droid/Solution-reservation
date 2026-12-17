@@ -1161,9 +1161,9 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
   l'application réelle sur le site de démonstration, intégrées en WebP). Captures d'origine, en PNG :
   `docs/maquette/captures-0.7.0-rc3/` (avec son `README.md`).
 
-### Version 1.0.0 (complétée le 17/12/2026) : ce qui change pour un développeur
+### Version 1.1.0 : ce qui change pour un développeur
 
-Ajouts avant la mise en service : administrateur relié à l'annuaire ou au compte Microsoft, mode de connexion à l'ajout d'un
+Nouveautés compatibles : administrateur relié à l'annuaire ou au compte Microsoft, mode de connexion à l'ajout d'un
 professeur, page « Droits de chaque rôle ».
 
 - **Administrateur hors compte local** : la contrainte `staffuser_admin_is_local` est retirée (migration réversible
@@ -1631,7 +1631,7 @@ aucune clé dans `/sante`, `ldap3` jamais importée.
 | Où | Quoi |
 |---|---|
 | `resco/settings.py` | Bloc « Annuaire LDAP (facultatif) » : les neuf réglages `RESCO_LDAP_*`, en chaînes brutes (valeur absente = chaîne vide). C'est `directory.py` qui convertit, borne et rapporte. |
-| `core/models.py`, `core/migrations/0002_staffuser_auth_source.py` | `StaffUser.AuthSource` (`local`, `ldap`), `auth_source`, `external_id` (`objectGUID:<uuid>` ou `entryUUID:<uuid>`), `ldap_failures`, `ldap_locked_until` ; quatre contraintes (identifiant unique, identifiant présent si et seulement si source `ldap`, mot de passe local inutilisable hors source `local`, administrateur = compte local, cette dernière retirée en 1.0.0 par la `0035`) ; `is_local`, `is_invited`, `StaffUser.objects.invited()` ; `set_password` refusé hors source `local`. |
+| `core/models.py`, `core/migrations/0002_staffuser_auth_source.py` | `StaffUser.AuthSource` (`local`, `ldap`), `auth_source`, `external_id` (`objectGUID:<uuid>` ou `entryUUID:<uuid>`), `ldap_failures`, `ldap_locked_until` ; quatre contraintes (identifiant unique, identifiant présent si et seulement si source `ldap`, mot de passe local inutilisable hors source `local`, administrateur = compte local, cette dernière retirée en 1.1.0 par la `0035`) ; `is_local`, `is_invited`, `StaffUser.objects.invited()` ; `set_password` refusé hors source `local`. |
 | `core/security.py`, `core/views.py`, `core/context_processors.py` | `LDAP_INCIDENT_EVENTS` ; clé `checks.ldap_incidents_15min` de `/sante` (sans changer `status`) ; variable de gabarit `ldap_enabled`. |
 | `accounts/apps.py` | Contrôle Django `resco.W101` (avertissement, jamais une erreur : il bloquerait `migrate`) par problème de configuration. |
 | `accounts/directory.py` | `is_enabled`, `config_problems`, `lock_policy` (seule définition du budget N et de la durée de suspension), `lookup`, `find_entry`, `authenticate`, `diagnose`, `reset_state` ; fabrique de connexion durcie ; résolution bornée du nom du contrôleur (`_resolve_within`) ; disjoncteur (`_trip`, `_breaker_result`) ; listes blanches de `detail`. |
@@ -2164,7 +2164,7 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
    l'empreinte de l'archive d'installation écrites dedans), `reponses-modele.conf` (`deploy/assistant.sh --modele`),
    `domaines-email-temporaires.txt`, `rendevo-fiche-infos.sh` (fiche des valeurs propres à Montluçon, lecture seule), et
    un `SHA256SUMS` propre à ces cinq fichiers (signé avec `--cle-signature`).
-   **`documentation/`** : le dossier d'exploitation en Word (`DSI_Dossier-Exploitation-Rendevo_v<X.Y>.docx`), les guides
+   **`documentation/`** : la procédure d'exploitation validée par la DSI (`PRJ-RESCO-Procedure-Exploitation-v1.0.docx`, Word, dans `docs/exploitation/`), les guides
    en texte (`PROCEDURE-INSTALLATION.md`, `GUIDE-INSTALLATION-SIMPLE.md`, `GUIDE-MISE-A-JOUR-SIMPLE.md`,
    `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`, `GUIDE-ADMINISTRATEUR.md`) et `code-source/` (l'archive des sources)
    (installation pas à pas, §4 ; dossier d'exploitation, annexe 1).

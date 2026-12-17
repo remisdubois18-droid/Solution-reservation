@@ -1,4 +1,4 @@
-"""Page « Droits de chaque rôle » (version 1.0.0) et tableau du guide de l'administrateur.
+"""Page « Droits de chaque rôle » (version 1.1.0) et tableau du guide de l'administrateur.
 
 - la page est réservée aux administrateurs, et liée depuis « Comptes », la fiche d'un compte et « Que voulez-vous
   faire ? » ;

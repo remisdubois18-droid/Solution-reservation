@@ -73,7 +73,7 @@ class CreatePageTextsTests(AdminTestCase):
 
 
 class TeacherCreatePageTextsTests(AdminTestCase):
-    """Version 1.0.0 : « Ajouter un professeur » demande aussi le mode de connexion, avec la même règle de textes."""
+    """Version 1.1.0 : « Ajouter un professeur » demande aussi le mode de connexion, avec la même règle de textes."""
 
     def page_text(self):
         response = self.client.get(url("teacher_create"))

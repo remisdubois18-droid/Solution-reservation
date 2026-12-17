@@ -1,4 +1,4 @@
-"""« Ajouter un professeur » avec un compte de l'annuaire (version 1.0.0).
+"""« Ajouter un professeur » avec un compte de l'annuaire (version 1.1.0).
 
 Avant, la page créait toujours un compte local (invitation pour choisir un mot de passe) : un professeur qui se
 connecte avec le mot de passe de sa session devait ensuite être relié à l'annuaire depuis sa fiche de compte. Si
@@ -164,7 +164,7 @@ class TeacherWithoutDirectoryTests(AdminTestCase):
 
 
 class LastLocalAdminTests(AdminLdapTestCase):
-    """Version 1.0.0 : un administrateur peut être un compte de l'annuaire, mais il reste toujours au moins un
+    """Version 1.1.0 : un administrateur peut être un compte de l'annuaire, mais il reste toujours au moins un
     administrateur LOCAL actif, le compte de secours si l'annuaire ne répond plus."""
 
     def setUp(self):

@@ -1,4 +1,4 @@
-"""Administration → Comptes → « Droits de chaque rôle » (version 1.0.0) : ce que chaque rôle peut voir, ajouter,
+"""Administration → Comptes → « Droits de chaque rôle » (version 1.1.0) : ce que chaque rôle peut voir, ajouter,
 modifier ou supprimer, en un tableau (contenu : administration/roles.py, repris par le guide de l'administrateur).
 
 La page décrit les règles ; elle n'en applique aucune (chaque page revérifie les droits : core/permissions.py).

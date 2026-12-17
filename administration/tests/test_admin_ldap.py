@@ -322,7 +322,7 @@ class AccountCreationTests(AdminLdapTestCase):
         self.assertFalse(self.events("admin_user_created").exists())
 
     def test_un_administrateur_peut_etre_un_compte_de_l_annuaire(self):
-        # Version 1.0.0 : un administrateur peut se connecter par l'annuaire (self.admin reste le compte de secours).
+        # Version 1.1.0 : un administrateur peut se connecter par l'annuaire (self.admin reste le compte de secours).
         self.assertRedirects(self.create(role="admin"), url("users"))
         account = StaffUser.objects.get(email="nouvel.agent@example.fr")
         self.assertEqual((account.role, account.auth_source), (Role.ADMIN, LDAP))
@@ -502,7 +502,7 @@ class AccountEditTests(AdminLdapTestCase):
         self.assertEqual((self.ldap_agent.external_id, self.ldap_agent.ldap_failures), (relinked, 2))
 
     def test_un_compte_de_l_annuaire_devient_administrateur(self):
-        # Version 1.0.0 : permis, sans interroger l'annuaire (modification ordinaire).
+        # Version 1.1.0 : permis, sans interroger l'annuaire (modification ordinaire).
         response = self.edit(self.ldap_agent, role="admin")
         self.assertRedirects(response, url("user_edit", pk=self.ldap_agent.pk))
         self.ldap_agent.refresh_from_db()
@@ -521,7 +521,7 @@ class AccountEditTests(AdminLdapTestCase):
         self.assertIn(services.last_local_admin_message(), response.context["form"].errors["role"])
         self.assertEqual(StaffUser.objects.get(pk=self.admin.pk).role, Role.ADMIN)
     def test_relie_a_l_annuaire_pendant_qu_on_le_nommait_administrateur(self):
-        """Version 1.0.0 : permis. La source posée entre-temps par la bascule est gardée (le formulaire ne l'écrit
+        """Version 1.1.0 : permis. La source posée entre-temps par la bascule est gardée (le formulaire ne l'écrit
         jamais), et le rôle est enregistré."""
         form = AccountForm(
             account_data(email=self.agent.email, full_name=self.agent.full_name, role="admin"),
@@ -919,7 +919,7 @@ class LinkPageTests(AdminLdapTestCase):
         self.assertTrue(StaffUser.objects.get(pk=self.agent.pk).is_local)
 
     def test_le_dernier_administrateur_local_reste_local(self):
-        # Un autre administrateur local existe : un administrateur peut être relié à l'annuaire (version 1.0.0).
+        # Un autre administrateur local existe : un administrateur peut être relié à l'annuaire (version 1.1.0).
         other_admin = self.make_agent(role=Role.ADMIN)
         self.assertEqual(self.link(other_admin).status_code, 302)
         self.assertEqual(StaffUser.objects.get(pk=other_admin.pk).auth_source, LDAP)

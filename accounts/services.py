@@ -65,7 +65,7 @@ from core.models import (
 from core.services import mail
 
 # Messages des refus (ValueError) : ils peuvent être affichés tels quels à l'administrateur.
-# Choix du propriétaire (version 1.0.0) : un administrateur peut se connecter par l'annuaire ou par Microsoft. Le
+# Choix du propriétaire (version 1.1.0) : un administrateur peut se connecter par l'annuaire ou par Microsoft. Le
 # compte de secours reste garanti autrement : il reste toujours au moins UN administrateur local actif
 # (last_local_admin, vérifié ici à la bascule et par administration.forms_admin.check_admin_guard). Le message du refus
 # ne cite que les connexions activées sur ce serveur : last_local_admin_message().

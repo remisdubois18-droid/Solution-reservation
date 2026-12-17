@@ -291,7 +291,7 @@ class SwitchToDirectoryTests(ServicesLdapTestCase):
         self.assertUnchanged(self.user, full_name="Nom changé ailleurs", contacts_scope="all", auth_source="ldap")
 
     def test_administrateur_relie_a_l_annuaire(self):
-        # Version 1.0.0 : un administrateur peut se connecter par l'annuaire, tant qu'un autre administrateur local
+        # Version 1.1.0 : un administrateur peut se connecter par l'annuaire, tant qu'un autre administrateur local
         # actif reste (ici self.admin, le compte de secours).
         admin = make_agent(role=StaffUser.Role.ADMIN)
         self.switch(admin)

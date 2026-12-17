@@ -1,4 +1,4 @@
-"""Tableau « Qui peut faire quoi ? » : les droits de chaque rôle (version 1.0.0).
+"""Tableau « Qui peut faire quoi ? » : les droits de chaque rôle (version 1.1.0).
 
 Une seule source pour la page Administration → Comptes → « Droits de chaque rôle » (views_accounts.roles_page) et
 pour le tableau du guide de l'administrateur (docs/utilisateur/guide-administrateur.md, partie « Qui peut faire

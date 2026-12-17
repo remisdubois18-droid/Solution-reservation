@@ -1,7 +1,7 @@
 """Constats de la relecture de la connexion par le compte Microsoft (OIDC) côté administration, vérifiés lors de la
 fusion avec le chantier « sécurité des comptes » :
 
-- compte relié à un compte Microsoft pendant qu'on le nommait administrateur : permis depuis la version 1.0.0 (un
+- compte relié à un compte Microsoft pendant qu'on le nommait administrateur : permis depuis la version 1.1.0 (un
   administrateur peut être un compte Microsoft), l'enregistrement passe ;
 - « Relier à l'annuaire » sur un compte Microsoft : texte adapté (M19) ; case « Réinitialiser aussi la double
   authentification » COCHÉE par défaut, comme pour tout compte non local (M18 : le constat la disait décochée) ;
@@ -29,7 +29,7 @@ Role, Source = StaffUser.Role, StaffUser.AuthSource
 
 class ConflictTests(OidcAdminTestCase):
     def test_relie_a_microsoft_pendant_qu_on_le_nommait_administrateur(self):
-        # Version 1.0.0 : un administrateur peut être un compte Microsoft. La bascule faite entre-temps ne bloque
+        # Version 1.1.0 : un administrateur peut être un compte Microsoft. La bascule faite entre-temps ne bloque
         # plus l'enregistrement du rôle, et la source posée par la bascule est gardée (le formulaire ne l'écrit pas).
         form = AccountForm(
             account_data(email=self.agent.email, full_name=self.agent.full_name, role="admin"),

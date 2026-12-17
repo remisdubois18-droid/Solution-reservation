@@ -1,4 +1,4 @@
-"""Administrateur relié à l'annuaire ou à Microsoft (version 1.0.0).
+"""Administrateur relié à l'annuaire ou à Microsoft (version 1.1.0).
 
 Aller : la contrainte `staffuser_admin_is_local` (« un administrateur est toujours un compte local ») est retirée. Le
 compte de secours est gardé par l'application : il reste toujours au moins un administrateur local actif

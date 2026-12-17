@@ -152,7 +152,7 @@ def teacher_order(request):
 @require_http_methods(["GET", "POST"])
 def teacher_create(request):
     """Ajout d'un professeur et de son compte (rôle Professeur), enregistrés ensemble. Compte local : invitation par
-    e-mail ; compte de l'annuaire ou Microsoft (version 1.0.0) : le compte est relié à son entrée, et l'e-mail
+    e-mail ; compte de l'annuaire ou Microsoft (version 1.1.0) : le compte est relié à son entrée, et l'e-mail
     d'activation part à la place de l'invitation (accounts.services.switch_auth_source)."""
     form = TeacherCreateForm(posted_data(request))
     if request.method == "POST" and form.is_valid() and form.existing_account is not None:

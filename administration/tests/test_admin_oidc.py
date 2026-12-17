@@ -96,7 +96,7 @@ class CreateTests(OidcAdminTestCase):
         self.assertEqual(StaffUser.objects.get(email="nouveau.prof@example.invalid").external_id, PINNED)
 
     def test_un_administrateur_peut_etre_un_compte_microsoft(self):
-        # Version 1.0.0 : permis, tant qu'il reste un administrateur local actif (ici, celui qui crée le compte).
+        # Version 1.1.0 : permis, tant qu'il reste un administrateur local actif (ici, celui qui crée le compte).
         response = self.client.post(url("user_create"), self.create_payload(role=Role.ADMIN, teacher=""))
         self.assertRedirects(response, url("users"), fetch_redirect_response=False)
         account = StaffUser.objects.get(email="nouveau.prof@example.invalid")
@@ -308,7 +308,7 @@ class AccountPageTests(OidcAdminTestCase):
         self.assertIn("staff_oidc_welcome", MAIL_KIND_LABELS)
 
     def test_un_compte_microsoft_devient_administrateur(self):
-        # Version 1.0.0 : permis (le compte qui agit reste l'administrateur local de secours).
+        # Version 1.1.0 : permis (le compte qui agit reste l'administrateur local de secours).
         self.oidc_agent()
         data = {
             "email": self.agent.email,
