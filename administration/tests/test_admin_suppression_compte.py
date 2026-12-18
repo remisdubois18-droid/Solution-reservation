@@ -150,7 +150,8 @@ class RefusalTests(DeletionTestCase):
             account_services.delete_account(self.admin, by=self.admin)
 
     def test_reserve_aux_administrateurs(self):
-        for role in (Role.READER, Role.PROFESSOR, Role.MANAGER):
+        # Version 1.4.0 : le gestionnaire supprime un compte qu'il gère (test_profils_cinq.py).
+        for role in (Role.READER, Role.PROFESSOR):
             client = login(Client(), make_user(role, teacher=self.teacher, contacts="all"))
             with self.subTest(role=role):
                 self.assertEqual(client.get(url("user_delete", pk=self.agent.pk)).status_code, 403)

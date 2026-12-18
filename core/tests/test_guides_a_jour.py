@@ -8,8 +8,9 @@ familles aussitôt), et une règle des durées fausse pour des horaires habituel
 ponctuels ou prioritaires. Ces tests lisent les documents :
 
 - aucun ancien nom (core/tests/test_noms_retenus.py, OLD_NAMES, et les anciens chemins de menu ci-dessous), quelle que
-  soit la casse, dans docs/utilisateur, docs/exploitation et le README ; le sigle « DPO » reste permis une fois par
-  document, entre parenthèses après « délégué à la protection des données » ; un nom de site ou d'adresse e-mail
+  soit la casse, dans docs/utilisateur, docs/exploitation et le README ; le sigle « (DPO) » reste permis une fois par
+  document, entre parenthèses après « délégué à la protection des données » (« DPO » seul nomme le profil, version
+  1.4.0) ; un nom de site ou d'adresse e-mail
   (choisi par la collectivité) n'est pas lu comme un mot ;
 - aucun lien vers une ancre absente (`fichier.md#ancre` ou `#ancre`), ancres calculées comme GitHub ;
 - les boutons cités pour fermer une période et pour ajouter des horaires habituels sont ceux des pages ;
@@ -42,7 +43,8 @@ DOC_OLD_NAMES = [
     r"accès par l'annuaire est suspendu",
     r"Connexion avec l'annuaire",  # une seule page de connexion depuis la version 0.7.0-rc10
     r"(?<!M')\benvoyer le lien d'activation\b(?! du téléphone)",
-    r"\bDPO\b(?!@)",  # une adresse e-mail en « dpo@… » n'est pas le sigle (même règle que OLD_NAMES)
+    # « DPO » seul n'est plus interdit depuis la version 1.4.0 : c'est le nom d'un profil, voulu par le propriétaire
+    # (18/12/2026). La règle du sigle entre parenthèses, une fois par document, reste.
 ]
 
 
@@ -129,7 +131,6 @@ class AnciensNomsDesGuidesTests(SimpleTestCase):
             "badge « Activation en attente »",
             "importer dans Administration > Liste de blocage",
             "cliquez sur **Envoyer le lien d'activation** dans sa fiche",
-            "valider avec le DPO",
             "les plannings",
             "le planning de la semaine, sur planning-des-messagers.montlucon.fr",
         ):

@@ -1,6 +1,7 @@
 {% extends "administration/admin_base.html" %}
 {% comment %}
-« Profils » (views_roles.roles_page, version 1.2.0) : un tableau, une colonne par profil, une ligne par réglage ; puis
+« Profils » (views_roles.roles_page, version 1.2.0 ; version 1.4.0 : en lecture pour qui voit les comptes, actions
+pour l'administrateur seulement) : un tableau, une colonne par profil, une ligne par réglage ; puis
 ce que veut dire chaque choix, et ce qui ne dépend pas d'un profil. Les textes viennent de administration/roles.py
 (aussi repris dans le guide de l'administrateur). La page décrit les règles ; chaque page de l'application les
 revérifie elle-même.
@@ -11,8 +12,12 @@ revérifie elle-même.
     <section class="panel table-panel" aria-labelledby="profiles-title">
       <div class="panel-padded">
         <h2 id="profiles-title">Qui peut faire quoi&nbsp;?</h2>
-        <p>Pour vérifier un profil, «&nbsp;Voir comme&nbsp;» vous montre l'espace agents tel que le voit un compte de ce profil, en lecture seule (aussi depuis la fiche d'un compte, pour voir exactement ce que voit une personne).</p>
-        <div class="button-row"><a class="button" href="{% url 'administration:profile_create' %}">Créer un profil</a></div>
+        {% if access.is_admin %}
+          <p>Pour vérifier un profil, «&nbsp;Voir comme&nbsp;» vous montre l'espace agents tel que le voit un compte de ce profil, en lecture seule (aussi depuis la fiche d'un compte, pour voir exactement ce que voit une personne).</p>
+          <div class="button-row"><a class="button" href="{% url 'administration:profile_create' %}">Créer un profil</a></div>
+        {% else %}
+          <p>Seul un administrateur crée ou modifie un profil.</p>
+        {% endif %}
       </div>
       <div class="table-scroll" tabindex="0" role="region" aria-labelledby="profiles-title">
         <table class="roles-table">
@@ -35,7 +40,7 @@ revérifie elle-même.
               <th scope="row">Comptes qui ont ce profil</th>
               {% for profile in profiles %}<td>{{ profile.count }}</td>{% endfor %}
             </tr>
-            <tr>
+            {% if access.is_admin %}<tr>
               <th scope="row">Actions</th>
               {% for profile in profiles %}
                 <td>
@@ -44,7 +49,7 @@ revérifie elle-même.
                   <form method="post" action="{% url 'administration:preview_start' %}" class="inline-form">{% csrf_token %}<input type="hidden" name="profil" value="{{ profile.code }}"><input type="hidden" name="next" value="{% url 'administration:roles' %}"><button class="text-button" type="submit">Voir comme<span class="sr-only"> le profil {{ profile.name }}</span></button></form>{% endif %}
                 </td>
               {% endfor %}
-            </tr>
+            </tr>{% endif %}
           </tbody>
         </table>
       </div>
@@ -73,6 +78,7 @@ revérifie elle-même.
         <li>Il reste toujours au moins un administrateur actif{% if external_login %}, et au moins un administrateur en compte local&nbsp;: c'est le compte de secours si {{ rescue_reason }} ne répond plus. Un administrateur peut aussi se connecter par {{ external_login }}{% endif %}.</li>
         <li>Personne ne peut se retirer à lui-même l'administration, ni désactiver ou supprimer son propre compte.</li>
         <li>L'administration ne se donne ni ne se retire en modifiant un profil qui a des comptes&nbsp;: on change le profil dans la fiche du compte.</li>
+        <li>Un compte qui gère les comptes des agents (gestionnaire) ne touche ni aux comptes d'administrateur ou de DPO, ni au sien, et ne donne jamais un profil qui a plus de droits que le sien.</li>
         <li>Toutes les pages de l'espace agents demandent la double authentification.</li>
       </ul>
     </section>

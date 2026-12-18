@@ -54,9 +54,11 @@ from administration.common import (  # noqa: F401 (ancien chemin d'import)
     posted_data,
     return_url,
     safe_color,
+    sensitive_profile,
 )
-from administration.decorators import administrator_required
+from administration.decorators import admin_access, administrator_required  # noqa: F401 (ancien chemin d'import)
 from administration.views_accounts import (  # noqa: F401 (ancien chemin d'import)
+    NO_ACTIONS,
     RESEND_INVITATION,
     RESET_MFA,
     RESET_PASSWORD,
@@ -77,8 +79,6 @@ from administration.views_accounts import (  # noqa: F401 (ancien chemin d'impor
     user_deactivate,
     user_edit,
     user_invite,
-    user_ldap_link,
-    user_ldap_unlink,
     user_links_cancel,
     user_password_link,
     user_phone_activation,
@@ -94,6 +94,7 @@ from administration.views_accounts_delete import (  # noqa: F401 (suppression d'
     reuse_text,
     user_delete,
 )
+from administration.views_accounts_ldap import user_ldap_link, user_ldap_unlink  # noqa: F401 (ancien chemin)
 from administration.views_availability import schedule_annotations  # noqa: F401 (ancien chemin d'import)
 from administration.views_journal import (  # noqa: F401 (ancien chemin d'import)
     BOOKING_FIELD_LABELS,
@@ -171,6 +172,7 @@ from administration.views_settings import (  # noqa: F401 (ancien chemin d'impor
     DATA_SPACE,
     NO_FULL_ACCESS,
     OLD_FORM_SENT,
+    PRIVACY_SUBJECTS,
     RETIRED_SUBJECTS,
     SETTINGS_SPACE,
     _entry,
@@ -203,6 +205,7 @@ from administration.views_teachers import (  # noqa: F401 (ancien chemin d'impor
     link_existing_account,
     notification_block,
     own_durations_note,
+    teacher_account_refusal,
     teacher_create,
     teacher_delete,
     teacher_edit,
@@ -214,7 +217,7 @@ from administration.views_teachers import (  # noqa: F401 (ancien chemin d'impor
     teacher_usage,
     teachers,
 )
-from core import access_log, security, timeutils  # noqa: F401 (ancien chemin d'accès)
+from core import access_log, permissions, security, timeutils  # noqa: F401 (ancien chemin d'accès)
 from core.services import mail as mail_service  # noqa: F401 (ancien chemin d'accès)
 from notifications import services as notification_services  # noqa: F401 (ancien chemin d'accès)
 
@@ -223,7 +226,7 @@ from notifications import services as notification_services  # noqa: F401 (ancie
 # ---------------------------------------------------------------------------
 
 
-@administrator_required
+@admin_access(None)
 @require_safe
 def home(request):
     """« À traiter » : seulement ce qui demande une action, chaque ligne avec son bouton (administration/todo.py).
@@ -246,6 +249,21 @@ class Task:
     label: str
     url: str
     hint: str = ""
+    # Version 1.4.0 : droit qu'il faut pour que la tâche soit proposée (clé de task_allowed) ; "" : tout le monde.
+    need: str = ""
+
+
+def task_allowed(request, need):
+    """La tâche est-elle proposée à cet agent ? Les pages revérifient elles-mêmes les droits."""
+    if not need:
+        return True
+    user = request.user
+    access = permissions.admin_access_map(user)
+    if need == "availability":
+        return bool(permissions.availability_teacher_ids(user))
+    if need == "teacher_create":
+        return access["teachers_admin_write"] and access["accounts_admin_write"]
+    return bool(access.get(need, False))
 
 
 def task_groups(request):
@@ -271,32 +289,43 @@ def task_groups(request):
                     for_teacher("ajouter-creneaux-prioritaires"),
                     "Par exemple pour les élèves qui préparent un examen\u00a0: choisissez le professeur, puis le jour "
                     "et les heures.",
+                    need="availability",
                 ),
                 Task(
                     "Modifier les horaires habituels d'un professeur",
                     for_teacher("horaires-habituels"),
                     "Les créneaux qui reviennent chaque semaine.",
+                    need="availability",
                 ),
-                Task("Fermer une période", for_teacher("fermer-une-periode"), "Absence, vacances, jour férié."),
+                Task(
+                    "Fermer une période",
+                    for_teacher("fermer-une-periode"),
+                    "Absence, vacances, jour férié.",
+                    need="availability",
+                ),
                 Task(
                     "Changer la durée d'un rendez-vous",
                     for_teacher("duree"),
                     "La durée habituelle des rendez-vous d'un professeur.",
+                    need="availability",
                 ),
                 Task(
                     "Ajouter un professeur",
                     reverse("administration:teacher_create"),
                     "Son compte est créé en même temps.",
+                    need="teacher_create",
                 ),
                 Task(
                     "Retirer un professeur de la réservation",
                     reverse("administration:teachers"),
                     "Les familles ne peuvent plus réserver avec ce professeur\u00a0; ses rendez-vous restent.",
+                    need="teachers_admin_write",
                 ),
                 Task(
                     "Créer une catégorie commune à tous les agendas",
                     reverse("staff:category_list"),
                     "Par exemple «\u00a0Concert\u00a0» ou «\u00a0Audition\u00a0».",
+                    need="is_admin",
                 ),
             ],
         ),
@@ -307,21 +336,25 @@ def task_groups(request):
                     "Créer un compte",
                     reverse("administration:user_create"),
                     "La personne reçoit une invitation par e-mail.",
+                    need="accounts_admin_write",
                 ),
                 Task(
                     "Aider un agent\u00a0: téléphone perdu, mot de passe oublié, compte bloqué",
                     reverse("administration:users"),
                     "Cherchez son compte, puis choisissez quoi faire.",
+                    need="accounts_admin_write",
                 ),
                 Task(
                     "Désactiver le compte d'une personne qui part",
                     reverse("administration:users"),
                     "Elle ne pourra plus se connecter.",
+                    need="accounts_admin_write",
                 ),
                 Task(
                     "Régler les profils\u00a0: ce que chacun peut lire ou modifier",
                     reverse("administration:roles"),
                     "Profils, et «\u00a0Voir comme\u00a0» pour vérifier.",
+                    need="is_admin",
                 ),
             ],
         ),
@@ -332,16 +365,19 @@ def task_groups(request):
                     "Vérifier qu'un e-mail est bien parti",
                     reverse("administration:mail"),
                     "Et renvoyer un e-mail en échec.",
+                    need="settings_admin_write",
                 ),
                 Task(
                     "Empêcher une adresse de réserver",
                     reverse("administration:blocklist"),
                     "Adresses bloquées, en cas de réservations abusives.",
+                    need="settings_admin_write",
                 ),
                 Task(
                     "Répondre à une demande d'effacement ou de copie des données",
                     reverse("administration:rgpd"),
                     "Demandes des familles.",
+                    need="privacy_requests",
                 ),
             ],
         ),
@@ -352,57 +388,69 @@ def task_groups(request):
                     "Changer les délais de réservation ou de rappel",
                     subject(kwargs={"subject": "reservation"}),
                     "Réservation et rappels.",
+                    need="settings_admin_write",
                 ),
                 Task(
                     "Modifier la liste des instruments",
                     reverse("administration:lists"),
                     "Ceux que les familles choisissent dans le formulaire de réservation.",
+                    need="settings_admin_write",
                 ),
                 Task(
                     "Afficher la réservation sur le site de la ville",
                     reverse("administration:embed"),
                     "Le code à coller et les sites autorisés.",
+                    need="settings_admin_write",
                 ),
                 Task(
                     "Changer le nom ou le contact de l'établissement",
                     subject(kwargs={"subject": "etablissement"}),
                     "Établissement et contact.",
+                    need="settings_admin_write",
                 ),
                 Task(
                     "Changer un titre ou une phrase d'une page, ou un e-mail envoyé aux familles",
                     reverse("administration:site_texts"),
                     "Textes du site, avec le texte d'origine à côté (droit «\u00a0Modifier les textes du site\u00a0» "
                     "du compte).",
+                    # Proposée à tout administrateur : sans le droit, la page dit comment l'obtenir.
+                    need="is_admin",
                 ),
                 Task(
                     "Changer les motifs d'annulation proposés aux familles",
                     reverse("administration:site_texts") + "#textes-annulation",
                     "Textes du site, «\u00a0Annulation par la famille\u00a0».",
+                    need="texts",
                 ),
                 Task(
                     "Afficher un message d'information sur l'accueil (fermeture, vacances…)",
                     reverse("administration:site_texts") + "#textes-accueil",
                     "Textes du site, «\u00a0Message d'information\u00a0».",
+                    need="texts",
                 ),
                 Task(
                     "Modifier la page Confidentialité",
                     data(kwargs={"subject": "informations"}),
                     "Responsable du traitement, délégué à la protection des données, texte de la page.",
+                    need="privacy_admin_write",
                 ),
                 Task(
                     "Modifier la page Accessibilité",
                     subject(kwargs={"subject": "accessibilite"}),
                     "Déclaration d'accessibilité.",
+                    need="settings_admin_write",
                 ),
                 Task(
                     "Régler la conservation des données",
                     data(kwargs={"subject": "conservation"}),
                     "Durées avant effacement.",
+                    need="privacy_admin_write",
                 ),
                 Task(
                     "Voir qui a consulté les coordonnées des familles",
                     reverse("administration:access_log"),
                     "Journal des consultations.",
+                    need="privacy_admin_read",
                 ),
             ],
         ),
@@ -429,14 +477,17 @@ GUIDE_HINTS = {
 }
 
 
-@administrator_required
+@admin_access(None)
 @require_safe
 def tasks(request):
     """« Que voulez-vous faire ? » : liste de tâches, sans tuile qui recopie les onglets."""
+    groups = [
+        (title, [task for task in items if task_allowed(request, task.need)]) for title, items in task_groups(request)
+    ]
     return page(
         request,
         "administration/admin_tasks.html",
         "tasks",
         "Que voulez-vous faire\u00a0?",
-        groups=task_groups(request),
+        groups=[(title, items) for title, items in groups if items],
     )

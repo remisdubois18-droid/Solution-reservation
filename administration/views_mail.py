@@ -26,7 +26,7 @@ from administration.common import (
     paginate,
     return_url,
 )
-from administration.decorators import administrator_required
+from administration.decorators import admin_access
 from administration.forms_admin import MailFilterForm
 from core import access_log, timeutils
 from core.models import (
@@ -146,7 +146,7 @@ def record_family_addresses(request, rows):
     access_log.record(request, access_log.Kind.MAIL, references, count=len(shown))
 
 
-@administrator_required
+@admin_access("settings_admin")
 @require_safe
 def mail_queue(request):
     """Page « E-mails » : s'ouvre sur « À traiter » (en échec, ou en attente depuis plus de 15 minutes) ; les autres
@@ -187,7 +187,7 @@ def mail_queue(request):
     )
 
 
-@administrator_required
+@admin_access("settings_admin")
 @require_safe
 def mail_detail(request, pk):
     email = get_object_or_404(OutboundEmail.objects.select_related("booking", "booking__teacher"), pk=pk)
@@ -274,7 +274,7 @@ def requeue(queryset, now):
     return queryset.filter(requeuable(now)).update(status=OutboundEmail.Status.PENDING, attempts=0, next_attempt_at=now)
 
 
-@administrator_required
+@admin_access("settings_admin", write=True)
 @require_POST
 def mail_retry(request, pk):
     """Renvoie un message en échec, ou envoie tout de suite un message en attente d'un nouvel essai.
@@ -308,7 +308,7 @@ def mail_retry(request, pk):
     return redirect(return_url(request, reverse("administration:mail_detail", kwargs={"pk": pk})))
 
 
-@administrator_required
+@admin_access("settings_admin", write=True)
 @require_http_methods(["GET", "POST"])
 def mail_retry_all(request):
     """Renvoie d'un coup tous les messages en échec ou en attente d'un nouvel essai (après confirmation)."""
@@ -370,7 +370,7 @@ def cancel_hint(email):
     return ""
 
 
-@administrator_required
+@admin_access("settings_admin", write=True)
 @require_http_methods(["GET", "POST"])
 def mail_cancel(request, pk):
     """Annule un message qui n'est pas parti (en attente ou en échec) : il ne sera jamais envoyé.

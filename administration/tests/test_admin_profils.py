@@ -79,7 +79,10 @@ class PageTests(AdminTestCase):
     def test_reserve_aux_administrateurs(self):
         manager = make_user(role=Role.MANAGER)
         login(self.client, manager)
-        for target in (url("roles"), url("profile_create"), url("profile_edit", code="reader")):
+        # Version 1.4.0 : le gestionnaire voit la page Profils (lecture) ; créer ou modifier un profil reste à
+        # l'administrateur.
+        self.assertEqual(self.client.get(url("roles")).status_code, 200)
+        for target in (url("profile_create"), url("profile_edit", code="reader")):
             with self.subTest(page=target):
                 self.assertEqual(self.client.get(target).status_code, 403)
         response = self.client.post(url("profile_create"), profile_data())

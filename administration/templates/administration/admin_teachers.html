@@ -17,8 +17,8 @@ Une liste plutôt qu'un tableau : sur téléphone, les actions passent sous le n
       <p>{{ rows|length }} professeur{{ rows|length|pluralize }}{% if rows|length > 1 %}, dans l'ordre où les familles les voient{% endif %}.</p>
     </div>
     <div class="button-row">
-      <a class="button" href="{% url 'administration:teacher_create' %}">{% icon "plus" %} Ajouter un professeur</a>
-      {% if rows|length > 1 %}<a class="button secondary" href="{% url 'administration:teacher_order' %}">Changer l'ordre<span class="sr-only"> des professeurs</span></a>{% endif %}
+      {% if access.teachers_admin_write and access.accounts_admin_write %}<a class="button" href="{% url 'administration:teacher_create' %}">{% icon "plus" %} Ajouter un professeur</a>{% endif %}
+      {% if rows|length > 1 and access.teachers_admin_write %}<a class="button secondary" href="{% url 'administration:teacher_order' %}">Changer l'ordre<span class="sr-only"> des professeurs</span></a>{% endif %}
     </div>
   </div>
 

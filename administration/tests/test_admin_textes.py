@@ -13,7 +13,7 @@ from django.urls import reverse
 from administration.tests.admin_helpers import AdminTestCase, login, messages_of, url
 from core import site_texts
 from core.models import SecurityEvent, SiteText, StaffUser
-from core.tests.factories import make_user, with_profile
+from core.tests.factories import make_teacher, make_user, with_profile
 
 Role = StaffUser.Role
 NBSP = "\u00a0"
@@ -308,5 +308,6 @@ class GuidesTests(AdminTestCase):
     def test_guide_inconnu_et_autres_roles(self):
         self.assertEqual(self.client.get("/gestion/administration/guides/..%2Fsettings").status_code, 404)
         self.assertEqual(self.client.get(guide_url("inconnu")).status_code, 404)
-        manager = login(Client(), make_user(role=Role.MANAGER))
-        self.assertEqual(manager.get(guide_url("administrateur")).status_code, 403)
+        # Version 1.4.0 : les guides se lisent dès qu'on entre dans l'administration ; pas le professeur.
+        professor = login(Client(), make_user(role=Role.PROFESSOR, teacher=make_teacher("Guide")))
+        self.assertEqual(professor.get(guide_url("administrateur")).status_code, 403)

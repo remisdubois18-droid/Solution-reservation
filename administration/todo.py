@@ -30,7 +30,7 @@ from administration.views_accounts import account_actions, locked_filter
 from administration.views_availability import schedule_annotations
 from administration.views_mail import LATE_MINUTES, failed_mails, late_mails  # noqa: F401 (règle partagée)
 from administration.views_settings import teachers_with_refused_address
-from core import timeutils
+from core import permissions, timeutils
 from core.francais import de
 from core.models import OutboundEmail, SiteSettings, StaffUser, Teacher
 from core.services import family_requests
@@ -87,22 +87,47 @@ def teachers_without_schedule(now):
 
 
 def _sees_family_requests(request):
-    """Demandes des familles : pour les administrateurs qui ont toutes les coordonnées (rubrique RGPD)."""
-    return getattr(request.user, "contacts_scope", None) == StaffUser.ContactsScope.ALL
+    """Demandes des familles : pour qui traite les demandes (DPO, administrateur qui a toutes les coordonnées)."""
+    return permissions.can_handle_privacy_requests(request.user)
+
+
+def _access(request):
+    """Ce que le profil ouvre dans l'administration (version 1.4.0) : chaque sorte de ligne n'est montrée qu'à qui
+    peut la traiter (réglages : contact et e-mails ; professeurs : horaires, adresses ; comptes : blocages,
+    invitations)."""
+    if not hasattr(request, "_resco_admin_access"):
+        request._resco_admin_access = permissions.admin_access_map(request.user)
+    return request._resco_admin_access
+
+
+def _managed(request, accounts):
+    """Les comptes que l'agent peut gérer (un gestionnaire ne voit pas ici les administrateurs ni le DPO)."""
+    if _access(request)["is_admin"]:
+        return list(accounts)
+    return [account for account in accounts if permissions.can_manage_account(request.user, account)]
 
 
 def todo_count(request):
     """Nombre de points à traiter (onglet « À traiter ») : huit requêtes courtes au plus, aucune coordonnée."""
     now = timeutils.now()
-    count = 0 if _site(request).has_contact else 1
+    access = _access(request)
+    count = 0
+    if access["settings_admin_write"]:
+        count += 0 if _site(request).has_contact else 1
+        count += int(failed_mails().exists())
+        count += int(late_mails(now).exists())
     if _sees_family_requests(request):
         count += family_requests.pending().count()
-    count += int(failed_mails().exists())
-    count += int(late_mails(now).exists())
-    count += locked_accounts(now).count()
-    count += stale_invitations(now).count()
-    count += teachers_without_schedule(now).count()
-    count += int(bool(teachers_with_refused_address()))
+    if access["accounts_admin_write"]:
+        if access["is_admin"]:
+            count += locked_accounts(now).count()
+            count += stale_invitations(now).count()
+        else:
+            count += len(_managed(request, locked_accounts(now).select_related("profile")))
+            count += len(_managed(request, stale_invitations(now).select_related("profile")))
+    if access["teachers_admin_write"]:
+        count += teachers_without_schedule(now).count()
+        count += int(bool(teachers_with_refused_address()))
     return count
 
 
@@ -126,8 +151,9 @@ def _more_line(kind, hidden, singular, plural, url, label):
 def todo_items(request):
     """Les lignes de la page « À traiter », dans l'ordre : ce qui bloque les familles d'abord."""
     now = timeutils.now()
+    access = _access(request)
     items = []
-    if not _site(request).has_contact:
+    if access["settings_admin_write"] and not _site(request).has_contact:
         # Même avertissement que la page « Établissement et contact » et le contrôle resco.W201 (core/checks.py).
         items.append(
             TodoItem(
@@ -176,7 +202,11 @@ def todo_items(request):
                 )
             )
 
-    teachers = list(teachers_without_schedule(now).order_by("position", "display_name"))
+    teachers = (
+        list(teachers_without_schedule(now).order_by("position", "display_name"))
+        if access["teachers_admin_write"]
+        else []
+    )
     for teacher in teachers[:SHOWN_PER_KIND]:
         items.append(
             TodoItem(
@@ -203,7 +233,7 @@ def todo_items(request):
             )
         )
 
-    failed = failed_mails().count()
+    failed = failed_mails().count() if access["settings_admin_write"] else 0
     if failed:
         items.append(
             TodoItem(
@@ -214,7 +244,7 @@ def todo_items(request):
                 url=f"{reverse('administration:mail')}?state={OutboundEmail.Status.FAILED}",
             )
         )
-    late = late_mails(now).count()
+    late = late_mails(now).count() if access["settings_admin_write"] else 0
     if late:
         items.append(
             TodoItem(
@@ -228,7 +258,11 @@ def todo_items(request):
             )
         )
 
-    accounts = list(locked_accounts(now).order_by("full_name", "pk"))
+    accounts = (
+        _managed(request, locked_accounts(now).select_related("profile").order_by("full_name", "pk"))
+        if access["accounts_admin_write"]
+        else []
+    )
     for account in accounts[:SHOWN_PER_KIND]:
         until = max(moment for moment in (account.locked_until, account.ldap_locked_until) if moment and moment > now)
         can_unlock = account_actions(account, request.user, now)["can_unlock"]
@@ -257,7 +291,11 @@ def todo_items(request):
             )
         )
 
-    invited = list(stale_invitations(now).order_by("last_link", "pk"))
+    invited = (
+        _managed(request, stale_invitations(now).select_related("profile").order_by("last_link", "pk"))
+        if access["accounts_admin_write"]
+        else []
+    )
     for account in invited[:SHOWN_PER_KIND]:
         can_invite = account_actions(account, request.user, now)["can_invite"]
         edit_url = reverse("administration:user_edit", kwargs={"pk": account.pk})
@@ -289,7 +327,7 @@ def todo_items(request):
             )
         )
 
-    refused = teachers_with_refused_address()
+    refused = teachers_with_refused_address() if access["teachers_admin_write"] else []
     if refused:
         count = len(refused)
         items.append(

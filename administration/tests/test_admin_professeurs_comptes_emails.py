@@ -217,7 +217,7 @@ class TeacherOrderTests(AdminTestCase):
         self.assertRedirects(response, url("teacher_order"), fetch_redirect_response=False)
 
     def test_droits(self):
-        for role in (Role.MANAGER, Role.READER, Role.PROFESSOR):
+        for role in (Role.READER, Role.PROFESSOR):  # version 1.4.0 : le gestionnaire range les professeurs
             with self.subTest(role=role):
                 client = Client()
                 login(client, make_user(role=role, teacher=self.teacher if role == Role.PROFESSOR else None))
@@ -234,7 +234,7 @@ class TeacherSheetTests(AdminTestCase):
         availability = f"{url('availability')}?prof={self.teacher.pk}"
         head = page[page.index('<section class="panel panel-padded teacher-head"') :]
         head = head[: head.index("</section>")]
-        self.assertIn(f'<a class="button" href="{availability}">', head)
+        self.assertIn(f'<a class="button admin-write-only" href="{availability}">', head)
         self.assertIn("Disponibilités</a>", head)
         self.assertIn(f'href="{availability}&changer=duree#duree">Changer', head)
         self.assertIn(f"<dt>Durée habituelle</dt><dd>30{NBSP}minutes · ", head)

@@ -3,7 +3,7 @@
 # Rendevo — régler SEULEMENT l'ouverture vers l'extérieur, après l'installation, sans toucher au reste.
 #
 # À lancer en root, depuis le dossier de l'archive décompressée (la même version que celle installée) :
-#     cd /root/kit-RESCO-1.3.0/serveur/resco-1.3.0
+#     cd /root/kit-RESCO-1.4.0/serveur/resco-1.4.0
 #     ./deploy/regler-ouverture.sh
 #
 # Questions (les réglages en place sont proposés entre crochets : Entrée garde chacun) :

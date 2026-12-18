@@ -10,7 +10,7 @@ from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.views.decorators.http import require_safe
 
-from administration.decorators import administrator_required
+from administration.decorators import admin_access
 
 GUIDES = {
     "administrateur": ("guide-administrateur.md", "Lire le guide de l'administrateur"),
@@ -24,7 +24,7 @@ def guide_path(name):
     return settings.BASE_DIR / "docs" / "utilisateur" / GUIDES[name][0]
 
 
-@administrator_required
+@admin_access(None)
 @require_safe
 def guide(request, name):
     if name not in GUIDES:

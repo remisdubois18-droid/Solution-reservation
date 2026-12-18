@@ -24,7 +24,7 @@ qu'il gère en plus », comme un professeur) et l'administration du site. Le rô
 déduit du profil : « professeur » = agendas « le sien », « administrateur » = administration du site.
 """
 
-from core.models import DEFAULT_PROFILES, PROFILE_RIGHTS, Profile, StaffUser, Teacher
+from core.models import ADMIN_ELEMENTS, DEFAULT_PROFILES, PROFILE_RIGHTS, Profile, StaffUser, Teacher
 
 Role = StaffUser.Role
 Scope = StaffUser.ContactsScope
@@ -50,6 +50,116 @@ def _active(user):
 
 def is_admin(user):
     return _active(user) and user.role == Role.ADMIN
+
+
+# ---------------------------------------------------------------------------
+# Administration élément par élément (version 1.4.0)
+# ---------------------------------------------------------------------------
+
+LEVEL_RANK = {Level.NONE: 0, Level.READ: 1, Level.WRITE: 2}
+SCOPE_RANK = {Scope.NONE: 0, Scope.OWN: 1, Scope.ALL: 2}
+AGENDAS_RANK = {Profile.Agendas.OWN: 0, Profile.Agendas.SEEN: 1}
+
+
+def admin_level(user, element):
+    """Niveau de l'agent (Level.NONE, READ ou WRITE) pour un élément de l'administration (core.models.ADMIN_ELEMENTS :
+    teachers_admin, accounts_admin, settings_admin, privacy_admin). Un administrateur a tout en Modification."""
+    if element not in ADMIN_ELEMENTS:
+        raise ValueError(f"Élément d'administration inconnu : {element}")
+    if not _active(user):
+        return Level.NONE
+    if user.role == Role.ADMIN:
+        return Level.WRITE
+    return getattr(profile_of(user), element, Level.NONE) or Level.NONE
+
+
+def has_admin_level(user, element, level):
+    """Vrai si l'agent a au moins ce niveau (Level.READ ou Level.WRITE) pour cet élément de l'administration."""
+    return LEVEL_RANK.get(admin_level(user, element), 0) >= LEVEL_RANK[level]
+
+
+def can_enter_administration(user):
+    """L'onglet « Administration » : administrateur, ou au moins un élément de l'administration en Lecture."""
+    return is_admin(user) or any(admin_level(user, element) != Level.NONE for element in ADMIN_ELEMENTS)
+
+
+def admin_access_map(user):
+    """Ce que l'agent peut faire dans l'administration, pour les menus et les pages (chaque page revérifie)."""
+    levels = {element: admin_level(user, element) for element in ADMIN_ELEMENTS}
+    return {
+        "is_admin": is_admin(user),
+        **{f"{element}_read": levels[element] != Level.NONE for element in ADMIN_ELEMENTS},
+        **{f"{element}_write": levels[element] == Level.WRITE for element in ADMIN_ELEMENTS},
+        "privacy_requests": can_handle_privacy_requests(user),
+        "texts": can_edit_texts(user),
+    }
+
+
+def can_handle_privacy_requests(user):
+    """Demandes des familles sur leurs données (copie, effacement), fiche d'un inscrit, anonymisation : « Données
+    personnelles » en Modification ET toutes les coordonnées (profil DPO, ou administrateur qui les a)."""
+    return (
+        _active(user)
+        and admin_level(user, "privacy_admin") == Level.WRITE
+        and user.contacts_scope == Scope.ALL
+    )
+
+
+def profile_within(profile, reference):
+    """Vrai si `profile` ne donne AUCUN droit de plus que `reference` (élément par élément). Un profil
+    d'administration n'est jamais « dans » un autre profil que d'administration."""
+    if profile.is_admin:
+        return bool(reference.is_admin)
+    if reference.is_admin:
+        return True
+    for field in ("bookings", "availability", "reports", *ADMIN_ELEMENTS):
+        if LEVEL_RANK.get(getattr(profile, field), 0) > LEVEL_RANK.get(getattr(reference, field), 0):
+            return False
+    if profile.bulk_cancel and not reference.bulk_cancel:
+        return False
+    if AGENDAS_RANK.get(profile.agendas, 1) > AGENDAS_RANK.get(reference.agendas, 1):
+        return False
+    return SCOPE_RANK.get(profile.contacts_scope, 0) <= SCOPE_RANK.get(reference.contacts_scope, 0)
+
+
+def can_assign_profile(actor, profile):
+    """Donner ce profil à un compte. Administrateur : tous. Sinon (« Comptes des agents » en Modification) : un profil
+    qui ne donne aucun droit de plus que le sien, donc jamais Administrateur ni DPO pour un gestionnaire (choix du
+    propriétaire, 18/12/2026)."""
+    if is_admin(actor):
+        return True
+    if admin_level(actor, "accounts_admin") != Level.WRITE:
+        return False
+    return profile_within(profile, profile_of(actor))
+
+
+def can_manage_account(actor, account):
+    """Modifier ce compte, ou agir dessus (invitation, mot de passe, double authentification, déblocage,
+    désactivation, suppression, annuaire). Administrateur : tous (avec les garde-fous des vues : soi-même, dernier
+    administrateur). Sinon (« Comptes des agents » en Modification) : jamais son propre compte, ni un compte dont le
+    profil donne plus de droits que le sien (administrateurs, DPO), ni un compte qui voit des agendas qu'il ne voit
+    pas."""
+    if not _active(actor):
+        return False
+    if is_admin(actor):
+        return True
+    if admin_level(actor, "accounts_admin") != Level.WRITE:
+        return False
+    if account.pk == actor.pk or account.role == Role.ADMIN:
+        return False
+    if not profile_within(profile_of(account), profile_of(actor)):
+        return False
+    return agendas_within(account, actor)
+
+
+def agendas_within(account, actor):
+    """Vrai si les agendas que voit ou gère `account` sont tous vus par `actor` (un gestionnaire limité à quelques
+    agendas ne règle pas un compte qui en voit d'autres)."""
+    if actor.all_teachers or actor.role == Role.ADMIN:
+        return True
+    if account.all_teachers:
+        return False
+    return (visible_teacher_ids(account) | _own_teacher_ids(account)) <= visible_teacher_ids(actor)
 
 
 def can_edit_texts(user):

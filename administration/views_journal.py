@@ -13,7 +13,7 @@ from administration.common import (
     Source,
     page,
 )
-from administration.decorators import administrator_required
+from administration.decorators import admin_access
 from administration.forms_admin import (
     SecurityFilterForm,
     security_kinds,
@@ -783,7 +783,7 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
     return lines
 
 
-@administrator_required
+@admin_access("privacy_admin")
 @require_safe
 def security_log(request):
     choices = sorted(((kind, event_label(kind)) for kind in security_kinds()), key=lambda choice: choice[1].lower())

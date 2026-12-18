@@ -239,17 +239,21 @@ def staff_session_timer(context):
 def staff_menu_rights(request):
     """Ce que le menu de l'espace agents propose selon le profil du compte (version 1.2.0) : nom du profil (pastille
     en haut à droite), page Disponibilités (« Disponibilités » en Modification sur au moins un agenda), Rapports
-    (« Statistiques » au moins en Lecture). Chaque page revérifie elle-même les droits."""
+    (« Statistiques » au moins en Lecture), Administration (au moins un élément de l'administration en Lecture). Chaque
+    page revérifie elle-même les droits."""
     from core import permissions  # import local : core.permissions importe les modèles
 
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:
-        return {"profile_name": "", "availability": False, "reports": False}
+        return {"profile_name": "", "availability": False, "reports": False, "admin": False}
     profile = permissions.profile_of(user)
     return {
         "profile_name": profile.name,
         "availability": profile.availability == profile.Level.WRITE,
         "reports": permissions.can_view_reports(user),
+        # Version 1.4.0 : « Administration » pour tout profil qui y a au moins un élément en Lecture.
+        # Pendant un aperçu « Voir comme », l'administration reste fermée (administration.decorators.in_preview).
+        "admin": permissions.can_enter_administration(user) and getattr(request, "preview_real_user", None) is None,
     }
 
 

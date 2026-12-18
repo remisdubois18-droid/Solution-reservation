@@ -20,14 +20,17 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
+from accounts import recent_proof
 from accounts import services as account_services
 from administration.common import (
     DEFAULT_COLOR,
+    FULL_ACCESS_LEAD,
     TOO_MANY_MAILS,
     Role,
     Source,
     allow_mail_action,
     confirmation_page,
+    grants_full_access,
     log,
     log_about,
     move_item,
@@ -36,10 +39,11 @@ from administration.common import (
     return_url,
     safe_color,
 )
-from administration.decorators import administrator_required
+from administration.decorators import admin_access, refuse
 from administration.forms_admin import (
     EMAIL_TAKEN,
     RIGHTS_FIELDS,
+    GuardError,
     TeacherCreateForm,
     TeacherForm,
     account_snapshot,
@@ -48,7 +52,7 @@ from administration.forms_admin import (
 )
 from administration.views_accounts import entry_text
 from administration.views_availability import has_schedule, own_durations, schedule_annotations
-from core import timeutils
+from core import permissions, timeutils
 from core.francais import de
 from core.models import (
     Booking,
@@ -65,7 +69,7 @@ from core.services import mail as mail_service
 # ---------------------------------------------------------------------------
 
 
-@administrator_required
+@admin_access("teachers_admin")
 @require_safe
 def teachers(request):
     now = timeutils.now()
@@ -115,7 +119,7 @@ def teacher_links(teacher):
     }
 
 
-@administrator_required
+@admin_access("teachers_admin", write=True)
 @require_safe
 def teacher_order(request):
     """« Changer l'ordre » : une page avec « Monter » / « Descendre » (le numéro d'ordre ne se saisit plus).
@@ -149,13 +153,36 @@ def teacher_order(request):
     )
 
 
-@administrator_required
+@admin_access("teachers_admin", write=True)
 @require_http_methods(["GET", "POST"])
 def teacher_create(request):
     """Ajout d'un professeur et de son compte (rôle Professeur), enregistrés ensemble. Compte local : invitation par
     e-mail ; compte de l'annuaire ou Microsoft (version 1.1.0) : le compte est relié à son entrée, et l'e-mail
-    d'activation part à la place de l'invitation (accounts.services.switch_auth_source)."""
+    d'activation part à la place de l'invitation (accounts.services.switch_auth_source).
+
+    Version 1.4.0 : le compte est créé en même temps, donc il faut aussi « Comptes des agents » en Modification."""
+    if permissions.admin_level(request.user, "accounts_admin") != permissions.Level.WRITE:
+        return refuse(request)
     form = TeacherCreateForm(posted_data(request))
+    if request.method == "POST" and form.is_valid():
+        # Droits du compte de ce professeur (nouveau compte, ou compte Lecteur existant qui devient Professeur) : mêmes
+        # garde-fous que la création d'un compte (version 1.4.0, relecture).
+        gives_profile = form.existing_account is None or form.existing_account.role == Role.READER
+        profile = Profile.for_teacher(form.cleaned_data["account_contacts"])
+        refusal = teacher_account_refusal(request.user, profile, form.cleaned_data["account_all_teachers"])
+        if gives_profile and refusal:
+            form.add_error(None, refusal)
+        elif gives_profile and grants_full_access(Role.PROFESSOR, profile.contacts_scope, profile):
+            proven, error = recent_proof.verify_posted_code(request, "admin_account")
+            if not proven:
+                return recent_proof.step_up_page(
+                    request,
+                    title="Ajouter un professeur",
+                    lead=FULL_ACCESS_LEAD,
+                    submit_label="Confirmer et ajouter",
+                    cancel_url=reverse("administration:teacher_create"),
+                    error=error,
+                )
     if request.method == "POST" and form.is_valid() and form.existing_account is not None:
         # Adresse d'un compte existant, case « Relier ce professeur à ce compte » cochée (sinon formulaire refusé).
         teacher = link_existing_account(request, form)
@@ -179,11 +206,17 @@ def teacher_create(request):
                     if copied:
                         teacher.notification_email = data["account_email"]  # ses notifications arrivent dans sa boîte
                     teacher.save()
+                    # Profil « Le sien » tel que l'administrateur l'a réglé (page Profils).
+                    profile = Profile.for_teacher(data["account_contacts"])
+                    if not permissions.can_assign_profile(request.user, profile):
+                        raise GuardError(
+                            f"Le profil «\u00a0{profile.name}\u00a0» a plus de droits que le vôtre\u00a0: demandez à "
+                            "un administrateur d'ajouter ce professeur."
+                        )
                     account = StaffUser.objects.create_user(
                         email=data["account_email"],
                         full_name=teacher.display_name,
-                        # Profil « Le sien » tel que l'administrateur l'a réglé (page Profils).
-                        profile=Profile.for_teacher(data["account_contacts"]),
+                        profile=profile,
                         teacher=teacher,
                         all_teachers=data["account_all_teachers"],
                     )
@@ -198,6 +231,8 @@ def teacher_create(request):
                         )
                     else:
                         account_services.send_invitation(account, request)
+            except GuardError as error:
+                form.add_error(None, str(error))  # version 1.4.0 : profil plus large que celui du gestionnaire
             except IntegrityError:
                 # Un autre administrateur vient de créer un compte avec cette adresse, ou de relier la même entrée.
                 form.explain_conflict()
@@ -259,6 +294,22 @@ def teacher_create(request):
     )
 
 
+def teacher_account_refusal(actor, profile, all_teachers):
+    """Raison de refuser le compte d'un nouveau professeur à `actor`, ou "" : jamais un profil qui a plus de droits que
+    le sien, ni « Tous les agendas » pour qui ne les voit pas tous (core.permissions)."""
+    if not permissions.can_assign_profile(actor, profile):
+        return (
+            f"Le profil «\u00a0{profile.name}\u00a0» a plus de droits que le vôtre\u00a0: demandez à un administrateur "
+            "d'ajouter ce professeur."
+        )
+    if all_teachers and not permissions.is_admin(actor) and not actor.all_teachers:
+        return (
+            "Vous ne voyez pas tous les agendas\u00a0: le compte de ce professeur ne peut pas les voir tous. "
+            "Choisissez son agenda seulement, ou demandez à un administrateur."
+        )
+    return ""
+
+
 def link_existing_account(request, form):
     """« Ajouter un professeur » avec l'adresse d'un compte existant : la fiche est créée et reliée à ce compte, sans
     nouveau compte ni invitation. Un compte Lecteur devient Professeur (avec les choix « Agendas » et « Coordonnées
@@ -270,6 +321,14 @@ def link_existing_account(request, form):
         account = StaffUser.objects.select_for_update().get(pk=form.existing_account.pk)
         if account.teacher_id:
             form.add_error("account_email", f"{EMAIL_TAKEN} Il vient d'être relié à un autre professeur.")
+            return None
+        if not permissions.can_manage_account(request.user, account):
+            # Version 1.4.0 : un gestionnaire ne touche pas aux comptes d'administrateur ou de DPO, ni au sien.
+            form.add_error(
+                "account_email",
+                f"{EMAIL_TAKEN} Vous ne gérez pas ce compte\u00a0: demandez à un administrateur de lui relier ce "
+                "professeur.",
+            )
             return None
         before = account_snapshot(account)
         teacher = form.save(commit=False)
@@ -301,7 +360,7 @@ def link_existing_account(request, form):
     return teacher
 
 
-@administrator_required
+@admin_access("teachers_admin")
 @require_http_methods(["GET", "POST"])
 def teacher_edit(request, pk):
     teacher = get_object_or_404(Teacher, pk=pk)  # affichage (voir la remarque de user_edit)
@@ -361,7 +420,7 @@ def own_durations_note(teacher):
 OUTLOOK_RETIRED = "Le lien avec Outlook n'existe plus\u00a0: il n'y a rien à régler pour ce professeur."
 
 
-@administrator_required
+@admin_access("teachers_admin", write=True)
 @require_http_methods(["GET", "HEAD", "POST"])
 def teacher_outlook(request, pk):
     """Anciennes adresses « Créer son adresse d'abonnement », « Changer l'adresse » et « Couper le lien avec
@@ -440,7 +499,7 @@ ACCOUNT_BLOCKER_TEXTS = {
 }
 
 
-@administrator_required
+@admin_access("teachers_admin", write=True)
 @require_POST
 def teacher_toggle(request, pk):
     """« Retirer de la réservation » (état « Hors réservation » : les familles ne peuvent plus réserver avec ce
@@ -495,7 +554,7 @@ def teacher_toggle(request, pk):
     return redirect(return_url(request, reverse("administration:teachers")))
 
 
-@administrator_required
+@admin_access("teachers_admin", write=True)
 @require_POST
 def teacher_move(request, pk):
     """« Monter » / « Descendre » de la page « Changer l'ordre » (POST + jeton CSRF)."""
@@ -509,7 +568,7 @@ def teacher_move(request, pk):
     return redirect(return_url(request, reverse("administration:teacher_order")))
 
 
-@administrator_required
+@admin_access("teachers_admin", write=True)
 @require_http_methods(["GET", "POST"])
 def teacher_delete(request, pk):
     """Suppression définitive : seulement pour un professeur sans rendez-vous, et sans compte associé ou avec un
@@ -527,6 +586,14 @@ def teacher_delete(request, pk):
         )
         return redirect(edit_url)
     accounts = usage["unused_accounts"]
+    if accounts and not all(permissions.can_manage_account(request.user, account) for account in accounts):
+        # Version 1.4.0 : le compte part avec le professeur ; il faut pouvoir le gérer (« Comptes des agents »).
+        messages.error(
+            request,
+            f"Vous ne pouvez pas supprimer {teacher.display_name}\u00a0: son compte serait supprimé avec lui, et vous "
+            "ne gérez pas ce compte. Demandez-le à un administrateur.",
+        )
+        return redirect(edit_url)
     if usage["accounts_total"] and not accounts:
         messages.error(
             request,

@@ -17,10 +17,10 @@ from accounts import recent_proof
 from accounts import services as account_services
 from administration import roles
 from administration.common import log, page, posted_data
-from administration.decorators import administrator_required
+from administration.decorators import admin_access, administrator_required
 from administration.forms_admin import snapshot_changes
 from administration.forms_profiles import ProfileForm, profile_snapshot
-from core.models import ContactsScope, Profile
+from core.models import ADMIN_ELEMENTS, ContactsScope, Profile
 
 # Donner l'accès à toutes les coordonnées des familles à des comptes existants : code de double authentification
 # récent, comme dans la fiche d'un compte (administration.views_accounts.user_edit).
@@ -45,7 +45,7 @@ def external_login():
     return " ou ".join(ways)
 
 
-@administrator_required
+@admin_access("accounts_admin")
 @require_safe
 def roles_page(request):
     profiles = list(Profile.objects.annotate(count=Count("accounts")).order_by("order", "name"))
@@ -85,7 +85,7 @@ def widened_rights(form, profile):
         return []
     data = form.cleaned_data
     gains = []
-    for field in ("bookings", "availability", "reports"):
+    for field in ("bookings", "availability", "reports", *ADMIN_ELEMENTS):
         if LEVELS.get(data.get(field), 0) > LEVELS.get(getattr(profile, field), 0):
             gains.append(field)
     if data.get("bulk_cancel") and not profile.bulk_cancel:

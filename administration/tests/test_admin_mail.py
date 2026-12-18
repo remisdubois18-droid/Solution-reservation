@@ -327,7 +327,7 @@ class MailRetryAllTests(AdminTestCase):
 
     def test_reserve_aux_administrateurs(self):
         mail = make_mail(Status.FAILED)
-        login(self.client, self.make_agent(role="manager"))
+        login(self.client, self.make_agent(role="reader"))  # version 1.4.0 : le gestionnaire a les e-mails
         self.client.post(url("mail_retry_all"))
         mail.refresh_from_db()
         self.assertEqual(mail.status, Status.FAILED)

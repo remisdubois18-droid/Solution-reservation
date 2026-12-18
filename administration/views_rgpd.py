@@ -36,7 +36,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from accounts import recent_proof
 from administration import families, privacy
 from administration.common import page, posted_data
-from administration.decorators import administrator_required
+from administration.decorators import admin_access
 from administration.forms_rgpd import (
     AccessForm,
     AccessLogFilterForm,
@@ -46,7 +46,7 @@ from administration.forms_rgpd import (
     SearchForm,
 )
 from administration.views_mail import mail_kind_label
-from core import access_log, francais, security, timeutils
+from core import access_log, francais, permissions, security, timeutils
 from core.models import DataAccessLog, FamilyRequest, PrivacyRequest, SiteSettings, StaffUser
 from core.services import family_requests
 from notifications import services
@@ -73,11 +73,12 @@ CHANGED_MESSAGE = (
 
 
 def privacy_officer_required(view):
-    """Administrateur ayant l'habilitation « toutes les coordonnées » (à placer APRÈS administrator_required)."""
+    """« Données personnelles » en Modification ET toutes les coordonnées : profil DPO, ou administrateur qui a toutes
+    les coordonnées (core.permissions.can_handle_privacy_requests, version 1.4.0). À placer APRÈS admin_access."""
 
     @wraps(view)
     def wrapper(request, *args, **kwargs):
-        if request.user.contacts_scope != Scope.ALL:
+        if not permissions.can_handle_privacy_requests(request.user):
             if security.allow(f"admin-denied:{request.user.pk}", 20, 900):
                 security.log_event("admin_access_denied", request, user=request.user, path=request.path[:200])
             # Page de l'onglet « Données et sécurité » (entrée visible de tout administrateur) : elle dit à qui
@@ -268,7 +269,7 @@ def _extract_response(request, criterion, number, output, back_url=""):
 # ---------------------------------------------------------------------------
 
 
-@administrator_required
+@admin_access("privacy_admin", write=True)
 @privacy_officer_required
 @require_http_methods(["GET", "HEAD", "POST"])
 def privacy_home(request):
@@ -303,7 +304,7 @@ def privacy_home(request):
 # ---------------------------------------------------------------------------
 
 
-@administrator_required
+@admin_access("privacy_admin", write=True)
 @privacy_officer_required
 @require_POST
 def privacy_erase(request):
@@ -345,7 +346,7 @@ def privacy_erase(request):
 # ---------------------------------------------------------------------------
 
 
-@administrator_required
+@admin_access("privacy_admin", write=True)
 @privacy_officer_required
 @require_POST
 def privacy_extract(request):
@@ -398,7 +399,7 @@ def _family_page(request, template, family, title, status=200, **context):
     )
 
 
-@administrator_required
+@admin_access("privacy_admin", write=True)
 @privacy_officer_required
 @require_safe
 def family_card(request, pk):
@@ -416,7 +417,7 @@ def family_card(request, pk):
     )
 
 
-@administrator_required
+@admin_access("privacy_admin", write=True)
 @privacy_officer_required
 @require_http_methods(["GET", "HEAD", "POST"])
 def family_export(request, pk):
@@ -443,7 +444,7 @@ def family_export(request, pk):
     )
 
 
-@administrator_required
+@admin_access("privacy_admin", write=True)
 @privacy_officer_required
 @require_http_methods(["GET", "HEAD", "POST"])
 def family_erase(request, pk):
@@ -494,7 +495,7 @@ def family_erase(request, pk):
     )
 
 
-@administrator_required
+@admin_access("privacy_admin", write=True)
 @privacy_officer_required
 @require_POST
 def family_request_done(request, pk, request_pk):
@@ -527,7 +528,7 @@ def family_request_done(request, pk, request_pk):
 # ---------------------------------------------------------------------------
 
 
-@administrator_required
+@admin_access("privacy_admin", write=True)
 @privacy_officer_required
 @require_safe
 def privacy_receipt(request, pk):
@@ -592,7 +593,7 @@ def _log_row(entry):
     }
 
 
-@administrator_required
+@admin_access("privacy_admin")
 @require_safe
 def access_log_page(request):
     form = AccessLogFilterForm(request.GET or None)
@@ -622,7 +623,7 @@ def access_log_page(request):
 EXPORT_HEADER = ["Date et heure", "Agent", "E-mail de l'agent", "Type d'accès", "Nombre de lignes", "Rendez-vous"]
 
 
-@administrator_required
+@admin_access("privacy_admin", post_reads=True)
 @require_POST
 def access_log_export(request):
     """Export CSV du journal (mêmes filtres que la page), pour le délégué à la protection des données. POST : un lien

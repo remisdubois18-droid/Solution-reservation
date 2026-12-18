@@ -18,7 +18,7 @@ from django.views.decorators.http import require_http_methods
 
 from accounts import services as account_services
 from administration.common import TOO_MANY_MAILS, allow_mail_action, page, posted_data
-from administration.decorators import administrator_required
+from administration.decorators import administrator_required, manageable_or_refused
 from administration.forms_admin import OidcLinkForm
 from administration.views_accounts import oidc_link_refusal
 from core.francais import de
@@ -32,6 +32,9 @@ Source = StaffUser.AuthSource
 def user_oidc_link(request, pk):
     """Relier un compte au compte Microsoft de l'agent (identifiant fourni par la DSI)."""
     account = get_object_or_404(StaffUser, pk=pk)
+    refused = manageable_or_refused(request, account)
+    if refused:
+        return refused
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
     relink = account.auth_source == Source.OIDC
     title = f"Relier le compte {de(account.full_name)} {'à un autre' if relink else 'au'} compte Microsoft"
@@ -106,6 +109,9 @@ def user_oidc_link(request, pk):
 def user_oidc_unlink(request, pk):
     """Repasser un compte Microsoft en compte local, avec une invitation."""
     account = get_object_or_404(StaffUser, pk=pk)
+    refused = manageable_or_refused(request, account)
+    if refused:
+        return refused
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
     title = f"Repasser le compte {de(account.full_name)} en compte local ?"
     if account.auth_source != Source.OIDC:

@@ -14,6 +14,45 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [1.4.0] - 2026-12-18
+
+> Cinq profils (Administrateur, Gestionnaire, Professeur, Lecteur, DPO) et l'administration réglable élément par
+> élément. **Une migration, réversible** (`core 0037`).
+
+### Ajouté
+
+- **Administration dans les profils** : quatre réglages Aucun accès / Lecture / Modification, « Fiches des
+  professeurs », « Comptes des agents », « Réglages du site » et « Données personnelles des familles ». En Lecture,
+  la page s'affiche en consultation seule (bandeau, champs grisés, aucun bouton d'envoi) et tout envoi est refusé.
+- **Profil DPO** : demandes des familles (effacement, copie, anonymisation), conservation des données, informations
+  aux familles, journal des consultations et journal de sécurité ; toutes les coordonnées, rendez-vous en lecture.
+  Créé sans compte : seul un administrateur le donne.
+
+### Modifié
+
+- **Gestionnaire** : gère les professeurs (ajout avec son compte, fiche, ordre, retrait, suppression), les comptes des
+  agents et les réglages du site, e-mails et adresses bloquées. Il ne touche jamais à un compte d'administrateur ou
+  de DPO, ni au sien (consultation seule), et ne donne jamais un profil qui a plus de droits que le sien ni un agenda
+  qu'il ne voit pas. Restent à l'administrateur : les profils, les textes du site, la sécurité des connexions,
+  « Voir comme », l'export complet et le lien d'un compte existant avec l'annuaire ou Microsoft.
+- **Lecteur** : voit aussi les fiches des professeurs (« il voit tout en lecture ») ; il garde la réservation d'un
+  créneau libre.
+- Les variantes « Gestionnaire (…) » créées par la 1.2.0 sont regroupées sur le profil Gestionnaire, avec toutes les
+  coordonnées des familles (choix du propriétaire du 18/12/2026).
+- Demandes des familles : réservées au profil qui a « Données personnelles des familles » en Modification et toutes
+  les coordonnées (DPO, administrateur).
+- « Voir comme » n'ouvre jamais l'administration de la cible (comme en 1.2.0).
+
+### Sécurité
+
+- Donner un profil qui gère les comptes ou les données personnelles demande, comme l'administration, un code de
+  double authentification récent. Chaque garde-fou des comptes est revérifié à l'enregistrement, sous verrou.
+
+### Mise à jour
+
+- Migration `core 0037`, réversible : ses quatre colonnes restent en base au retour (sans effet pour la 1.3.0). Voir
+  `docs/exploitation/mise-a-jour.md`, « Version 1.4.0 ». Aucune variable nouvelle. Partie A, étape A5.
+
 ## [1.3.0] - 2026-12-18
 
 > Mise à jour du serveur en **deux scripts séparés** : l'application seule, ou le système seul. Application

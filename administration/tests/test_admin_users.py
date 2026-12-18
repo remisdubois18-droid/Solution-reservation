@@ -428,7 +428,8 @@ class UserActionTests(AdminTestCase):
 
     def test_un_compte_desactive_ne_peut_plus_entrer(self):
         client = login(Client(), self.agent)
-        self.assertEqual(client.get(url("home")).status_code, 403)  # connecté, mais pas administrateur
+        # Connecté : le lecteur voit l'administration en lecture (version 1.4.0).
+        self.assertEqual(client.get(url("home")).status_code, 200)
         self.client.post(url("user_deactivate", pk=self.agent.pk))
         response = client.get(url("home"))
         self.assertEqual(response.status_code, 302)

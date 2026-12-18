@@ -898,3 +898,14 @@ html:has(.settings-form) {
     justify-content:flex-start;
   }
 }
+
+/* Page en consultation seule (profil en « Lecture » pour cet élément de l'administration). Les boutons
+   d'envoi des formulaires disparaissent ; les champs sont grisés par la vue (common.page) ; un envoi serait refusé. */
+.admin-readonly-notice {
+  margin-bottom: 16px;
+}
+.admin-readonly form[method="post"] button,
+.admin-readonly form[method="post"] input[type="submit"],
+.admin-readonly .admin-write-only {
+  display: none !important;
+}

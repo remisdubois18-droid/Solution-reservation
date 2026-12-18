@@ -227,7 +227,7 @@ with transaction.atomic(), mock.patch.object(totp, "time_step", fixed_step):
     posted = {
         "email": "cree.d2@example.invalid",
         "full_name": "Compte Créé D2",
-        "profile": Profile.for_legacy("manager", "none").pk,
+        "profile": Profile.for_legacy("reader", "none").pk,
         "teacher": "",
         "all_teachers": "on",
         "auth_mode": "ldap",

@@ -1,14 +1,14 @@
 {% extends "administration/admin_base.html" %}
 {% comment %}
 « Demandes des familles » sans le droit « Toutes les coordonnées » (views_rgpd.privacy_officer_required, réponse 403) :
-l'entrée reste dans « Données et sécurité » pour tout administrateur, et la page dit à qui s'adresser.
+la page dit à qui s'adresser. Version 1.4.0 : le profil DPO a ce droit.
 {% endcomment %}
 {% block title %}Accès refusé · {{ page_title }} · Administration{% endblock %}
 {% block admin_content %}
   <section class="panel panel-padded" aria-labelledby="forbidden-title">
     <h2 id="forbidden-title">Cette page demande le droit «&nbsp;Toutes les coordonnées&nbsp;»</h2>
-    <p>Les demandes d'effacement et de copie des données des familles montrent leurs coordonnées&nbsp;: elles sont réservées aux administrateurs qui ont le droit «&nbsp;Toutes les coordonnées&nbsp;».</p>
-    <p>Transmettez la demande à un administrateur qui a ce droit, ou demandez-lui de vous l'accorder depuis votre compte («&nbsp;Comptes&nbsp;»).</p>
+    <p>Les demandes d'effacement et de copie des données des familles montrent leurs coordonnées&nbsp;: elles sont réservées au DPO et aux administrateurs qui ont le droit «&nbsp;Toutes les coordonnées&nbsp;».</p>
+    <p>Transmettez la demande au DPO, ou à un administrateur qui a ce droit.</p>
     <div class="button-row">
       <a class="button" href="{% url 'administration:data_security' %}">Retour à «&nbsp;Données et sécurité&nbsp;»</a>
     </div>

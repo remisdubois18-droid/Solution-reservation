@@ -66,7 +66,7 @@ rappels (balise reminders_bell) est dans l'en-tête de toutes les pages de l'esp
           {# Dans le menu commun : le lien ne disparaît plus en passant sur Disponibilités ou Rapports (audit ux-agents#11). #}
           <a href="{% url 'staff:notifications' %}" class="{% if nav_section == 'notifications' %}active{% endif %}"{% if nav_section == 'notifications' %} aria-current="page"{% endif %}>{% icon "mail" %}Mes notifications</a>
         {% endif %}
-        {% if request.user.role == "admin" %}
+        {% if menu_rights.admin %}
           <a href="{% url 'administration:home' %}" class="{% if nav_section == 'admin' %}active{% endif %}"{% if nav_section == 'admin' %} aria-current="page"{% endif %}>{% icon "settings" %}Administration</a>
         {% endif %}
         {% block nav_extra %}{% endblock %}

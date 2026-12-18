@@ -71,7 +71,7 @@ class ListPageTests(AdminTestCase):
         self.assertIn("&lt;b&gt;Gras&lt;/b&gt;", html)
 
     def test_reservee_aux_administrateurs(self):
-        for role in (StaffUser.Role.READER, StaffUser.Role.PROFESSOR, StaffUser.Role.MANAGER):
+        for role in (StaffUser.Role.READER, StaffUser.Role.PROFESSOR):  # version 1.4.0 : le gestionnaire les a
             with self.subTest(role=role):
                 agent = make_user(role=role, contacts="all")
                 login(self.client, agent)

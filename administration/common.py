@@ -8,6 +8,7 @@ valables.
 
 import re
 
+from django import forms
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import Http404
@@ -16,7 +17,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from accounts import recent_proof
-from core import security
+from core import permissions, security
 from core.models import StaffUser
 
 Role = StaffUser.Role
@@ -81,9 +82,25 @@ def page(request, template, section, title, intro="", status=200, **context):
 
     `todo_count` (nombre de l'onglet « À traiter ») n'est calculé que si le gabarit l'affiche : c'est une fonction,
     que le moteur de gabarits appelle à la lecture (administration/todo.py)."""
+    readonly = bool(getattr(request, "admin_readonly", False)) or bool(context.pop("readonly", False))
     context.update(
-        nav_section="admin", admin_section=section, admin_tab=admin_tab(section), page_title=title, page_intro=intro
+        nav_section="admin",
+        admin_section=section,
+        admin_tab=admin_tab(section),
+        page_title=title,
+        page_intro=intro,
+        # Version 1.4.0 : onglets et entrées proposés selon le profil (chaque vue revérifie : decorators.admin_access).
+        access=permissions.admin_access_map(request.user),
+        readonly=readonly,
     )
+    if readonly:
+        # Lecture seule : les champs des formulaires de la page sont grisés (les boutons d'envoi sont masqués par
+        # admin_base.html) ; un envoi serait de toute façon refusé par le décorateur.
+        for key, value in context.items():
+            # Formulaires d'enregistrement seulement : les filtres d'une liste (filter_form…) restent utilisables.
+            if isinstance(value, forms.BaseModelForm) or (key == "form" and isinstance(value, forms.BaseForm)):
+                for field in value.fields.values():
+                    field.disabled = True
     if "todo_count" not in context:
         from administration.todo import todo_count  # import ici : todo importe des vues qui importent ce module
 
@@ -174,10 +191,20 @@ def confirmation_page(
     )
 
 
-def grants_full_access(role, contacts_scope):
+def grants_full_access(role, contacts_scope, profile=None):
     """Rôle Administrateur ou accès à toutes les coordonnées : ces droits demandent un code récent (constat d'audit :
-    une session restée ouverte suffisait pour se créer un compte administrateur durable)."""
-    return role == Role.ADMIN or contacts_scope == Scope.ALL
+    une session restée ouverte suffisait pour se créer un compte administrateur durable). Version 1.4.0 : aussi un
+    profil qui modifie les comptes des agents ou les données personnelles (gestionnaire, DPO)."""
+    return role == Role.ADMIN or contacts_scope == Scope.ALL or sensitive_profile(profile)
+
+
+def sensitive_profile(profile):
+    """Profil qui donne la main sur des comptes ou sur les données personnelles des familles."""
+    return profile is not None and (
+        profile.is_admin
+        or profile.accounts_admin == profile.Level.WRITE
+        or profile.privacy_admin == profile.Level.WRITE
+    )
 
 
 FULL_ACCESS_LEAD = (

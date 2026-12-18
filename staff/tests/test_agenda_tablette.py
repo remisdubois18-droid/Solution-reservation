@@ -110,7 +110,8 @@ class BarreDeLAgendaTests(AgendaBarBase):
         self.assertIn('id="id_semaine"', main)
         self.assertIn('<select id="id_prof" name="prof">', main)
         self.assertEqual(menu_labels, list(SECONDARY))
-        self.assertEqual(entry_names(edit), [*EDIT_ADD, *EDIT_CHANGE])
+        # Version 1.4.0 : le gestionnaire ajoute aussi un professeur (fiche et compte).
+        self.assertEqual(entry_names(edit), [*EDIT_ADD, "Un professeur", *EDIT_CHANGE])
         for label in (*SECONDARY, *EDIT_ADD, *EDIT_CHANGE):
             with self.subTest(secondaire=label):
                 self.assertNotIn(label, main_labels)
@@ -144,7 +145,7 @@ class BarreDeLAgendaTests(AgendaBarBase):
         links = re.findall(r'<a class="button secondary small-button" href="([^"]+)">', menu)
         self.assertEqual(len(links), 3)
         entries = re.findall(r'<a class="agenda-edit-link" href="([^"]+)"', edit)
-        self.assertEqual(len(entries), len(EDIT_ALL))
+        self.assertEqual(len(entries), len(EDIT_ALL) + 1)  # + « Un professeur » (gestionnaire, version 1.4.0)
         self.assertTrue(all(href.startswith("/gestion/") for href in entries))
         # Seule « Imprimer la liste » attend le script (ligne et bouton cachés sans lui) ; l'icône du bouton « Ajouter
         # ou modifier » aussi (le script la place dans le bouton).
@@ -157,7 +158,8 @@ class BarreDeLAgendaTests(AgendaBarBase):
         cases = {
             # agent : (nouveau rendez-vous, liste des professeurs, entrées « Ajouter ou modifier »)
             "administrateur": (self.admin, {"prof": ""}, True, True, EDIT_ALL | {"Un professeur"}),
-            "gestionnaire": (self.manager, {"prof": ""}, True, True, EDIT_ALL),
+            # Version 1.4.0 : le gestionnaire ajoute aussi un professeur (fiche et compte).
+            "gestionnaire": (self.manager, {"prof": ""}, True, True, EDIT_ALL | {"Un professeur"}),
             # Version 0.7.0-rc3 : le lecteur saisit un rendez-vous dans les agendas qu'il consulte (créneau libre).
             "lecteur": (self.reader, {"prof": ""}, True, True, set()),
             "lecteur d'un seul agenda": (self.reader_alice, {}, True, False, set()),

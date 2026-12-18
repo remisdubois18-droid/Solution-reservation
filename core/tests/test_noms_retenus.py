@@ -83,7 +83,8 @@ OLD_NAMES = [
     r"Enregistrer les paramètres",
     r"liste de blocage",
     r"Données personnelles \(RGPD\)",
-    r"\bDPO\b(?!@)",
+    # « DPO » n'est plus interdit depuis la version 1.4.0 : c'est le nom du profil voulu par le propriétaire
+    # (18/12/2026, « Un profil DPO »). Les phrases d'explication disent « délégué à la protection des données ».
     # État d'un professeur (choix du 1er décembre 2026) : ces tournures accordaient au masculin l'état d'une
     # professeure. Seulement avec une majuscule : « proposé aux familles » reste juste pour un créneau (« Créneau
     # libre… : proposé aux familles. »), et « Proposé aux familles pour toute question » parle du téléphone de contact.
