@@ -14,6 +14,28 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [1.3.0] - 2026-12-18
+
+> Mise à jour du serveur en **deux scripts séparés** : l'application seule, ou le système seul. Application
+> inchangée par ailleurs. **Aucune migration.**
+
+### Modifié
+
+- **Kit** : la mise à jour sans question `Rendevo-mise-a-jour-automatique-<version>.sh`, qui mettait à jour Debian
+  puis Rendevo à la suite, est remplacée par deux scripts indépendants, rangés dans `serveur/` du kit :
+  `Rendevo-mise-a-jour-application-<version>.sh` (Rendevo seul, `resco-mise-a-jour --rendevo` ; Debian n'est pas
+  touché, le serveur n'est jamais redémarré) et `Rendevo-mise-a-jour-systeme-<version>.sh` (logiciels de Debian
+  seuls, `resco-mise-a-jour --debian` ; redémarrage si Debian le demande, sauf `--sans-redemarrage`). On ne pousse
+  plus une mise à jour du système pas encore éprouvée en même temps que celle de l'application. Les deux viennent
+  du même modèle, `scripts/mise_a_jour_automatique.sh` (`@PARTIE@`), et sont vérifiés par `SHA256SUMS` (six lignes).
+- Procédure d'exploitation (Word, partie 1 / A), guides de mise à jour et dossier d'exploitation : étapes A5
+  (application) et A6 (système) séparées.
+
+### Mise à jour
+
+- Aucune migration, aucune variable nouvelle. Depuis la 1.2.0 : partie A, étape A5 seulement suffit (l'étape A6
+  quand on décide de mettre à jour Debian).
+
 ## [1.2.0] - 2026-12-17
 
 > Profils de droits réglables et aperçu « Voir comme ». Compatible avec la 1.1.0 : **aucun compte ne change de

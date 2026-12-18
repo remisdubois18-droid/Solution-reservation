@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Test de scripts/mise_a_jour_automatique.sh : le script de mise à jour SANS QUESTION que scripts/build_release.sh
-# fabrique pour chaque version (Rendevo-mise-a-jour-automatique-<version>.sh), avec l'empreinte de son kit.
-# Le script est rempli comme le fait build_release.sh, puis lancé contre un faux serveur. Les kits contiennent le
+# Test de scripts/mise_a_jour_automatique.sh : le modèle des deux scripts de mise à jour SANS QUESTION que
+# scripts/build_release.sh fabrique pour chaque version, avec l'empreinte de son kit : l'application seule
+# (Rendevo-mise-a-jour-application-<version>.sh) et le système seul (Rendevo-mise-a-jour-systeme-<version>.sh).
+# Les deux sont remplis comme le fait build_release.sh, puis lancés contre un faux serveur. Les kits contiennent le
 # VRAI outil de mise à jour (scripts/mise_a_jour.sh et ses bibliothèques) et un faux deploy/upgrade.sh ; apt-get,
 # systemctl, curl et dpkg-query sont faux. Chaque appel est noté dans un journal.
 #
@@ -11,10 +12,12 @@
 #   2. rien n'est touché (ni Debian, ni Rendevo) si le kit manque, s'il n'a pas l'empreinte attendue (abîmé ou
 #      remplacé, même sous le bon nom), ou si Rendevo n'est pas installé ;
 #   3. kit trouvé à côté du script, ou dans /root (dossier du kit décompressé) ; le bon gardé quand une copie abîmée traîne ;
-#   4. mise à jour complète sans aucune question : Debian (téléchargement, sauvegarde, installation), puis Rendevo par
-#      deploy/upgrade.sh --oui du kit ; sources de Debian injoignables : Rendevo mis à jour quand même, code 1 ;
+#   4. sans aucune question, une seule partie à la fois : l'application (deploy/upgrade.sh --oui du kit) sans jamais
+#      toucher à Debian ; le système (téléchargement, sauvegarde, installation) sans jamais toucher à Rendevo ; sources
+#      de Debian injoignables : rien d'installé, code 1 ;
 #   5. codes de sortie de l'outil repris (0, 1, 2) ;
-#   6. redémarrage seulement si Debian le demande, sauf avec --sans-redemarrage, jamais après une intervention ;
+#   6. redémarrage seulement par le script du système, si Debian le demande, sauf avec --sans-redemarrage, jamais
+#      après une intervention ; jamais par celui de l'application ;
 #   7. dossier de travail chez root retiré à la fin, même celui d'un lancement interrompu.
 #
 # Prérequis : bash, coreutils, tar, util-linux (flock), être root (le script l'exige). Ni réseau, ni base.
@@ -121,10 +124,15 @@ EMPREINTE="$(sha256sum "$WORK/reference.tar.gz" | cut -c1-64)"
 put_kit() { mkdir -p "$(dirname "$1")" && cp "$WORK/reference.tar.gz" "$1"; }
 # Là où l'archive est rangée dans le kit kit-RESCO-<version>.zip décompressé sur le serveur (partie serveur/).
 KIT_DIR="$WORK/root/kit-RESCO-$VERSION/serveur"
-AUTO="$WORK/livraison/Rendevo-mise-a-jour-automatique-$VERSION.sh"
-sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$EMPREINTE/g" "$REPO/scripts/mise_a_jour_automatique.sh" >"$AUTO"
+AUTO="$WORK/livraison/Rendevo-mise-a-jour-application-$VERSION.sh"
+SYS="$WORK/livraison/Rendevo-mise-a-jour-systeme-$VERSION.sh"
+sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$EMPREINTE/g" -e "s/@PARTIE@/application/g" \
+    "$REPO/scripts/mise_a_jour_automatique.sh" >"$AUTO"
+sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$EMPREINTE/g" -e "s/@PARTIE@/systeme/g" \
+    "$REPO/scripts/mise_a_jour_automatique.sh" >"$SYS"
 # shellcheck disable=SC2016  # texte cherché tel quel dans build_release.sh
-grep -qF 'sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$ARCHIVE_SHA256/g"' "$REPO/scripts/build_release.sh" ||
+grep -qF 'sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$ARCHIVE_SHA256/g" -e "s/@PARTIE@/$partie/g"' "$REPO/scripts/build_release.sh" &&
+    grep -qF 'for partie in application systeme; do' "$REPO/scripts/build_release.sh" ||
     fail "build_release.sh ne remplit plus le modèle comme ce test : mettez le test à jour"
 
 reset_server() {
@@ -158,8 +166,13 @@ auto "$REPO/scripts/mise_a_jour_automatique.sh"
 [[ "$RC" -eq 1 && "$OUT" == *"modèle des scripts de mise à jour"* ]] && nothing_done &&
     ok "modèle non rempli : refus, rien n'est touché" || fail "modèle : $RC $OUT"
 auto "$AUTO" --aide
-[[ "$RC" -eq 0 && "$OUT" == *"Rendevo $VERSION"*"--sans-redemarrage"* && "$OUT" != *"@VERSION@"* ]] &&
-    ok "aide, avec la version" || fail "aide : $RC $OUT"
+[[ "$RC" -eq 0 && "$OUT" == *"Rendevo-mise-a-jour-application-$VERSION.sh"*"Rendevo-mise-a-jour-systeme-$VERSION.sh"*"--sans-redemarrage"* &&
+    "$OUT" != *"@VERSION@"* && "$OUT" != *"@PARTIE@"* ]] && ok "aide, avec la version et les deux scripts" || fail "aide : $RC $OUT"
+sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$EMPREINTE/g" -e "s/@PARTIE@/tout/g" \
+    "$REPO/scripts/mise_a_jour_automatique.sh" >"$WORK/livraison/partie-inconnue.sh"
+auto "$WORK/livraison/partie-inconnue.sh"
+[[ "$RC" -eq 1 && "$OUT" == *"modèle des scripts de mise à jour"* ]] && nothing_done &&
+    ok "partie autre que application ou systeme : refus, rien n'est touché" || fail "partie inconnue : $RC $OUT"
 auto "$AUTO" --oui
 [[ "$RC" -eq 1 && "$OUT" == *"Option inconnue : --oui"* ]] && nothing_done && ok "option inconnue : refus" || fail "option : $RC $OUT"
 
@@ -168,6 +181,9 @@ reset_server
 auto "$AUTO"
 [[ "$RC" -eq 1 && "$OUT" == *"Kit $KIT_NAME introuvable"*"Rien n'a été modifié"* ]] && nothing_done &&
     ok "kit absent : message clair, code 1" || fail "kit absent : $RC $OUT"
+auto "$SYS"
+[[ "$RC" -eq 1 && "$OUT" == *"Kit $KIT_NAME introuvable"*"Rien n'a été modifié"* ]] && nothing_done &&
+    ok "kit absent, script du système : Debian pas touché, code 1" || fail "kit absent (système) : $RC $OUT"
 
 reset_server
 make_kit "$KIT_DIR/$KIT_NAME" abime
@@ -205,29 +221,58 @@ FAKE_APT_SIM="" auto "$AUTO" --sans-redemarrage
     logged "upgrade.sh --oui depuis $WORK/travail/rendevo-$VERSION." &&
     ok "copie abîmée dans /root, bonne dans le dossier du kit : la bonne est installée" || fail "deux copies : $RC $OUT"
 
-echo "== 4. Mise à jour complète, sans question"
+echo "== 4. Une seule partie à la fois, sans question"
 reset_server
 put_kit "$KIT_DIR/$KIT_NAME"
+touch "$WORK/reboot-required"
 FAKE_APT_SIM="$SIM_3" auto "$AUTO"
-[[ "$RC" -eq 0 && "$OUT" == *"Debian  : ✓ 3 mise(s) à jour installée(s)"*"Rendevo : ✓ version $VERSION en service (avant : 0.7.0-rc2)"*"Mise à jour automatique terminée"* ]] &&
-    ok "Debian puis Rendevo, code 0" || fail "complète : $RC $OUT"
-logged "TÉLÉCHARGEMENT" && logged "INSTALLATION" && logged "sauvegarde --type avant-maj" &&
-    ok "Debian : téléchargement, sauvegarde, installation" || fail "Debian : $(cat "$WORK/log")"
+[[ "$RC" -eq 0 && "$OUT" == *"APPLICATION seulement"*"Debian  : non demandé"*"Rendevo : ✓ version $VERSION en service (avant : 0.7.0-rc2)"*"Mise à jour de l'application terminée"* ]] &&
+    ok "application : Rendevo seul, code 0" || fail "application : $RC $OUT"
+! logged "apt-get" && ! logged "TÉLÉCHARGEMENT" && ! logged "INSTALLATION" &&
+    ok "application : Debian jamais touché (aucun apt-get)" || fail "application a touché Debian : $(cat "$WORK/log")"
 logged "upgrade.sh --oui depuis" && ! logged "UPGRADE AVEC UN ÉCRAN" &&
-    ok "Rendevo : deploy/upgrade.sh --oui du kit, sans écran pour une question" || fail "Rendevo : $(cat "$WORK/log")"
+    ok "application : deploy/upgrade.sh --oui du kit, sans écran pour une question" || fail "Rendevo : $(cat "$WORK/log")"
 [[ "$OUT" == *"Empreinte du kit conforme"* && "$OUT" != *"Tapez l'empreinte"* ]] &&
     ok "empreinte vérifiée sans rien demander" || fail "empreinte : $OUT"
-[[ "$OUT" == *"Redémarrage : pas nécessaire"* ]] && ! logged "systemctl reboot" &&
-    ok "pas de redémarrage quand Debian ne le demande pas" || fail "redémarrage inutile : $(cat "$WORK/log")"
+! logged "systemctl reboot" && [[ "$OUT" == *"Pensez à redémarrer"* ]] &&
+    ok "application : jamais de redémarrage, même si Debian l'attend (le bilan le rappelle)" || fail "redémarrage par l'application : $(cat "$WORK/log")"
 no_work_left && ok "dossier de travail retiré" || fail "dossier de travail laissé"
 compgen -G "$WORK/journaux/*.log" >/dev/null && ok "journal écrit dans le dossier des journaux" || fail "pas de journal"
 
 reset_server
 put_kit "$KIT_DIR/$KIT_NAME"
-FAKE_APT_UPDATE=ko FAKE_APT_SIM="$SIM_3" auto "$AUTO"
-[[ "$RC" -eq 1 && "$OUT" == *"ne joint pas ses sources"*"Rendevo : ✓ version $VERSION en service"*"Une partie n'a pas pu se faire"* ]] &&
-    ! logged "INSTALLATION" && ok "sources de Debian injoignables : Debian intact, Rendevo mis à jour, code 1" ||
+FAKE_APT_SIM="$SIM_3" auto "$SYS"
+[[ "$RC" -eq 0 && "$OUT" == *"SYSTÈME seulement"*"Debian  : ✓ 3 mise(s) à jour installée(s)"*"Rendevo : non demandé"*"Mise à jour du système terminée"* ]] &&
+    ok "système : Debian seul, code 0" || fail "système : $RC $OUT"
+logged "TÉLÉCHARGEMENT" && logged "INSTALLATION" && logged "sauvegarde --type avant-maj" &&
+    ok "système : téléchargement, sauvegarde, installation" || fail "Debian : $(cat "$WORK/log")"
+! logged "upgrade.sh" && ok "système : Rendevo jamais mis à jour (pas de deploy/upgrade.sh)" ||
+    fail "système a mis à jour Rendevo : $(cat "$WORK/log")"
+[[ "$OUT" == *"Redémarrage : pas nécessaire"* ]] && ! logged "systemctl reboot" &&
+    ok "pas de redémarrage quand Debian ne le demande pas" || fail "redémarrage inutile : $(cat "$WORK/log")"
+no_work_left && ok "dossier de travail retiré (système)" || fail "dossier de travail laissé (système)"
+
+reset_server
+put_kit "$KIT_DIR/$KIT_NAME"
+FAKE_APT_UPDATE=ko FAKE_APT_SIM="$SIM_3" auto "$SYS"
+[[ "$RC" -eq 1 && "$OUT" == *"ne joint pas ses sources"*"n'a pas pu se faire"* ]] &&
+    ! logged "INSTALLATION" && ! logged "upgrade.sh" && ok "système, sources de Debian injoignables : rien d'installé, code 1" ||
     fail "sources injoignables : $RC $OUT"
+reset_server
+put_kit "$KIT_DIR/$KIT_NAME"
+touch "$WORK/reboot-required"
+FAKE_APT_UPDATE=ko FAKE_APT_SIM="$SIM_3" auto "$SYS"
+[[ "$RC" -eq 1 ]] && ! logged "systemctl reboot" &&
+    ok "système, rien n'a pu se faire : pas de redémarrage, même s'il était en attente" || fail "redémarrage après échec : $RC $OUT"
+reset_server
+put_kit "$KIT_DIR/$KIT_NAME"
+install -d -m 0700 "$WORK/travail"
+(exec 8>"$WORK/travail/verrou-automatique"; flock 8; sleep 3) &
+sleep 0.5
+FAKE_APT_SIM="" auto "$SYS"
+wait
+[[ "$RC" -eq 1 && "$OUT" == *"déjà en cours"* ]] && nothing_done &&
+    ok "second script lancé pendant le premier : refus, rien n'est touché" || fail "verrou : $RC $OUT"
 
 echo "== 5. Codes de sortie de l'outil"
 reset_server
@@ -246,15 +291,15 @@ echo "== 6. Redémarrage"
 reset_server
 put_kit "$KIT_DIR/$KIT_NAME"
 touch "$WORK/reboot-required"
-FAKE_APT_SIM="" auto "$AUTO"
-[[ "$RC" -eq 0 ]] && logged "systemctl reboot" && ok "Debian le demande : redémarrage sans question" ||
+FAKE_APT_SIM="" auto "$SYS"
+[[ "$RC" -eq 0 ]] && logged "systemctl reboot" && ok "système, Debian le demande : redémarrage sans question" ||
     fail "redémarrage : $RC $OUT"
 reset_server
 put_kit "$KIT_DIR/$KIT_NAME"
 touch "$WORK/reboot-required"
-FAKE_APT_SIM="" auto "$AUTO" --sans-redemarrage
+FAKE_APT_SIM="" auto "$SYS" --sans-redemarrage
 [[ "$RC" -eq 0 && "$OUT" == *"Pensez à redémarrer"* ]] && ! logged "systemctl reboot" &&
-    ok "--sans-redemarrage : pas de redémarrage, le bilan le dit" || fail "sans redémarrage : $RC $OUT"
+    ok "système, --sans-redemarrage : pas de redémarrage, le bilan le dit" || fail "sans redémarrage : $RC $OUT"
 
 echo "== 7. Dossier d'un lancement interrompu"
 reset_server
@@ -268,7 +313,7 @@ FAKE_APT_SIM="" auto "$AUTO" --sans-redemarrage
 
 echo
 if [[ "$FAILURES" -eq 0 ]]; then
-    echo "Tous les contrôles du script de mise à jour sans question sont passés."
+    echo "Tous les contrôles des scripts de mise à jour sans question (application, système) sont passés."
     exit 0
 fi
 echo "$FAILURES contrôle(s) en échec."

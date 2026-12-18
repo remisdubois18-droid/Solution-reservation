@@ -664,6 +664,9 @@ if reboot_needed; then
     log_info "Redémarrage : Debian le demande (nouveau noyau ou bibliothèque système)."
     if [[ "$EXIT" -eq 2 ]]; then
         log_info "Ne redémarrez pas avant l'intervention demandée ci-dessus."
+    elif [[ "$EXIT" -ne 0 ]]; then
+        # Rien (ou pas tout) n'a été fait : pas de redémarrage automatique pour un redémarrage déjà en attente.
+        log_info "Redémarrez le serveur plus tard, à un moment calme, une fois la mise à jour faite : « systemctl reboot »."
     elif [[ "$REBOOT_AUTO" == "1" ]]; then
         log_info "Redémarrage du serveur maintenant (option --redemarrer). Le site revient dans une minute environ."
         systemctl reboot

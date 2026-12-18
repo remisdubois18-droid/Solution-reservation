@@ -1148,11 +1148,14 @@ Troisième version candidate : demandes du conservatoire du 2 décembre 2026.
 - **Adresse du site** : aucun changement de code. `permanences.montlucon.fr` se règle sur le serveur
   (`deploy/assistant.sh --changer-domaine`) ; liste des décisions de la DSI dans `docs/exploitation/mise-a-jour.md`,
   « Version 0.7.0-rc3 ».
-- **Mise à jour sans question** : `scripts/mise_a_jour_automatique.sh` est un modèle (`@VERSION@`, `@EMPREINTE@`) ;
-  `scripts/build_release.sh` le remplit pour chaque version (`Rendevo-mise-a-jour-automatique-<version>.sh`) et le
-  range dans le kit (`dist/kit-RESCO-<version>.zip`, depuis la 0.7.0-rc5). Le script ne fait que trouver et vérifier
-  le kit, puis lance `scripts/mise_a_jour.sh` **du kit** avec `--tout --oui --kit --empreinte --redemarrer` : toute
-  règle de mise à jour se change dans `mise_a_jour.sh`, pas dans le modèle. Son dossier de travail s'appelle
+- **Mise à jour sans question** : `scripts/mise_a_jour_automatique.sh` est un modèle (`@VERSION@`, `@EMPREINTE@`,
+  `@PARTIE@`) ; `scripts/build_release.sh` le remplit deux fois pour chaque version (depuis la 1.3.0) :
+  `Rendevo-mise-a-jour-application-<version>.sh` (`PARTIE=application`) et `Rendevo-mise-a-jour-systeme-<version>.sh`
+  (`PARTIE=systeme`), rangés dans le kit (`dist/kit-RESCO-<version>.zip`). Jusqu'à la 1.2.0, un seul script
+  (`Rendevo-mise-a-jour-automatique-<version>.sh`, `--tout`). Chaque script ne fait que trouver et vérifier le kit,
+  puis lance `scripts/mise_a_jour.sh` **du kit** : `--rendevo --oui --kit --empreinte` (application, jamais de
+  redémarrage) ou `--debian --oui --redemarrer` (système) : toute règle de mise à jour se change dans
+  `mise_a_jour.sh`, pas dans le modèle. Son dossier de travail s'appelle
   `automatique.*` (jamais `rendevo-*`, que `mise_a_jour.sh` retire). Test : `scripts/tests/test_mise_a_jour_automatique.sh`
   (kits contenant le vrai `mise_a_jour.sh` ; il échoue si `build_release.sh` ne remplit plus le modèle de la même
   façon).
@@ -2159,17 +2162,18 @@ autorité sans identifiant de clé (AKI). `ldap_check` traduit ces refus en cons
    source complet remis à la collectivité, ENF-02), `SHA256SUMS` (et `SHA256SUMS.sig` avec `--cle-signature`), et le
    **kit**, `dist/kit-RESCO-<version>.zip`, le seul fichier remis à la DSI, pour tout (installation, mise à jour,
    réinstallation) : un dossier `kit-RESCO-<version>/` (décompressé dans `/root` du serveur, rien ailleurs) rangé
-   en deux parties, plus `LISEZMOI.txt`. **`serveur/`** : l'archive d'installation, le **script de mise à jour sans
-   question** `Rendevo-mise-a-jour-automatique-<version>.sh` (`scripts/mise_a_jour_automatique.sh` avec la version et
-   l'empreinte de l'archive d'installation écrites dedans), `reponses-modele.conf` (`deploy/assistant.sh --modele`),
-   `domaines-email-temporaires.txt`, `rendevo-fiche-infos.sh` (fiche des valeurs propres à Montluçon, lecture seule), et
-   un `SHA256SUMS` propre à ces cinq fichiers (signé avec `--cle-signature`).
+   en deux parties, plus `LISEZMOI.txt`. **`serveur/`** : l'archive d'installation, les deux **scripts de mise à jour
+   sans question**, `Rendevo-mise-a-jour-application-<version>.sh` et `Rendevo-mise-a-jour-systeme-<version>.sh`
+   (`scripts/mise_a_jour_automatique.sh` avec la version, la partie et l'empreinte de l'archive d'installation écrites
+   dedans), `reponses-modele.conf` (`deploy/assistant.sh --modele`), `domaines-email-temporaires.txt`,
+   `rendevo-fiche-infos.sh` (fiche des valeurs propres à Montluçon, lecture seule), et un `SHA256SUMS` propre à ces six
+   fichiers (signé avec `--cle-signature`).
    **`documentation/`** : la procédure d'exploitation validée par la DSI (`PRJ-RESCO-Procedure-Exploitation-v1.0.docx`, Word, dans `docs/exploitation/`), les guides
    en texte (`PROCEDURE-INSTALLATION.md`, `GUIDE-INSTALLATION-SIMPLE.md`, `GUIDE-MISE-A-JOUR-SIMPLE.md`,
    `GUIDE-TOUT-EFFACER-ET-REINSTALLER.md`, `GUIDE-ADMINISTRATEUR.md`) et `code-source/` (l'archive des sources)
    (installation pas à pas, §4 ; dossier d'exploitation, annexe 1).
    Le kit se vérifie tout seul sur le serveur, rien n'est à remettre à part : `sha256sum -c SHA256SUMS`, dans
-   `serveur/`, répond `OK` (dossier d'exploitation, étapes A4, B5, C5), et le script de mise à jour vérifie l'archive
+   `serveur/`, répond `OK` (dossier d'exploitation, étapes A4, B5, C5), et chaque script de mise à jour vérifie l'archive
    avec l'empreinte écrite en lui.
    L'intégration continue produit les mêmes fichiers, sans le document Word (`--sans-dossier`).
    **Le dossier d'exploitation** (`docs/exploitation/dossier-exploitation.md`, charte documentaire de la DSI) est mis

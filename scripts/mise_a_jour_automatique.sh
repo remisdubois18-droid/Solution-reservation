@@ -1,34 +1,43 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Rendevo — mise à jour complète du serveur, SANS AUCUNE QUESTION : logiciels de Debian, puis Rendevo @VERSION@.
+# Rendevo — mise à jour SANS AUCUNE QUESTION, d'une seule partie du serveur : l'APPLICATION, ou le SYSTÈME.
 #
-# Ce script est fabriqué pour une seule version par scripts/build_release.sh : il contient l'empreinte de l'archive
-# resco-@VERSION@.tar.gz, rangée avec lui (dossier serveur/) dans le kit kit-RESCO-@VERSION@.zip. Rien à taper
-# ni à comparer : cette empreinte est vérifiée toute seule.
+# Ce modèle donne DEUX scripts, fabriqués pour une seule version par scripts/build_release.sh et rangés ensemble
+# (dossier serveur/) dans le kit kit-RESCO-@VERSION@.zip :
+#   Rendevo-mise-a-jour-application-@VERSION@.sh   Rendevo seulement, vers la version @VERSION@ ; Debian n'est pas
+#                                                  touché et le serveur n'est jamais redémarré ;
+#   Rendevo-mise-a-jour-systeme-@VERSION@.sh       logiciels de Debian seulement (correctifs, PostgreSQL, nginx,
+#                                                  noyau…) ; Rendevo reste à sa version.
+# Les deux sont indépendants : on peut mettre à jour l'application sans pousser une mise à jour du système pas encore
+# éprouvée, ou l'inverse. Pour tout mettre à jour : l'application, puis le système.
+# Chacun contient l'empreinte de l'archive resco-@VERSION@.tar.gz : rien à taper ni à comparer.
 #
 # À lancer en root, sur le serveur où Rendevo est déjà installé, une fois le kit décompressé dans /root :
 #     cd /root/kit-RESCO-@VERSION@/serveur
-#     bash Rendevo-mise-a-jour-automatique-@VERSION@.sh
+#     bash Rendevo-mise-a-jour-application-@VERSION@.sh      (l'application)
+#     bash Rendevo-mise-a-jour-systeme-@VERSION@.sh          (le système)
 #
 # L'archive resco-@VERSION@.tar.gz est cherchée à côté de ce script, puis dans /root.
 #
 # Dans l'ordre :
 #   1. empreinte de l'archive vérifiée : un kit abîmé ou modifié est refusé, et rien n'est changé ;
-#   2. mise à jour complète par l'outil du kit (resco-mise-a-jour --tout), toutes les réponses déjà données :
-#      logiciels de Debian (si le serveur joint le miroir ou le proxy prévu par la DSI ; sinon rien n'est changé de
-#      ce côté), sauvegarde, nouvelle version de Rendevo, contrôle du site ; en cas d'échec, l'ancienne version de
-#      Rendevo revient toute seule ;
-#   3. redémarrage du serveur à la fin, seulement si Debian le demande (nouveau noyau) : le site est coupé environ
-#      une minute.
+#   2. mise à jour par l'outil du kit, toutes les réponses déjà données :
+#      - application (resco-mise-a-jour --rendevo) : sauvegarde, nouvelle version de Rendevo, contrôle du site ; en cas
+#        d'échec, l'ancienne version revient toute seule ;
+#      - système (resco-mise-a-jour --debian) : logiciels de Debian, si le serveur joint le miroir ou le proxy prévu
+#        par la DSI (sinon rien n'est changé), après une sauvegarde de la base ; Rendevo est ensuite redémarré et
+#        contrôlé ;
+#   3. système seulement : redémarrage du serveur à la fin, si Debian le demande (nouveau noyau) ; le site est coupé
+#      environ une minute.
 #
 # Options :
-#   --sans-redemarrage   ne redémarre jamais le serveur (le bilan dit s'il faut le faire)
+#   --sans-redemarrage   (système) ne redémarre jamais le serveur : le bilan dit s'il faut le faire
 #   --aide               cette aide
 #
 # Journal : /var/log/resco-mise-a-jour/ (un fichier par lancement).
 #
-# Codes de sortie : 0 tout est fait (ou déjà à jour) ; 1 une partie n'a pas pu se faire, sans dommage (kit absent ou
-# refusé, Rendevo pas installé ici, sources de Debian injoignables, ancienne version de Rendevo remise en service) ;
+# Codes de sortie : 0 tout est fait (ou déjà à jour) ; 1 rien n'a pu se faire, sans dommage (kit absent ou refusé,
+# Rendevo pas installé ici, sources de Debian injoignables, ancienne version de Rendevo remise en service) ;
 # 2 INTERVENTION nécessaire (voir le bilan et docs/exploitation/incident.md).
 #
 # Sécurité : l'empreinte écrite dans ce script, comme « sha256sum -c SHA256SUMS » lancé avant lui dans le dossier du
@@ -42,6 +51,8 @@ umask 077
 # Valeurs écrites par scripts/build_release.sh.
 VERSION="@VERSION@"
 EMPREINTE="@EMPREINTE@"
+# Partie mise à jour : application (Rendevo seulement) ou systeme (Debian seulement).
+PARTIE="@PARTIE@"
 
 # Emplacements (modifiables par variable d'environnement, pour les essais) : les mêmes que resco-mise-a-jour.
 RESCO_PREFIX="${RESCO_PREFIX:-/opt/resco}"
@@ -71,8 +82,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Le modèle lui-même (dans le dépôt ou dans une version installée) ne met rien à jour.
-if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}([A-Za-z0-9._+-]*)$ || ! "$EMPREINTE" =~ ^[0-9a-f]{64}$ ]]; then
-    stop "Ce fichier est le modèle des scripts de mise à jour : utilisez Rendevo-mise-a-jour-automatique-<version>.sh, rangé dans le kit de chaque version."
+if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}([A-Za-z0-9._+-]*)$ || ! "$EMPREINTE" =~ ^[0-9a-f]{64}$ ||
+    ! "$PARTIE" =~ ^(application|systeme)$ ]]; then
+    stop "Ce fichier est le modèle des scripts de mise à jour : utilisez Rendevo-mise-a-jour-application-<version>.sh ou Rendevo-mise-a-jour-systeme-<version>.sh, rangés dans le kit de chaque version."
 fi
 [[ "$(id -u)" -eq 0 ]] || stop "À lancer en root : tapez « su - », puis relancez la commande."
 for tool in sha256sum tar find; do
@@ -80,7 +92,11 @@ for tool in sha256sum tar find; do
 done
 
 KIT_NAME="resco-$VERSION.tar.gz"
-info "Rendevo : mise à jour automatique vers la version $VERSION (sans question)."
+if [[ "$PARTIE" == "application" ]]; then
+    info "Rendevo : mise à jour de l'APPLICATION seulement, vers la version $VERSION (sans question). Debian n'est pas touché."
+else
+    info "Rendevo : mise à jour du SYSTÈME seulement (logiciels de Debian), sans question. Rendevo reste à sa version."
+fi
 
 # --- 1. Le kit, vérifié --------------------------------------------------------------------------------------------
 SELF_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -121,6 +137,11 @@ fi
 # vérification et l'ouverture. Seul le dossier scripts/ en est sorti, puis la copie est retirée (l'outil fait la
 # sienne). Les dossiers laissés par un lancement précédent (redémarrage du serveur) sont retirés.
 install -d -m 0700 "$RESCO_MAJ_WORK"
+# Un seul script à la fois (application ou système) : un second effacerait le dossier de travail du premier.
+exec 8>"$RESCO_MAJ_WORK/verrou-automatique"
+if command -v flock >/dev/null 2>&1 && ! flock -n 8; then
+    stop "Une autre mise à jour est déjà en cours sur ce serveur : attendez qu'elle se termine."
+fi
 find "$RESCO_MAJ_WORK" -mindepth 1 -maxdepth 1 -type d -name 'automatique.*' -exec rm -rf -- '{}' + 2>/dev/null || true
 WORK="$(mktemp -d "$RESCO_MAJ_WORK/automatique.XXXXXX")"
 trap 'rm -rf -- "$WORK"' EXIT
@@ -134,17 +155,24 @@ rm -f -- "$WORK/$KIT_NAME"
 TOOL="$WORK/resco-$VERSION/scripts/mise_a_jour.sh"
 [[ -f "$TOOL" ]] || stop "Le kit ne contient pas l'outil de mise à jour (scripts/mise_a_jour.sh)."
 
-# --- 3. Mise à jour complète, sans question --------------------------------------------------------------------------
+# --- 3. Mise à jour d'une seule partie, sans question -----------------------------------------------------------------
 # Entrée vide (</dev/null) : aucune question ne peut attendre une réponse ; --oui donne celles des deux outils
 # (resco-mise-a-jour et deploy/upgrade.sh), --empreinte remplace la comparaison à l'écran.
-OPTIONS=(--tout --oui --kit "$KIT" --empreinte "$EMPREINTE")
-if [[ "$REBOOT" == "1" ]]; then OPTIONS+=(--redemarrer); fi
+if [[ "$PARTIE" == "application" ]]; then
+    # Jamais de redémarrage : le serveur n'a pas changé (le bilan rappelle seulement un redémarrage déjà en attente).
+    OPTIONS=(--rendevo --oui --kit "$KIT" --empreinte "$EMPREINTE")
+    FAIT="Mise à jour de l'application terminée."
+else
+    OPTIONS=(--debian --oui)
+    if [[ "$REBOOT" == "1" ]]; then OPTIONS+=(--redemarrer); fi
+    FAIT="Mise à jour du système terminée."
+fi
 CODE=0
 bash "$TOOL" "${OPTIONS[@]}" </dev/null || CODE=$?
 
 case "$CODE" in
-    0) info "Mise à jour automatique terminée." ;;
-    1) info "Une partie n'a pas pu se faire, sans dommage : voir le bilan ci-dessus (journal dans /var/log/resco-mise-a-jour/)." ;;
+    0) info "$FAIT" ;;
+    1) info "La mise à jour n'a pas pu se faire, sans dommage : voir le bilan ci-dessus (journal dans /var/log/resco-mise-a-jour/)." ;;
     *) info "INTERVENTION nécessaire : voir le bilan ci-dessus et docs/exploitation/incident.md (journal dans /var/log/resco-mise-a-jour/)." ;;
 esac
 exit "$CODE"
