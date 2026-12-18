@@ -14,6 +14,13 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+### Ajouté
+
+- Dossier de projet en Word, selon la charte DSI, dans `docs/projet/` : conception fonctionnelle, architecture
+  technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
+  (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
+  `LISEZMOI.txt`. Aucun changement de l'application.
+
 ## [1.4.2] - 2026-12-18
 
 > Choix du propriétaire : le DPO n'a pas besoin de l'agenda, des réservations, des rapports ni du journal de

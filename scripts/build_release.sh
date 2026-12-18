@@ -36,6 +36,9 @@
 #                                                      guides en texte (PROCEDURE-INSTALLATION.md,
 #                                                      GUIDE-INSTALLATION-SIMPLE.md, GUIDE-MISE-A-JOUR-SIMPLE.md,
 #                                                      GUIDE-TOUT-EFFACER-ET-REINSTALLER.md, GUIDE-ADMINISTRATEUR.md), et
+#                                                      le dossier de projet en Word (docs/projet/PRJ-RESCO_*_v1.0.docx :
+#                                                      conception fonctionnelle, DAT, guide développeur, guide
+#                                                      utilisateur, RGPD, sauvegarde et restauration) et
 #                                                      code-source/ (le code source complet, à conserver).
 #
 # La version vient du fichier VERSION à la racine du dépôt.
@@ -107,6 +110,15 @@ SIGNING_KEY="${RESCO_SIGNING_KEY:-}"
 DOSSIER_WORD=1
 # Procédure d'exploitation validée par la DSI (Word, modifiable), remise telle quelle dans documentation/ du kit.
 PROCEDURE_WORD="docs/exploitation/PRJ-RESCO-Procedure-Exploitation-v1.0.docx"
+# Dossier de projet (Word, charte DSI), remis tel quel dans documentation/ du kit, dans cet ordre.
+DOSSIER_PROJET=(
+    docs/projet/PRJ-RESCO_Dossier_Conception_Fonctionnelle_v1.0.docx
+    docs/projet/PRJ-RESCO_Dossier_Architecture_Technique_DAT_v1.0.docx
+    docs/projet/PRJ-RESCO_Guide_Developpeur_v1.0.docx
+    docs/projet/PRJ-RESCO_Guide_Utilisateur_v1.0.docx
+    docs/projet/PRJ-RESCO_Dossier_RGPD_DPD_v1.0.docx
+    docs/projet/PRJ-RESCO_Fiche_Sauvegarde_Restauration_v1.0.docx
+)
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --allow-dirty)
@@ -213,8 +225,9 @@ done >"$ALL_LIST"
 # il reste dans l'archive source), lanceur de la cible du scan ZAP (scripts/zap/demarrer_cible.sh : il crée des
 # données de démonstration ; scan.sh et regles.conf restent livrés, pour un scan de la recette), ancienne maquette,
 # source du dossier d'exploitation et ses outils de mise en page (le document Word fabriqué est dans le kit ; la source reste
-# dans l'archive source), éventuels résultats de construction.
-EXCLUDE='(^|/)tests/|^scripts/dossier/|^scripts/fabriquer_dossier_word\.sh$|^docs/exploitation/dossier-exploitation\.md$|^docs/exploitation/PRJ-.*\.docx$|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
+# dans l'archive source), dossier de projet en Word (docs/projet/, remis dans documentation/ du kit), éventuels résultats
+# de construction.
+EXCLUDE='(^|/)tests/|^scripts/dossier/|^scripts/fabriquer_dossier_word\.sh$|^docs/exploitation/dossier-exploitation\.md$|^docs/exploitation/PRJ-.*\.docx$|^docs/projet/|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
 while IFS= read -r -d '' path; do
     if [[ ! "$path" =~ $EXCLUDE ]]; then printf '%s\0' "$path"; fi
 done <"$ALL_LIST" >"$RUNTIME_LIST"
@@ -528,6 +541,10 @@ if [[ "$DOSSIER_WORD" == "1" ]]; then
     cp "$DOSSIER" "$KIT_DOC/"
     DOSSIER_FICHIER="$(basename "$DOSSIER")"
 fi
+for doc in "${DOSSIER_PROJET[@]}"; do
+    [[ -f "$REPO_DIR/$doc" ]] || die "Document du dossier de projet absent : $doc."
+    cp "$REPO_DIR/$doc" "$KIT_DOC/"
+done
 cat >"$KIT_DIR/LISEZMOI.txt" <<EOF
 Rendevo $VERSION : le kit complet
 =================================
@@ -565,6 +582,18 @@ Le kit est rangé en deux parties :
     GUIDE-ADMINISTRATEUR.md
                     l'utilisation de l'administration (réglages, textes du site, comptes), à remettre à la
                     personne qui administre le site
+    PRJ-RESCO_Dossier_Conception_Fonctionnelle_v1.0.docx
+                    le dossier de conception fonctionnelle : règles, parcours, schémas
+    PRJ-RESCO_Dossier_Architecture_Technique_DAT_v1.0.docx
+                    le dossier d'architecture technique (DAT) : serveur, flux, sécurité, schémas
+    PRJ-RESCO_Guide_Developpeur_v1.0.docx
+                    le guide développeur : où trouver et modifier une information dans le code
+    PRJ-RESCO_Guide_Utilisateur_v1.0.docx
+                    le guide utilisateur, selon le profil (gestionnaire, professeur, lecteur, DPO)
+    PRJ-RESCO_Dossier_RGPD_DPD_v1.0.docx
+                    la fiche du registre RGPD et les éléments pour le DPO
+    PRJ-RESCO_Fiche_Sauvegarde_Restauration_v1.0.docx
+                    la sauvegarde, la restauration et la reprise après incident
     code-source/    le code source complet, remis à chaque version : à conserver, inutile pour installer
 
 Sur le serveur, en root (su -), toujours dans cet ordre :
