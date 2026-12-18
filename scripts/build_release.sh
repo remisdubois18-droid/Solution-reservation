@@ -589,7 +589,7 @@ Le kit est rangé en deux parties :
     PRJ-RESCO_Guide_Developpeur_v1.0.docx
                     le guide développeur : où trouver et modifier une information dans le code
     PRJ-RESCO_Guide_Utilisateur_v1.0.docx
-                    le guide utilisateur, selon le profil (gestionnaire, professeur, lecteur, DPO)
+                    le guide utilisateur : l'utilisation au quotidien, et les demandes RGPD pour le DPO
     PRJ-RESCO_Dossier_RGPD_DPD_v1.0.docx
                     la fiche du registre RGPD et les éléments pour le DPO
     PRJ-RESCO_Fiche_Sauvegarde_Restauration_v1.0.docx
