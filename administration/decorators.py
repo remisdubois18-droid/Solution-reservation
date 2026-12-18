@@ -57,9 +57,6 @@ def admin_access(element, write=False, post_reads=False):
         @wraps(view)
         def wrapper(request, *args, **kwargs):
             user = request.user
-            if in_preview(request):
-                # « Voir comme » montre l'espace agents de la cible, jamais l'administration (comme en 1.2.0).
-                return refuse(request)
             if element is None:
                 allowed = permissions.can_enter_administration(user)
                 readonly = False
@@ -71,7 +68,9 @@ def admin_access(element, write=False, post_reads=False):
                 readonly = not writes
             if not allowed:
                 return refuse(request)
-            request.admin_readonly = readonly
+            # « Voir comme » (version 1.4.1) : l'administration de la cible s'affiche, toujours en consultation seule
+            # (core.preview refuse de toute façon tout envoi et toute écriture en base).
+            request.admin_readonly = readonly or in_preview(request)
             return view(request, *args, **kwargs)
 
         return wrapper

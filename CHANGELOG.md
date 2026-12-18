@@ -14,6 +14,20 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [1.4.1] - 2026-12-18
+
+> Correction demandée après la mise en service de la 1.4.0. **Aucune migration.**
+
+### Corrigé
+
+- **« Voir comme »** suit les droits du profil vu : l'administration de la cible s'affiche (rubriques que son profil
+  ouvre : Comptes, Professeurs, Réglages pour un gestionnaire, données personnelles pour un DPO), toujours en
+  consultation seule. La 1.4.0 la fermait en dur, ce qui faussait l'aperçu d'un gestionnaire.
+
+### Mise à jour
+
+- Aucune migration, aucune variable nouvelle. Partie A, étape A5.
+
 ## [1.4.0] - 2026-12-18
 
 > Cinq profils (Administrateur, Gestionnaire, Professeur, Lecteur, DPO) et l'administration réglable élément par

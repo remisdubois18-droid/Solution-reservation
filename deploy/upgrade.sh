@@ -3,7 +3,7 @@
 # Rendevo — mise à jour vers une nouvelle version, avec retour automatique en cas d'échec.
 #
 # À lancer en root, depuis le dossier de la NOUVELLE archive décompressée :
-#     tar xzf resco-1.4.0.tar.gz && cd resco-1.4.0
+#     tar xzf resco-1.4.1.tar.gz && cd resco-1.4.1
 #     ./deploy/upgrade.sh
 #
 # Déroulement :

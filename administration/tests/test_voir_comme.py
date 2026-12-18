@@ -64,7 +64,8 @@ class StartTests(PreviewTestCase):
         self.start_profile("reader")
         page = self.client.get(reverse("staff:bookings"))
         self.assertContains(page, "un compte type (Lecteur)")
-        self.assertNotContains(page, reverse("administration:home") + '"')  # pas de rubrique Administration
+        # Version 1.4.1 : le Lecteur voit les fiches des professeurs, donc la rubrique Administration (consultation).
+        self.assertContains(page, reverse("administration:home") + '"')
 
     def test_chaque_profil_se_parcourt(self):
         # Compte type (jamais en base) : les pages de l'espace agents s'affichent ou refusent, sans jamais planter.
@@ -219,10 +220,21 @@ class ReadOnlyTests(PreviewTestCase):
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 403)
 
-    def test_administration_refusee_a_la_cible(self):
+    def test_administration_de_la_cible_en_consultation_seule(self):
+        """Version 1.4.1 (demande du propriétaire) : l'aperçu d'un gestionnaire montre aussi son administration
+        (Comptes, Professeurs, Réglages…), toujours en consultation seule ; tout envoi reste refusé."""
         response = self.client.get(url("users"))
+        self.assertContains(response, BANNER)
+        self.assertContains(response, "Consultation seule")
+        self.assertContains(self.client.get(reverse("staff:bookings")), url("home") + '"')  # lien Administration
+        response = self.client.post(url("user_deactivate", pk=self.agent.pk))
         self.assertEqual(response.status_code, 403)
-        self.assertContains(response, BANNER, status_code=403)
+        self.agent.refresh_from_db()
+        self.assertTrue(self.agent.is_active)
+        # Ce que le gestionnaire n'a pas reste fermé (profils, textes, demandes des familles).
+        for name in ("profile_create", "site_texts", "rgpd"):
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(url(name)).status_code, 403)
 
     def test_telechargements_refuses(self):
         response = self.client.get(reverse("reports:report_csv", args=["instruments"]))
@@ -312,3 +324,19 @@ class EndTests(PreviewTestCase):
         self.assertIn("Début d'un aperçu «\u00a0Voir comme\u00a0»", journal)
         self.assertIn("Fin d'un aperçu «\u00a0Voir comme\u00a0»", journal)
         self.assertIn("retour à son compte", journal)
+
+
+class AdministrationPreviewTests(PreviewTestCase):
+    """Chaque page de l'administration, vue comme chaque profil de départ : jamais d'erreur, jamais d'écriture."""
+
+    def test_chaque_page_sans_erreur_et_en_consultation_seule(self):
+        pages, confirms, _actions = self.routes()
+        for code in ("manager", "reader", "dpo", "professor"):
+            self.start_profile(code)
+            for name, kwargs in pages + confirms:
+                with self.subTest(profil=code, page=name, args=kwargs):
+                    response = self.client.get(url(name, **kwargs))
+                    self.assertIn(response.status_code, (200, 302, 403, 404))
+                    if response.status_code == 200 and "admin-tabs" in response.content.decode():
+                        self.assertContains(response, "Consultation seule")
+            self.end()

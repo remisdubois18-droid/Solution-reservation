@@ -517,7 +517,8 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 **Voir l'outil comme un collègue ou un profil.** Sur la page « Profils » (bouton **« Voir comme »** de chaque profil)
 et sur la fiche d'un compte, vous ouvrez un aperçu : l'outil s'affiche exactement comme pour cette personne ou ce
 profil, avec en haut de chaque page le bandeau « Aperçu : vous voyez l'outil comme… » et le bouton **« Revenir à mon
-compte »**. Pendant l'aperçu, rien ne peut être modifié ni téléchargé, et les coordonnées des familles ne s'affichent
+compte »**. L'aperçu suit les droits réglés dans le profil : l'administration y apparaît avec les seules rubriques
+que le profil ouvre (Comptes, Professeurs, Réglages pour un gestionnaire), en consultation seule. Pendant l'aperçu, rien ne peut être modifié ni téléchargé, et les coordonnées des familles ne s'affichent
 que si vous-même et la personne pouvez les voir. L'aperçu s'arrête seul après 30 minutes ou à la déconnexion. Chaque
 aperçu (début et fin) est noté dans le journal de sécurité. C'est le moyen le plus sûr de vérifier un profil avant de
 le donner.

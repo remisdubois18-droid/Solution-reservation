@@ -252,9 +252,8 @@ def agenda(request):
     # créneaux, fermetures, horaires habituels, durée, catégories), chaque entrée seulement pour qui peut s'en servir.
     # « Un professeur » : l'administrateur ajoute un professeur sans quitter l'agenda (version 0.7.0-rc7) ; c'est aussi
     # la première chose à faire sur un site qui n'en compte encore aucun.
-    # Version 1.4.0 : aussi le gestionnaire (fiches des professeurs et comptes en Modification) ; jamais pendant un
-    # aperçu « Voir comme », où l'administration reste fermée.
-    can_add_teacher = getattr(request, "preview_real_user", None) is None and all(
+    # Version 1.4.0 : aussi le gestionnaire (fiches des professeurs et comptes en Modification).
+    can_add_teacher = all(
         permissions.admin_level(user, element) == permissions.Level.WRITE
         for element in ("teachers_admin", "accounts_admin")
     )

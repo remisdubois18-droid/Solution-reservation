@@ -252,8 +252,7 @@ def staff_menu_rights(request):
         "availability": profile.availability == profile.Level.WRITE,
         "reports": permissions.can_view_reports(user),
         # Version 1.4.0 : « Administration » pour tout profil qui y a au moins un élément en Lecture.
-        # Pendant un aperçu « Voir comme », l'administration reste fermée (administration.decorators.in_preview).
-        "admin": permissions.can_enter_administration(user) and getattr(request, "preview_real_user", None) is None,
+        "admin": permissions.can_enter_administration(user),
     }
 
 

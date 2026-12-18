@@ -82,7 +82,12 @@ def page(request, template, section, title, intro="", status=200, **context):
 
     `todo_count` (nombre de l'onglet « À traiter ») n'est calculé que si le gabarit l'affiche : c'est une fonction,
     que le moteur de gabarits appelle à la lecture (administration/todo.py)."""
-    readonly = bool(getattr(request, "admin_readonly", False)) or bool(context.pop("readonly", False))
+    readonly = (
+        bool(getattr(request, "admin_readonly", False))
+        or bool(context.pop("readonly", False))
+        # « Voir comme » : toute page de l'administration est en consultation seule.
+        or getattr(request, "preview_real_user", None) is not None
+    )
     context.update(
         nav_section="admin",
         admin_section=section,
