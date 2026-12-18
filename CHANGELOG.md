@@ -14,6 +14,24 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [1.4.2] - 2026-12-18
+
+> Choix du propriétaire : le DPO n'a pas besoin de l'agenda, des réservations, des rapports ni du journal de
+> sécurité. **Une migration de données, réversible** (`core 0038`).
+
+### Modifié
+
+- **Profil sans agenda** : « Rendez-vous des familles » peut être en « Aucun accès » (disponibilités et statistiques
+  suivent) pour un profil qui a au moins un élément de l'administration. Ni Agenda ni Réservations dans le menu ;
+  /gestion/ mène à l'administration ; les pages de l'agenda répondent 403 (core.middleware.AgendaAccessMiddleware).
+- **DPO** : ni agenda, ni réservations, ni rapports ; la fiche d'un inscrit ne renvoie plus vers l'agenda.
+- **Journal de sécurité** : administrateur seulement (avant : « Données personnelles » en Lecture).
+- L'export complet n'est plus proposé sur « Données et sécurité » qu'à l'administrateur.
+
+### Mise à jour
+
+- Migration `core 0038` (données seulement, réversible). Partie A, étape A5.
+
 ## [1.4.1] - 2026-12-18
 
 > Correction demandée après la mise en service de la 1.4.0. **Aucune migration.**

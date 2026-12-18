@@ -112,6 +112,8 @@ MIDDLEWARE = [
     "accounts.middleware.AccountSecurityMiddleware",
     # Aperçu « Voir comme » (core/preview.py) : après tous les contrôles de connexion, qui voient l'administrateur.
     "core.preview.PreviewMiddleware",
+    # Profil sans agenda (DPO, version 1.4.2) : ni agenda ni réservations ; après l'aperçu, qui change la personne vue.
+    "core.middleware.AgendaAccessMiddleware",
     # En dernier : une adresse « formulaire seulement » ouverte directement reçoit une vraie page, pas une page vide.
     "core.middleware.MethodNotAllowedPageMiddleware",
 ]

@@ -89,6 +89,7 @@ def admin_access_map(user):
     return {
         "is_admin": is_admin(user),
         **{f"{element}_read": levels[element] != Level.NONE for element in ADMIN_ELEMENTS},
+        "agendas": sees_agendas(user),  # version 1.4.2 : liens vers l'agenda seulement pour qui l'a
         **{f"{element}_write": levels[element] == Level.WRITE for element in ADMIN_ELEMENTS},
         "privacy_requests": can_handle_privacy_requests(user),
         "texts": can_edit_texts(user),
@@ -168,9 +169,15 @@ def can_edit_texts(user):
     return is_admin(user) and user.can_edit_texts
 
 
+def sees_agendas(user):
+    """L'agent a-t-il l'agenda et les rendez-vous ? Version 1.4.2 : un profil peut n'en avoir aucun (« Rendez-vous
+    des familles » en « Aucun accès », profil DPO) ; il ne travaille alors que dans l'administration."""
+    return is_admin(user) or (_active(user) and profile_of(user).bookings != Level.NONE)
+
+
 def visible_teacher_ids(user):
     """Ensemble des identifiants de professeurs que l'agent peut consulter."""
-    if not _active(user):
+    if not _active(user) or not sees_agendas(user):
         return set()
     if user.role == Role.ADMIN or user.all_teachers:
         return set(Teacher.objects.values_list("id", flat=True))

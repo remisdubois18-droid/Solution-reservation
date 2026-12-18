@@ -341,7 +341,7 @@ def data_security(request):
         "rgpd": access["privacy_admin_write"],
         "blocklist": access["settings_admin_read"],
         "access_log": access["privacy_admin_read"],
-        "security": access["privacy_admin_read"],
+        "security": access["is_admin"],
         **dict.fromkeys(PRIVACY_SUBJECTS, access["privacy_admin_read"]),
     }
     pages = [entry for entry in pages if shown.get(entry["key"], access["is_admin"])]

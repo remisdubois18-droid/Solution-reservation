@@ -245,10 +245,12 @@ def staff_menu_rights(request):
 
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:
-        return {"profile_name": "", "availability": False, "reports": False, "admin": False}
+        return {"profile_name": "", "agendas": False, "availability": False, "reports": False, "admin": False}
     profile = permissions.profile_of(user)
     return {
         "profile_name": profile.name,
+        # Version 1.4.2 : un profil sans agenda (DPO) n'a ni « Agenda » ni « Réservations ».
+        "agendas": permissions.sees_agendas(user),
         "availability": profile.availability == profile.Level.WRITE,
         "reports": permissions.can_view_reports(user),
         # Version 1.4.0 : « Administration » pour tout profil qui y a au moins un élément en Lecture.

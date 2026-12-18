@@ -68,6 +68,9 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
         self.accounts = self.instance.accounts.count() if self.instance.pk else 0
         for field in ("bookings", "availability", "agendas", "contacts_scope", "reports", *ADMIN_ELEMENTS):
             self.fields[field].choices = _choices(field)
+        # Version 1.4.2 : sans agenda (« Rendez-vous des familles » en Aucun accès), pas de disponibilités ; le
+        # réglage peut donc rester sans choix (Profile.normalize le met à Aucun accès).
+        self.fields["availability"].required = False
         for field in ADMIN_ELEMENTS:
             # Version 1.4.0 : non coché = « Aucun accès » (une page restée ouverte pendant la mise à jour n'a pas ces
             # réglages ; un profil d'administration les ignore).
@@ -130,6 +133,16 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
                 )
         if cleaned.get("is_admin"):
             return cleaned  # tous les droits : Profile.normalize remet les autres réglages au maximum
+        if cleaned.get("bookings") == Level.NONE:
+            cleaned["availability"] = cleaned["reports"] = Level.NONE
+            if all((cleaned.get(field) or Level.NONE) == Level.NONE for field in ADMIN_ELEMENTS):
+                self.add_error(
+                    "bookings",
+                    "Sans agenda, la personne n'aurait rien à ouvrir\u00a0: donnez au moins un élément de "
+                    "l'administration (Lecture ou Modification), ou laissez les rendez-vous en Lecture.",
+                )
+        elif not cleaned.get("availability"):
+            self.add_error("availability", "Choisissez Lecture ou Modification.")
         writes = cleaned.get("bookings") == Level.WRITE
         if cleaned.get("contacts_scope") == ContactsScope.OWN and not writes:
             self.add_error(

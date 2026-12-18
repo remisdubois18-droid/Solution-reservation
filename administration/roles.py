@@ -30,6 +30,12 @@ ELEMENTS = (
         "Rendez-vous des familles",
         (
             (
+                "none",
+                "Aucun accès",
+                "Ni agenda, ni liste des rendez-vous, ni disponibilités\u00a0: la personne ne travaille que dans "
+                "l'administration (par exemple le DPO).",
+            ),
+            (
                 "read",
                 "Lecture",
                 "Voir les rendez-vous (agenda, liste, fiche) et réserver un créneau libre, comme le ferait une "
@@ -155,12 +161,15 @@ ELEMENTS = (
         "privacy_admin",
         "Données personnelles des familles",
         (
-            ("none", "Aucun accès", "Les journaux et les pages sur les données personnelles n'apparaissent pas."),
+            (
+                "none",
+                "Aucun accès",
+                "Le journal des consultations et les pages sur les données personnelles n'apparaissent pas.",
+            ),
             (
                 "read",
                 "Lecture",
-                "Voir le journal des consultations, le journal de sécurité, la conservation des données et les "
-                "informations aux familles.",
+                "Voir le journal des consultations, la conservation des données et les informations aux familles.",
             ),
             (
                 "write",
@@ -180,8 +189,8 @@ ELEMENTS = (
                 "Oui",
                 "Tous les droits sur tous les agendas et toute l'administration, plus ce qui n'est qu'à "
                 "l'administrateur\u00a0: profils, comptes d'administrateur et de DPO, textes du site, sécurité des "
-                "connexions, «\u00a0Voir comme\u00a0», export complet. Seules les coordonnées des familles se "
-                "choisissent.",
+                "connexions, journal de sécurité, «\u00a0Voir comme\u00a0», export complet. Seules les coordonnées des "
+                "familles se choisissent.",
             ),
             (False, "Non", "L'administration suit les quatre réglages ci-dessus."),
         ),

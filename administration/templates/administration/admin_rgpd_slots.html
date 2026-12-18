@@ -11,8 +11,9 @@ for_extract (page d'export d'une fiche : l'extrait ne reprend pas ces créneaux)
       <p>Créneaux personnels de l'agenda à vérifier <strong>avant d'effacer</strong>&nbsp;: leur titre ou leur note contient le prénom ou le nom {% if preview.bookings|length == 1 %}de l'élève{% else %}d'un élève{% endif %}. L'effacement ne les modifie pas, et après lui le nom de l'élève n'est plus connu de l'application. Ouvrez chacun&nbsp;: s'il concerne cette personne, corrigez-le ou supprimez-le, puis {% if family %}revenez sur cette page{% else %}refaites la recherche{% endif %}.</p>
     {% endif %}
     <ul class="plain-list">
-      {% for slot in preview.personal_slots_shown %}<li><a href="{% url 'staff:personal_slot_detail' slot.pk %}">{{ slot.starts_at|local_day|capfirst_fr }}, {{ slot.starts_at|local_time }} – {{ slot.ends_at|local_time }}&nbsp;: «&nbsp;{{ slot.title }}&nbsp;»</a> ({{ slot.teacher.display_name }})</li>{% endfor %}
+      {% for slot in preview.personal_slots_shown %}<li>{% if access.agendas %}<a href="{% url 'staff:personal_slot_detail' slot.pk %}">{% endif %}{{ slot.starts_at|local_day|capfirst_fr }}, {{ slot.starts_at|local_time }} – {{ slot.ends_at|local_time }}&nbsp;: «&nbsp;{{ slot.title }}&nbsp;»{% if access.agendas %}</a>{% endif %} ({{ slot.teacher.display_name }})</li>{% endfor %}
     </ul>
+    {% if not access.agendas %}<p>Votre profil n'ouvre pas l'agenda&nbsp;: demandez au professeur concerné, ou à un administrateur, de corriger ces créneaux.</p>{% endif %}
     {% if preview.more_personal_slots %}<p class="mb0">D'autres créneaux personnels contiennent aussi ce prénom ou ce nom&nbsp;: corrigez d'abord ceux-ci, puis {% if family %}revenez sur cette page{% else %}refaites la recherche{% endif %} pour voir les suivants.</p>{% endif %}
   </div>
 {% elif not for_extract %}

@@ -405,7 +405,7 @@ le profil DPO (aucun compte ne l'a au départ) :
 | **Gestionnaire** | Tous les agendas (rendez-vous, disponibilités, rapports), les professeurs (ajouter, modifier, retirer, supprimer), les comptes des agents (créer, modifier, désactiver, supprimer, aider) et les réglages du site, e-mails et adresses bloquées. Il voit les comptes d'administrateur et de DPO sans pouvoir y toucher, ne touche pas à son propre compte et ne donne jamais un profil qui a plus de droits que le sien. Ni textes du site, ni profils, ni données personnelles. |
 | **Professeur** | Modifie son agenda ; consulte ceux de ses collègues, tous ou ceux choisis dans son compte, et peut y réserver un créneau libre. |
 | **Lecteur** | Consulte tout en lecture (agendas, statistiques, fiches des professeurs) et peut réserver un créneau libre. |
-| **DPO** | Délégué à la protection des données : demandes des familles (copie, effacement), fiche d'un inscrit, anonymisation, conservation des données, informations aux familles, journaux. Agendas et statistiques en lecture, toutes les coordonnées. Seul un administrateur crée ou modifie un compte DPO. |
+| **DPO** | Délégué à la protection des données : demandes des familles (copie, effacement), fiche d'un inscrit, anonymisation, conservation des données, informations aux familles, journal des consultations. Ni agenda, ni réservations, ni rapports, ni journal de sécurité ; toutes les coordonnées. Seul un administrateur crée ou modifie un compte DPO. |
 
 Vous pouvez renommer ces profils, changer leurs réglages ou en créer d'autres (par exemple « Accueil » : rendez-vous
 en modification, disponibilités en lecture). **Changer un profil change les droits de tous les comptes qui l'ont** :
@@ -447,6 +447,7 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 **Rendez-vous des familles**
 
+- Aucun accès : Ni agenda, ni liste des rendez-vous, ni disponibilités : la personne ne travaille que dans l'administration (par exemple le DPO).
 - Lecture : Voir les rendez-vous (agenda, liste, fiche) et réserver un créneau libre, comme le ferait une famille.
 - Modification : En plus : modifier, déplacer, annuler un rendez-vous et noter la présence.
 
@@ -497,13 +498,13 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 **Données personnelles des familles**
 
-- Aucun accès : Les journaux et les pages sur les données personnelles n'apparaissent pas.
-- Lecture : Voir le journal des consultations, le journal de sécurité, la conservation des données et les informations aux familles.
+- Aucun accès : Le journal des consultations et les pages sur les données personnelles n'apparaissent pas.
+- Lecture : Voir le journal des consultations, la conservation des données et les informations aux familles.
 - Modification : En plus : les demandes des familles (copie, effacement), la fiche d'un inscrit, l'anonymisation, les durées de conservation et la page Confidentialité. Demande aussi « Toutes » les coordonnées.
 
 **Administrateur (tous les droits)**
 
-- Oui : Tous les droits sur tous les agendas et toute l'administration, plus ce qui n'est qu'à l'administrateur : profils, comptes d'administrateur et de DPO, textes du site, sécurité des connexions, « Voir comme », export complet. Seules les coordonnées des familles se choisissent.
+- Oui : Tous les droits sur tous les agendas et toute l'administration, plus ce qui n'est qu'à l'administrateur : profils, comptes d'administrateur et de DPO, textes du site, sécurité des connexions, journal de sécurité, « Voir comme », export complet. Seules les coordonnées des familles se choisissent.
 - Non : L'administration suit les quatre réglages ci-dessus.
 
 **Pour tous les comptes**

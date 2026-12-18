@@ -271,9 +271,11 @@ class Profile(models.Model):
                 setattr(self, field, self.Level.WRITE)
         else:
             if self.bookings == self.Level.NONE:
-                self.bookings = self.Level.READ  # l'agenda se voit toujours : Lecture au minimum
-            if self.availability == self.Level.NONE:
-                self.availability = self.Level.READ
+                # Version 1.4.2 : aucun agenda (profil qui ne travaille que dans l'administration, comme le DPO) :
+                # ni disponibilités, ni statistiques, ni annulation en masse.
+                self.availability = self.reports = self.Level.NONE
+            elif self.availability == self.Level.NONE:
+                self.availability = self.Level.READ  # qui voit l'agenda voit ses créneaux : Lecture au minimum
             if self.bookings != self.Level.WRITE:
                 self.bulk_cancel = False  # annuler en masse, c'est modifier des rendez-vous
 
@@ -440,14 +442,16 @@ DPO_PROFILE = {
     "code": "dpo",
     "name": "DPO",
     "description": (
-        "Délégué à la protection des données : demandes des familles, anonymisation, conservation, journaux."
+        "Délégué à la protection des données : demandes des familles, anonymisation, conservation, journal des "
+        "consultations."
     ),
     "order": 50,
     "contacts_scope": "all",
     "is_admin": False,
-    "bookings": "read",
-    "availability": "read",
-    "reports": "read",
+    # Version 1.4.2 (choix du propriétaire) : ni agenda, ni réservations, ni rapports.
+    "bookings": "none",
+    "availability": "none",
+    "reports": "none",
     "bulk_cancel": False,
     "agendas": "seen",
     "teachers_admin": "none",

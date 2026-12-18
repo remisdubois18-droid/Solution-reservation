@@ -54,8 +54,10 @@ rappels (balise reminders_bell) est dans l'en-tête de toutes les pages de l'esp
     </div>
     <div class="management-layout">
       <nav class="side-nav" aria-label="Rubriques de l'espace agents">
+        {% if menu_rights.agendas %}
         <a href="{% url 'staff:agenda' %}" class="{% if nav_section == 'agenda' %}active{% endif %}"{% if nav_section == 'agenda' %} aria-current="page"{% endif %}>{% icon "calendar" %}Agenda</a>
         <a href="{% url 'staff:bookings' %}" class="{% if nav_section == 'bookings' %}active{% endif %}"{% if nav_section == 'bookings' %} aria-current="page"{% endif %}>{% icon "list" %}Réservations</a>
+        {% endif %}
         {% if menu_rights.availability %}
           <a href="{% url 'administration:availability' %}" class="{% if nav_section == 'availability' %}active{% endif %}"{% if nav_section == 'availability' %} aria-current="page"{% endif %}>{% icon "clock" %}Disponibilités</a>
         {% endif %}

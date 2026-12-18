@@ -3,7 +3,7 @@
 # Rendevo — première installation sur un serveur Debian 13 (« trixie »).
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
-#     tar xzf resco-1.4.1.tar.gz && cd resco-1.4.1
+#     tar xzf resco-1.4.2.tar.gz && cd resco-1.4.2
 #     ./deploy/install.sh --server-name reservation.exemple.fr
 #
 # Le serveur n'a PAS besoin d'accès à Internet pour ce script (seuls les paquets Debian sont

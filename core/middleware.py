@@ -297,3 +297,43 @@ class MethodNotAllowedPageMiddleware:
             page._has_been_logged = getattr(response, "_has_been_logged", False)
             return page
         return response
+
+
+class AgendaAccessMiddleware:
+    """Version 1.4.2 : un profil sans agenda (« Rendez-vous des familles » en Aucun accès, profil DPO) n'ouvre aucune
+    page de l'agenda ni des réservations. /gestion/ et l'agenda le mènent à l'administration ; le reste répond 403.
+    Les données restent de toute façon vides pour lui (core.permissions.visible_teacher_ids). Placé après « Voir
+    comme », il s'applique aussi à l'aperçu d'un tel profil."""
+
+    # Ce qui reste ouvert : ses rappels (cloche de l'en-tête) et les feuilles de style communes.
+    # « Personnaliser mon agenda » (menu « Mon compte ») règle aussi le son des rappels.
+    ALLOWED = {
+        "agenda_reminders", "my_reminders", "reminder_action", "agenda_display", "agenda_display_reset",
+        "agenda_display_css", "agenda_tints_css",
+    }
+    TO_ADMINISTRATION = {"home", "agenda"}
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        from core import permissions  # import local : core.permissions importe les modèles
+
+        match = getattr(request, "resolver_match", None)
+        user = getattr(request, "user", None)
+        if match is None or match.namespace != "staff" or match.url_name in self.ALLOWED:
+            return None
+        if user is None or not user.is_authenticated or permissions.sees_agendas(user):
+            return None
+        if match.url_name in self.TO_ADMINISTRATION and permissions.can_enter_administration(user):
+            return redirect("administration:home")
+        return views._error_page(
+            request,
+            403,
+            "resco/403.html",
+            "Pas d'agenda pour ce profil",
+            "Votre profil ne donne pas accès à l'agenda ni aux rendez-vous.",
+        )

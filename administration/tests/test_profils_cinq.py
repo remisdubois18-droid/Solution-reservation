@@ -205,7 +205,7 @@ class DpoTests(AdminTestCase):
 
     def test_pages_du_dpo(self):
         for name, kwargs in [
-            ("home", {}), ("rgpd", {}), ("access_log", {}), ("security", {}), ("data_security", {}),
+            ("home", {}), ("rgpd", {}), ("access_log", {}), ("data_security", {}),
             ("data_settings", {"subject": "conservation"}), ("data_settings", {"subject": "informations"}),
         ]:
             with self.subTest(page=name):
@@ -213,9 +213,38 @@ class DpoTests(AdminTestCase):
         for name, kwargs in [
             ("users", {}), ("teachers", {}), ("settings", {}), ("mail", {}), ("blocklist", {}), ("roles", {}),
             ("data_settings", {"subject": "connexions"}), ("site_texts", {}),
+            # Version 1.4.2 (choix du propriétaire) : pas le journal de sécurité.
+            ("security", {}),
         ]:
             with self.subTest(page=name):
                 self.assertEqual(self.dpo_client.get(url(name, **kwargs)).status_code, 403)
+
+    def test_ni_agenda_ni_reservations_ni_rapports(self):
+        """Version 1.4.2 : le DPO n'a pas besoin de l'agenda, des réservations ni des rapports."""
+        from core.tests.factories import make_booking, next_weekday
+
+        booking = make_booking(self.teacher, next_weekday(1))
+        self.assertRedirects(
+            self.dpo_client.get(reverse("staff:home")), url("home"), fetch_redirect_response=False
+        )
+        self.assertRedirects(self.dpo_client.get(reverse("staff:agenda")), url("home"), fetch_redirect_response=False)
+        for path in (
+            reverse("staff:bookings"), reverse("staff:booking_detail", args=[booking.pk]),
+            reverse("staff:booking_create"), reverse("reports:home"),
+        ):
+            with self.subTest(page=path):
+                self.assertEqual(self.dpo_client.get(path).status_code, 403)
+        self.assertEqual(permissions.visible_teacher_ids(self.dpo), set())
+        page = self.dpo_client.get(url("home")).content.decode()
+        self.assertNotIn(f'href="{reverse("staff:agenda")}"', page)
+        self.assertNotIn(f'href="{reverse("staff:bookings")}"', page)
+        self.assertNotIn("Journal de sécurité", page)
+        # Les demandes des familles restent ouvertes (fiche d'un inscrit comprise), sans lien vers l'agenda.
+        self.assertEqual(self.dpo_client.get(url("rgpd")).status_code, 200)
+        family = self.dpo_client.get(url("rgpd_family", pk=booking.pk))
+        self.assertEqual(family.status_code, 200)
+        self.assertNotContains(family, reverse("staff:booking_detail", args=[booking.pk]))
+        self.assertNotContains(self.dpo_client.get(url("data_security")), reverse("reports:export_all"))
 
     def test_seul_un_administrateur_donne_le_profil_dpo(self):
         self.assertTrue(permissions.can_assign_profile(self.admin, dpo_profile()))
