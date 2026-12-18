@@ -156,6 +156,8 @@ class MenuDUnSeulProfesseurTests(MenuBase):
                 "fermeture": "Une fermeture",
                 "creneau-personnel": "Un créneau personnel",
                 "horaires-habituels": "Des horaires habituels",
+                # Version 1.4.0 : le gestionnaire ajoute aussi un professeur (fiche et compte).
+                "professeur": "Un professeur",
                 "modifier-horaires-habituels": "Les horaires habituels",
                 "modifier-creneaux-ponctuels": "Les créneaux ponctuels et prioritaires",
                 "modifier-fermetures": "Les fermetures (rouvrir)",
@@ -209,7 +211,8 @@ class MenuDePlusieursAgendasTests(MenuBase):
         response = self.agenda(self.manager, prof="")
         agenda_url = response.wsgi_request.get_full_path()
         entries = self.entries(response)
-        self.assertEqual(list(entries), [*ADD_KEYS, *CHANGE_KEYS])
+        # Version 1.4.0 : le gestionnaire ajoute aussi un professeur (fiche et compte).
+        self.assertEqual(list(entries), [*ADD_KEYS, "professeur", *CHANGE_KEYS])
         choose = reverse("administration:availability_open_add_choose")
         for key, cible in AVAILABILITY_TARGETS.items():
             with self.subTest(entree=key):

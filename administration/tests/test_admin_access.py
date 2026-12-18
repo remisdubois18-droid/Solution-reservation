@@ -1,4 +1,7 @@
-"""Droits d'accès à l'administration (EF-11, ENF-04) : réservée au rôle Administrateur.
+"""Droits d'accès à l'administration (EF-11, ENF-04).
+
+Version 1.4.0 : l'administration se règle élément par élément ; le profil Professeur n'y a aucun accès (essayé ici sur
+toutes les pages). Gestionnaire, Lecteur et DPO : administration/tests/test_profils_cinq.py.
 
 Chaque page et chaque action est essayée avec tous les autres rôles, avec une personne non
 connectée, et sans jeton CSRF. Une action ne doit jamais être possible en GET.
@@ -11,7 +14,7 @@ from core.models import OutboundEmail, SecurityEvent, StaffUser, Teacher
 from core.tests.factories import with_profile
 
 Role = StaffUser.Role
-OTHER_ROLES = [Role.READER, Role.PROFESSOR, Role.MANAGER]
+OTHER_ROLES = [Role.PROFESSOR]
 
 
 class NonAdminAccessTests(AdminTestCase):
@@ -41,7 +44,7 @@ class NonAdminAccessTests(AdminTestCase):
                     self.assertEqual(response.status_code, 403)
 
     def test_une_action_refusee_ne_modifie_rien(self):
-        client = self.client_for(Role.MANAGER)
+        client = self.client_for(Role.PROFESSOR)
         mail = make_mail(status=OutboundEmail.Status.FAILED)
         client.post(url("user_deactivate", pk=self.agent.pk))
         client.post(url("teacher_toggle", pk=self.teacher.pk))
@@ -77,7 +80,7 @@ class NonAdminAccessTests(AdminTestCase):
     def test_la_page_interdite_est_en_francais_et_sans_donnees(self):
         client = self.client_for(Role.PROFESSOR)
         response = client.get(url("users"))
-        self.assertContains(response, "réservée aux administrateurs", status_code=403)
+        self.assertContains(response, "Votre profil ne donne pas accès à cette page", status_code=403)
         self.assertNotContains(response, self.agent.email, status_code=403)
 
     def test_un_refus_est_journalise(self):
@@ -87,7 +90,7 @@ class NonAdminAccessTests(AdminTestCase):
         self.assertEqual(event.detail["path"], url("users"))
 
     def test_menu_administration_absent_pour_un_non_administrateur(self):
-        client = self.client_for(Role.MANAGER)
+        client = self.client_for(Role.PROFESSOR)
         response = client.get(url("users"))
         self.assertNotContains(response, f'href="{url("home")}"', status_code=403)
 
@@ -188,11 +191,11 @@ class CsrfTests(AdminTestCase):
 
 class DeniedLoggingTests(AdminTestCase):
     def test_le_journal_n_est_pas_inonde_par_des_refus_repetes(self):
-        manager = self.make_agent(role=Role.MANAGER)
-        client = login(Client(), manager)
+        professor = self.make_agent(role=Role.PROFESSOR, teacher=self.teacher)
+        client = login(Client(), professor)
         for _ in range(40):
             self.assertEqual(client.get(url("users")).status_code, 403)
-        logged = SecurityEvent.objects.filter(kind="admin_access_denied", user=manager).count()
+        logged = SecurityEvent.objects.filter(kind="admin_access_denied", user=professor).count()
         self.assertEqual(logged, 20)
 
 

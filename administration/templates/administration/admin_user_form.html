@@ -201,7 +201,7 @@ connexion » (élément details, sans script).
       </div>
     </form>
 
-    {% if account %}
+    {% if account and not readonly %}
       <section class="panel panel-padded" id="supprimer" aria-labelledby="delete-title">
         <h2 id="delete-title">Supprimer ce compte</h2>
         {% if can_delete %}

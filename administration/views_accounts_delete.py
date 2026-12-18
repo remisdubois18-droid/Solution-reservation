@@ -15,7 +15,7 @@ from django.views.decorators.http import require_http_methods
 from accounts import recent_proof
 from accounts import services as account_services
 from administration.common import Source, page
-from administration.decorators import administrator_required
+from administration.decorators import admin_access, manageable_or_refused
 from core.francais import de
 from core.models import SiteSettings, StaffUser, deleted_account_label
 
@@ -131,7 +131,7 @@ def reuse_text(account):
     return f"Si la personne revient, créez-lui un nouveau compte\u00a0: son adresse e-mail{also} resservir."
 
 
-@administrator_required
+@admin_access("accounts_admin", write=True)
 @require_http_methods(["GET", "POST"])
 def user_delete(request, pk):
     """Suppression définitive d'un compte désactivé (accounts.services.delete_account).
@@ -140,6 +140,9 @@ def user_delete(request, pk):
     moins de 5 minutes (code de l'application demandé sur la page sinon, comme pour la réinitialisation de la double
     authentification). Compte actif ou son propre compte : la page l'explique, sans formulaire."""
     account = get_object_or_404(StaffUser.objects.select_related("teacher"), pk=pk)
+    refused = manageable_or_refused(request, account)
+    if refused:
+        return refused
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
     title = f"Supprimer définitivement le compte {de(account.full_name)}\u00a0?"
     refusal = deletion_refusal(account, request.user)

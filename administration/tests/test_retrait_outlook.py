@@ -138,7 +138,8 @@ class TeacherTests(RetiredTestCase):
             for name, kwargs in RETIRED_ROUTES
         ]
         site = SiteSettings.load()
-        for role in (Role.READER, Role.PROFESSOR, Role.MANAGER):
+        # Version 1.4.0 : le gestionnaire gère les professeurs et les réglages, comme l'administrateur (mêmes réponses).
+        for role in (Role.READER, Role.PROFESSOR):
             client = login(Client(), make_user(role, teacher=self.teacher if role == Role.PROFESSOR else None))
             for name, kwargs in routes:
                 with self.subTest(role=role, name=name):

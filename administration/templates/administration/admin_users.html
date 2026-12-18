@@ -13,7 +13,7 @@ jeton CSRF qui reviennent à cette liste (champ « next »). Les vues demandent 
       <p>{{ page_obj.paginator.count }} compte{{ page_obj.paginator.count|pluralize }}{% if filters_active %} correspondant{{ page_obj.paginator.count|pluralize }} aux filtres{% endif %}.</p>
     </div>
     <div class="button-row">
-      <a class="button" href="{% url 'administration:user_create' %}">{% icon "plus" %} Créer un compte</a>
+      {% if access.accounts_admin_write %}<a class="button" href="{% url 'administration:user_create' %}">{% icon "plus" %} Créer un compte</a>{% endif %}
       <a class="button secondary" href="{% url 'administration:roles' %}">Profils</a>
     </div>
   </div>

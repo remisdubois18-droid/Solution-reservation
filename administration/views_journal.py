@@ -783,7 +783,7 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
     return lines
 
 
-@administrator_required
+@administrator_required  # version 1.4.2 : pas pour le DPO (choix du propriétaire)
 @require_safe
 def security_log(request):
     choices = sorted(((kind, event_label(kind)) for kind in security_kinds()), key=lambda choice: choice[1].lower())

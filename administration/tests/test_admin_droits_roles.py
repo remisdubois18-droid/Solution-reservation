@@ -80,7 +80,9 @@ class RolesPageTests(AdminTestCase):
                 self.assertContains(self.client.get(page), link)
 
     def test_reservee_aux_administrateurs(self):
-        for role in (Role.MANAGER, Role.PROFESSOR, Role.READER):
+        # Version 1.4.0 : la page se lit avec « Comptes des agents » (gestionnaire : administration/tests/
+        # test_profils_cinq.py) ; professeur et lecteur ne l'ont pas.
+        for role in (Role.PROFESSOR, Role.READER):
             with self.subTest(role=role):
                 agent = make_user(role=role, teacher=self.teacher if role == Role.PROFESSOR else None)
                 login(self.client, agent)

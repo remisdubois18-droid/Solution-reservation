@@ -394,15 +394,18 @@ accès en **lecture** ou en **modification**. Les profils se règlent dans Admin
 **« Profils »** : un tableau montre côte à côte ce que permet chaque profil, et chaque profil s'ouvre pour être
 modifié (bouton **« Modifier »**) ou servir de modèle à un nouveau (bouton **« Copier »**).
 
-Quatre profils existent au départ ; ils donnent exactement les droits des quatre anciens rôles (la mise à jour 1.2.0
-ne change les droits d'aucun compte) :
+Cinq profils existent au départ (version 1.4.0). Depuis cette version, l'administration se règle aussi élément par
+élément : fiches des professeurs, comptes des agents, réglages du site, données personnelles (§2.2 bis). La mise à
+jour 1.4.0 passe les gestionnaires existants sur le nouveau profil Gestionnaire (qui a toutes les coordonnées) et crée
+le profil DPO (aucun compte ne l'a au départ) :
 
 | Profil | En bref |
 |---|---|
-| **Administrateur** | Tous les droits, y compris l'administration du site. |
-| **Gestionnaire** | Modifie les rendez-vous et les disponibilités des agendas qu'il voit ; crée des rapports. |
-| **Professeur** | Modifie son agenda ; consulte ceux de ses collègues choisis dans son compte. |
-| **Lecteur** | Consulte les agendas et peut réserver un créneau libre. |
+| **Administrateur** | Tous les droits, y compris ce qui n'est qu'à lui : profils, comptes d'administrateur et de DPO, textes du site, sécurité des connexions, « Voir comme », export complet. |
+| **Gestionnaire** | Tous les agendas (rendez-vous, disponibilités, rapports), les professeurs (ajouter, modifier, retirer, supprimer), les comptes des agents (créer, modifier, désactiver, supprimer, aider) et les réglages du site, e-mails et adresses bloquées. Il voit les comptes d'administrateur et de DPO sans pouvoir y toucher, ne touche pas à son propre compte et ne donne jamais un profil qui a plus de droits que le sien. Ni textes du site, ni profils, ni données personnelles. |
+| **Professeur** | Modifie son agenda ; consulte ceux de ses collègues, tous ou ceux choisis dans son compte, et peut y réserver un créneau libre. |
+| **Lecteur** | Consulte tout en lecture (agendas, statistiques, fiches des professeurs) et peut réserver un créneau libre. |
+| **DPO** | Délégué à la protection des données : demandes des familles (copie, effacement), fiche d'un inscrit, anonymisation, conservation des données, informations aux familles, journal des consultations. Ni agenda, ni réservations, ni rapports, ni journal de sécurité ; toutes les coordonnées. Seul un administrateur crée ou modifie un compte DPO. |
 
 Vous pouvez renommer ces profils, changer leurs réglages ou en créer d'autres (par exemple « Accueil » : rendez-vous
 en modification, disponibilités en lecture). **Changer un profil change les droits de tous les comptes qui l'ont** :
@@ -444,6 +447,7 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 **Rendez-vous des familles**
 
+- Aucun accès : Ni agenda, ni liste des rendez-vous, ni disponibilités : la personne ne travaille que dans l'administration (par exemple le DPO).
 - Lecture : Voir les rendez-vous (agenda, liste, fiche) et réserver un créneau libre, comme le ferait une famille.
 - Modification : En plus : modifier, déplacer, annuler un rendez-vous et noter la présence.
 
@@ -474,22 +478,48 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 - Lecture : Voir les statistiques de ses agendas et les enregistrer en tableur.
 - Modification : En plus : créer, modifier, supprimer ses propres rapports et ouvrir les rapports partagés.
 
-**Administration du site**
+**Fiches des professeurs**
 
-- Oui : Tous les droits sur tous les agendas, plus l'administration : comptes et profils, professeurs, réglages, e-mails, adresses bloquées, journaux, demandes des familles. Seules les coordonnées des familles se choisissent.
-- Non : Pas d'accès à l'administration.
+- Aucun accès : L'onglet Professeurs de l'administration n'apparaît pas.
+- Lecture : Voir la liste et la fiche des professeurs, sans rien modifier.
+- Modification : En plus : modifier la fiche d'un professeur, l'ordre, le retirer de la réservation ou le supprimer ; ajouter un professeur, avec son compte, si « Comptes des agents » est aussi en Modification.
+
+**Comptes des agents**
+
+- Aucun accès : L'onglet Comptes de l'administration n'apparaît pas.
+- Lecture : Voir la liste et la fiche des comptes, et la page Profils, sans rien modifier.
+- Modification : En plus : créer, modifier, désactiver et supprimer les comptes dont le profil n'a pas plus de droits que le sien, et les aider (invitation, mot de passe, double authentification, déblocage). Jamais les comptes d'administrateur ou de DPO, ni le sien.
+
+**Réglages du site**
+
+- Aucun accès : Les onglets Réglages et E-mails n'apparaissent pas.
+- Lecture : Voir les réglages (formulaire de réservation, réservation et rappels, établissement, intégration, accessibilité), les e-mails envoyés et les adresses bloquées.
+- Modification : En plus : les modifier, renvoyer ou annuler un e-mail, bloquer ou débloquer une adresse. Les textes du site restent à l'administrateur.
+
+**Données personnelles des familles**
+
+- Aucun accès : Le journal des consultations et les pages sur les données personnelles n'apparaissent pas.
+- Lecture : Voir le journal des consultations, la conservation des données et les informations aux familles.
+- Modification : En plus : les demandes des familles (copie, effacement), la fiche d'un inscrit, l'anonymisation, les durées de conservation et la page Confidentialité. Demande aussi « Toutes » les coordonnées.
+
+**Administrateur (tous les droits)**
+
+- Oui : Tous les droits sur tous les agendas et toute l'administration, plus ce qui n'est qu'à l'administrateur : profils, comptes d'administrateur et de DPO, textes du site, sécurité des connexions, journal de sécurité, « Voir comme », export complet. Seules les coordonnées des familles se choisissent.
+- Non : L'administration suit les quatre réglages ci-dessus.
 
 **Pour tous les comptes**
 
 - Chaque compte voit les agendas choisis dans sa fiche (« Tous les agendas » ou une liste) ; un compte relié à un professeur voit toujours son agenda.
-- Effacer les données d'une famille et l'export complet des données demandent un profil d'administration avec « Toutes » les coordonnées.
+- Effacer les données d'une famille demande « Données personnelles » en Modification avec « Toutes » les coordonnées (DPO, administrateur) ; l'export complet des données est réservé à l'administrateur qui a « Toutes » les coordonnées.
 - Modifier les textes du site demande en plus la case « Modifier les textes du site » dans la fiche d'un compte d'administrateur.
+- Un compte qui gère les comptes des agents ne donne jamais un profil qui a plus de droits que le sien.
 - Chacun change son mot de passe (compte local), sa double authentification et ferme ses sessions. Un compte dont le profil modifie « Le sien » règle les e-mails reçus pour son agenda (Mes notifications).
 
 **Voir l'outil comme un collègue ou un profil.** Sur la page « Profils » (bouton **« Voir comme »** de chaque profil)
 et sur la fiche d'un compte, vous ouvrez un aperçu : l'outil s'affiche exactement comme pour cette personne ou ce
 profil, avec en haut de chaque page le bandeau « Aperçu : vous voyez l'outil comme… » et le bouton **« Revenir à mon
-compte »**. Pendant l'aperçu, rien ne peut être modifié ni téléchargé, et les coordonnées des familles ne s'affichent
+compte »**. L'aperçu suit les droits réglés dans le profil : l'administration y apparaît avec les seules rubriques
+que le profil ouvre (Comptes, Professeurs, Réglages pour un gestionnaire), en consultation seule. Pendant l'aperçu, rien ne peut être modifié ni téléchargé, et les coordonnées des familles ne s'affichent
 que si vous-même et la personne pouvez les voir. L'aperçu s'arrête seul après 30 minutes ou à la déconnexion. Chaque
 aperçu (début et fin) est noté dans le journal de sécurité. C'est le moyen le plus sûr de vérifier un profil avant de
 le donner.

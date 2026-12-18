@@ -19,6 +19,7 @@ from django.db.models import Max
 from django.utils.html import format_html
 
 from accounts import services as account_services
+from core import permissions
 from core.forms import AccessibleFormMixin
 from core.instruments import comparable_label, same_label
 from core.models import OutboundEmail, Profile, SecurityEvent, SiteSettings, StaffUser, Teacher
@@ -469,6 +470,19 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         self.fields["profile"].required = True
         self.fields["profile"].error_messages["required"] = "Choisissez le profil de la personne."
         self.fields["profile"].more_help = PROFILE_MORE_HELP
+        restricted = acting_user is not None and not permissions.is_admin(acting_user)
+        account = self.instance
+        if restricted and account.pk is not None and not permissions.can_manage_account(acting_user, account):
+            # Compte hors de sa portée (administrateur, DPO…) : affiché en consultation seule avec son vrai profil ;
+            # la vue refuse tout envoi.
+            restricted = False
+        if restricted:
+            # Version 1.4.0 : un gestionnaire ne donne qu'un profil qui n'a pas plus de droits que le sien (jamais
+            # Administrateur ni DPO, choix du propriétaire). clean() le revérifie.
+            allowed = [p.pk for p in Profile.objects.all() if permissions.can_assign_profile(acting_user, p)]
+            self.fields["profile"].queryset = Profile.objects.filter(pk__in=allowed)
+            if self.instance.pk is None and self.initial.get("profile") not in allowed:
+                self.initial["profile"] = next(iter(allowed), None)
         self.fields["teacher"].more_help = TEACHER_MORE_HELP
         self._describe_all_teachers()
         # Entrée de l'annuaire trouvée par clean() à la création d'un compte de l'annuaire (sinon None).
@@ -570,6 +584,13 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         role = cleaned["role"] = profile.derived_role
         cleaned["contacts_scope"] = profile.contacts_scope
         teacher = cleaned.get("teacher")
+        if self.acting_user is not None and not permissions.can_assign_profile(self.acting_user, profile):
+            self.add_error(
+                "profile",
+                f"Vous ne pouvez pas donner le profil «{NBSP}{profile.name}{NBSP}» : il a plus de droits que le "
+                "vôtre. Demandez-le à un administrateur.",
+            )
+            return cleaned
 
         # Cohérence entre le profil et les autres champs.
         if role == Role.PROFESSOR and not teacher and "teacher" not in self.errors:
@@ -599,6 +620,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
         if role == Role.PROFESSOR and teacher and cleaned.get("perimeter") is not None:
             # Son propre agenda est toujours visible : le cocher dans « Professeurs concernés » ne sert à rien.
             cleaned["perimeter"] = cleaned["perimeter"].exclude(pk=teacher.pk)
+        self._check_agendas_within_actor(cleaned)
 
         # Garde-fou : dernier administrateur, auto-rétrogradation (revérifié au moment d'enregistrer).
         if self.original["pk"]:
@@ -620,6 +642,28 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             # L'identifiant saisi doit être valable et libre.
             self.oidc_external_id = find_oidc_id(self, "oidc_subject", cleaned.get("oidc_subject"))
         return cleaned
+
+    def _check_agendas_within_actor(self, cleaned):
+        """Version 1.4.0 : un gestionnaire qui ne voit pas tous les agendas ne donne accès qu'aux agendas qu'il voit."""
+        actor = self.acting_user
+        if actor is None or permissions.is_admin(actor) or actor.all_teachers:
+            return
+        if cleaned.get("all_teachers", True):
+            self.add_error(
+                "all_teachers",
+                f"Vous ne voyez pas tous les agendas : choisissez «{NBSP}{CHOSEN_AGENDAS}{NBSP}» et cochez des "
+                "agendas que vous voyez.",
+            )
+            return
+        seen = permissions.visible_teacher_ids(actor)
+        chosen = set()
+        for name in ("perimeter", "extra_managed"):
+            if cleaned.get(name) is not None:
+                chosen |= set(cleaned[name].values_list("pk", flat=True))
+        if cleaned.get("teacher"):
+            chosen.add(cleaned["teacher"].pk)
+        if not chosen <= seen:
+            self.add_error(None, "Vous ne pouvez donner accès qu'aux agendas que vous voyez vous-même.")
 
     def _clean_directory_entry(self, cleaned):
         """Création d'un compte de l'annuaire (section 9.2) : l'entrée est cherchée dans l'annuaire avec l'adresse
@@ -656,6 +700,13 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
 
     def save(self, commit=True):
         """À appeler dans une transaction : le garde-fou est revérifié avec verrouillage avant d'écrire."""
+        if self.original["pk"] and self.acting_user is not None and not permissions.is_admin(self.acting_user):
+            # Version 1.4.0 : le compte a pu recevoir entre-temps un profil que le gestionnaire ne gère pas.
+            current = StaffUser.objects.select_for_update().get(pk=self.original["pk"])
+            if not permissions.can_manage_account(self.acting_user, current):
+                raise GuardError(
+                    "Ce compte vient de recevoir un profil que vous ne gérez pas : rien n'a été enregistré."
+                )
         if self.original["pk"]:
             check_admin_guard(
                 pk=self.original["pk"],

@@ -7,6 +7,8 @@ Sept onglets (choix du propriétaire, version 0.7.0-rc2) : À traiter · Que vou
 aria-current="page" sur l'onglet de la page, y compris sur ses sous-pages (même règle que le menu de gauche et les
 rapports), et sur l'entrée de la sous-navigation. Tout fonctionne sans script.
 `todo_count` : nombre de l'onglet « À traiter », calculé une fois (administration/todo.py).
+Version 1.4.0 : onglets et entrées selon le profil (`access`, common.page) ; `readonly` : page en consultation seule
+(boutons d'envoi masqués par admin.css, envoi refusé par administration/decorators.py).
 {% endcomment %}
 {% block title %}{% if form.errors %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
 {% block body_class %}admin-page{% endblock %}
@@ -23,37 +25,46 @@ rapports), et sur l'entrée de la sous-navigation. Tout fonctionne sans script.
     <nav class="admin-tabs" aria-label="Rubriques de l'administration">
       <a href="{% url 'administration:home' %}"{% if admin_tab == 'todo' %} aria-current="page"{% endif %}>À traiter{% if count %} <span class="tab-count" aria-hidden="true">{{ count }}</span><span class="sr-only"> ({{ count }})</span>{% endif %}</a>
       <a href="{% url 'administration:tasks' %}"{% if admin_tab == 'tasks' %} aria-current="page"{% endif %}>Que voulez-vous faire&nbsp;?</a>
-      <a href="{% url 'administration:teachers' %}"{% if admin_tab == 'teachers' %} aria-current="page"{% endif %}>Professeurs</a>
-      <a href="{% url 'administration:users' %}"{% if admin_tab == 'users' %} aria-current="page"{% endif %}>Comptes</a>
-      <a href="{% url 'administration:mail' %}"{% if admin_tab == 'mail' %} aria-current="page"{% endif %}>E-mails</a>
-      <a href="{% url 'administration:settings' %}"{% if admin_tab == 'settings' %} aria-current="page"{% endif %}>Réglages</a>
-      <a href="{% url 'administration:data_security' %}"{% if admin_tab == 'data' %} aria-current="page"{% endif %}>Données et sécurité</a>
+      {% if access.teachers_admin_read %}<a href="{% url 'administration:teachers' %}"{% if admin_tab == 'teachers' %} aria-current="page"{% endif %}>Professeurs</a>{% endif %}
+      {% if access.accounts_admin_read %}<a href="{% url 'administration:users' %}"{% if admin_tab == 'users' %} aria-current="page"{% endif %}>Comptes</a>{% endif %}
+      {% if access.settings_admin_read %}<a href="{% url 'administration:mail' %}"{% if admin_tab == 'mail' %} aria-current="page"{% endif %}>E-mails</a>
+      <a href="{% url 'administration:settings' %}"{% if admin_tab == 'settings' %} aria-current="page"{% endif %}>Réglages</a>{% elif access.texts %}<a href="{% url 'administration:site_texts' %}"{% if admin_tab == 'settings' %} aria-current="page"{% endif %}>Réglages</a>{% endif %}
+      {% if access.settings_admin_read or access.privacy_admin_read %}<a href="{% url 'administration:data_security' %}"{% if admin_tab == 'data' %} aria-current="page"{% endif %}>Données et sécurité</a>{% endif %}
     </nav>
   {% endwith %}
   {% if admin_tab == 'settings' and admin_section != 'settings' %}
     <nav class="admin-subnav" aria-label="Sujets des réglages">
       <ul>
-        <li><a href="{% url 'administration:lists' %}"{% if admin_section == 'lists' %} aria-current="page"{% endif %}>Formulaire de réservation</a></li>
-        <li><a href="{% url 'administration:settings_subject' subject='reservation' %}"{% if admin_section == 'settings-reservation' %} aria-current="page"{% endif %}>Réservation et rappels</a></li>
-        <li><a href="{% url 'administration:settings_subject' subject='etablissement' %}"{% if admin_section == 'settings-etablissement' %} aria-current="page"{% endif %}>Établissement et contact</a></li>
-        <li><a href="{% url 'administration:embed' %}"{% if admin_section == 'embed' %} aria-current="page"{% endif %}>Intégration</a></li>
-        <li><a href="{% url 'administration:settings_subject' subject='accessibilite' %}"{% if admin_section == 'settings-accessibilite' %} aria-current="page"{% endif %}>Déclaration d'accessibilité</a></li>
-        <li><a href="{% url 'administration:site_texts' %}"{% if admin_section == 'texts' %} aria-current="page"{% endif %}>Textes du site</a></li>
+        {% if access.settings_admin_read %}
+          <li><a href="{% url 'administration:lists' %}"{% if admin_section == 'lists' %} aria-current="page"{% endif %}>Formulaire de réservation</a></li>
+          <li><a href="{% url 'administration:settings_subject' subject='reservation' %}"{% if admin_section == 'settings-reservation' %} aria-current="page"{% endif %}>Réservation et rappels</a></li>
+          <li><a href="{% url 'administration:settings_subject' subject='etablissement' %}"{% if admin_section == 'settings-etablissement' %} aria-current="page"{% endif %}>Établissement et contact</a></li>
+          <li><a href="{% url 'administration:embed' %}"{% if admin_section == 'embed' %} aria-current="page"{% endif %}>Intégration</a></li>
+          <li><a href="{% url 'administration:settings_subject' subject='accessibilite' %}"{% if admin_section == 'settings-accessibilite' %} aria-current="page"{% endif %}>Déclaration d'accessibilité</a></li>
+        {% endif %}
+        {% if access.texts %}<li><a href="{% url 'administration:site_texts' %}"{% if admin_section == 'texts' %} aria-current="page"{% endif %}>Textes du site</a></li>{% endif %}
       </ul>
     </nav>
   {% elif admin_tab == 'data' and admin_section != 'data' %}
     <nav class="admin-subnav" aria-label="Pages de «&nbsp;Données et sécurité&nbsp;»">
       <ul>
-        <li><a href="{% url 'administration:rgpd' %}"{% if admin_section == 'rgpd' %} aria-current="page"{% endif %}>Demandes des familles</a></li>
-        <li><a href="{% url 'administration:blocklist' %}"{% if admin_section == 'blocklist' %} aria-current="page"{% endif %}>Adresses bloquées</a></li>
-        <li><a href="{% url 'administration:access_log' %}"{% if admin_section == 'access_log' %} aria-current="page"{% endif %}>Journal des consultations</a></li>
-        <li><a href="{% url 'administration:security' %}"{% if admin_section == 'security' %} aria-current="page"{% endif %}>Journal de sécurité</a></li>
-        <li><a href="{% url 'administration:data_settings' subject='conservation' %}"{% if admin_section == 'data-conservation' %} aria-current="page"{% endif %}>Conservation des données</a></li>
-        <li><a href="{% url 'administration:data_settings' subject='informations' %}"{% if admin_section == 'data-informations' %} aria-current="page"{% endif %}>Informations aux familles</a></li>
-        <li><a href="{% url 'administration:data_settings' subject='connexions' %}"{% if admin_section == 'data-connexions' %} aria-current="page"{% endif %}>Sécurité des connexions</a></li>
-        <li><a href="{% url 'reports:export_all' %}">Export complet des données</a></li>
+        {% if access.privacy_admin_read %}<li><a href="{% url 'administration:rgpd' %}"{% if admin_section == 'rgpd' %} aria-current="page"{% endif %}>Demandes des familles</a></li>{% endif %}
+        {% if access.settings_admin_read %}<li><a href="{% url 'administration:blocklist' %}"{% if admin_section == 'blocklist' %} aria-current="page"{% endif %}>Adresses bloquées</a></li>{% endif %}
+        {% if access.privacy_admin_read %}
+          <li><a href="{% url 'administration:access_log' %}"{% if admin_section == 'access_log' %} aria-current="page"{% endif %}>Journal des consultations</a></li>
+          {% if access.is_admin %}<li><a href="{% url 'administration:security' %}"{% if admin_section == 'security' %} aria-current="page"{% endif %}>Journal de sécurité</a></li>{% endif %}
+          <li><a href="{% url 'administration:data_settings' subject='conservation' %}"{% if admin_section == 'data-conservation' %} aria-current="page"{% endif %}>Conservation des données</a></li>
+          <li><a href="{% url 'administration:data_settings' subject='informations' %}"{% if admin_section == 'data-informations' %} aria-current="page"{% endif %}>Informations aux familles</a></li>
+        {% endif %}
+        {% if access.is_admin %}<li><a href="{% url 'administration:data_settings' subject='connexions' %}"{% if admin_section == 'data-connexions' %} aria-current="page"{% endif %}>Sécurité des connexions</a></li>{% endif %}
+        {% if access.is_admin and access.privacy_requests %}<li><a href="{% url 'reports:export_all' %}">Export complet des données</a></li>{% endif %}
       </ul>
     </nav>
   {% endif %}
+  {% if readonly %}
+    <div class="inline-warning admin-readonly-notice" role="note">Consultation seule&nbsp;: votre profil permet de voir cette page, pas de la modifier.</div>
+  {% endif %}
+  <div class="{% if readonly %}admin-readonly{% endif %}">
   {% block admin_content %}{% endblock %}
+  </div>
 {% endblock %}

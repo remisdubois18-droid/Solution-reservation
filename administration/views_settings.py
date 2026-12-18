@@ -21,22 +21,24 @@ from collections import Counter
 from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
-from django.http import Http404
+from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import redirect
 from django.templatetags.static import static
 from django.urls import reverse
-from django.views.decorators.http import require_http_methods, require_safe
+from django.views.decorators.http import require_http_methods
 
 from administration.common import log, page
-from administration.decorators import administrator_required
+from administration.decorators import admin_access, refuse
 from administration.forms_admin import SETTINGS_SUBJECTS, SUBJECTS_BY_KEY, SiteSettingsForm
 from core import permissions, site_texts, timeutils
-from core.models import BlockedEmail, Instrument, PrivacyRequest, SiteSettings, SiteText, StaffUser, Teacher
+from core.models import BlockedEmail, Instrument, PrivacyRequest, SiteSettings, SiteText, Teacher
 from core.services import mail as mail_service
 
 # Sujets des deux espaces, dans l'ordre de leurs listes et de leurs sous-navigations (gabarit admin_base.html).
 SETTINGS_SPACE = "reglages"
 DATA_SPACE = "donnees"
+# Sujets de « Données et sécurité » qui suivent « Données personnelles » (les autres restent à l'administrateur).
+PRIVACY_SUBJECTS = ("conservation", "informations")
 
 
 def subject_url(subject):
@@ -123,7 +125,7 @@ def _subject(key, space):
     return subject
 
 
-@administrator_required
+@admin_access("settings_admin")
 @require_http_methods(["GET", "POST"])
 def settings_subject(request, subject):
     """Un sujet de l'onglet « Réglages » : Réservation et rappels, Établissement et contact, Déclaration
@@ -134,12 +136,24 @@ def settings_subject(request, subject):
     return _subject_page(request, _subject(subject, SETTINGS_SPACE))
 
 
-@administrator_required
+@admin_access(None)
 @require_http_methods(["GET", "POST"])
 def data_settings(request, subject):
     """Un sujet de l'onglet « Données et sécurité » : Conservation des données, Informations aux familles, Sécurité
-    des connexions."""
-    return _subject_page(request, _subject(subject, DATA_SPACE))
+    des connexions.
+
+    Version 1.4.0 : la sécurité des connexions reste à l'administrateur ; la conservation des données et les
+    informations aux familles suivent « Données personnelles » (Lecture pour voir, Modification pour enregistrer)."""
+    found = _subject(subject, DATA_SPACE)
+    if found.key not in PRIVACY_SUBJECTS:
+        if not permissions.is_admin(request.user):
+            return refuse(request)
+    else:
+        level = permissions.admin_level(request.user, "privacy_admin")
+        if level == permissions.Level.NONE or (request.method == "POST" and level != permissions.Level.WRITE):
+            return refuse(request)
+        request.admin_readonly = level != permissions.Level.WRITE
+    return _subject_page(request, found)
 
 
 # ---------------------------------------------------------------------------
@@ -245,7 +259,7 @@ OLD_FORM_SENT = (
 )
 
 
-@administrator_required
+@admin_access("settings_admin")
 @require_http_methods(["GET", "POST"])
 def site_settings(request):
     """« Réglages » : la liste des sujets, avec leurs valeurs actuelles (adresse inchangée : /parametres).
@@ -257,7 +271,8 @@ def site_settings(request):
         return redirect("administration:settings")
     site = SiteSettings.load()
     entries = [_form_entry()] + [_entry(s, site) for s in SETTINGS_SUBJECTS if s.space == SETTINGS_SPACE]
-    entries.append(_texts_entry(request.user))
+    if permissions.is_admin(request.user):
+        entries.append(_texts_entry(request.user))  # textes du site : réservés à l'administrateur (version 1.4.0)
     return page(
         request,
         "administration/admin_settings.html",
@@ -269,19 +284,23 @@ def site_settings(request):
     )
 
 
-NO_FULL_ACCESS = "Réservé aux administrateurs qui ont le droit «\u00a0Toutes les coordonnées\u00a0»."
+NO_FULL_ACCESS = "Réservé au DPO et aux administrateurs qui ont le droit «\u00a0Toutes les coordonnées\u00a0»."
 
 
 def _requests_now(count):
     return _plural(count, "demande traitée", "demandes traitées") if count else "Aucune demande traitée"
 
 
-@administrator_required
-@require_safe
+@admin_access(None)
 def data_security(request):
     """« Données et sécurité » : demandes des familles, adresses bloquées, journaux, et trois sujets de réglages."""
+    access = permissions.admin_access_map(request.user)
+    if not (access["settings_admin_read"] or access["privacy_admin_read"]):
+        return refuse(request)  # avant la méthode : un agent sans ce droit reçoit toujours 403
+    if request.method not in ("GET", "HEAD"):
+        return HttpResponseNotAllowed(["GET", "HEAD"])
     site = SiteSettings.load()
-    full_access = request.user.contacts_scope == StaffUser.ContactsScope.ALL
+    full_access = access["privacy_requests"]
     requests_count = PrivacyRequest.objects.count()
     blocked_count = BlockedEmail.objects.count()
     pages = [
@@ -317,6 +336,15 @@ def data_security(request):
         },
     ]
     pages += [_entry(s, site) for s in SETTINGS_SUBJECTS if s.space == DATA_SPACE]
+    # Version 1.4.0 : seulement les pages que le profil ouvre (chaque page revérifie elle-même).
+    shown = {
+        "rgpd": access["privacy_admin_write"],
+        "blocklist": access["settings_admin_read"],
+        "access_log": access["privacy_admin_read"],
+        "security": access["is_admin"],
+        **dict.fromkeys(PRIVACY_SUBJECTS, access["privacy_admin_read"]),
+    }
+    pages = [entry for entry in pages if shown.get(entry["key"], access["is_admin"])]
     return page(
         request,
         "administration/admin_data_security.html",
@@ -363,7 +391,7 @@ def teachers_with_refused_address():
 # ---------------------------------------------------------------------------
 
 
-@administrator_required
+@admin_access("settings_admin")
 @require_http_methods(["GET", "POST"])
 def embed(request):
     """Bloc HTML à coller sur n'importe quel site (WordPress, Drupal, Joomla, site statique…), et la liste des sites

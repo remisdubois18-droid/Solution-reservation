@@ -737,7 +737,7 @@ def render_main(request, teacher, teachers, duration_form=None, status=200):
         "duration_url": reverse("administration:availability_duration", args=[teacher.pk]),
         # Audit ux-agents#13 : aucun horaire = aucun créneau pour les familles ; dit en haut de la page.
         "has_schedule": has_schedule(teacher, now),
-        "can_publish": permissions.is_admin(request.user),
+        "can_publish": permissions.admin_level(request.user, "teachers_admin") == permissions.Level.WRITE,
         "publish_url": reverse("administration:teacher_toggle", args=[teacher.pk]),
         "main_url": main_url(teacher.pk),
     }

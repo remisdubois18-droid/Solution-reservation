@@ -41,7 +41,7 @@ from administration.common import (
     posted_data,
     return_url,
 )
-from administration.decorators import administrator_required
+from administration.decorators import admin_access
 from administration.forms_admin import ListItemForm
 from core.instruments import comparable_label, same_label
 from core.models import (
@@ -194,7 +194,7 @@ def _put_back(model, retired, name):
     return retired
 
 
-@administrator_required
+@admin_access("settings_admin")
 @require_http_methods(["GET", "POST"])
 def lists(request):
     """La liste des instruments, avec son formulaire d'ajout."""
@@ -252,7 +252,7 @@ def lists(request):
     )
 
 
-@administrator_required
+@admin_access("settings_admin")
 @require_safe
 @known_list
 def list_order(request, kind):
@@ -304,7 +304,7 @@ def renamed_note(old_name, used, labels):
     return f" {plural}\u00a0: ils restent tels qu'ils ont été saisis."
 
 
-@administrator_required
+@admin_access("settings_admin")
 @require_http_methods(["GET", "POST"])
 @known_list
 def list_item_edit(request, kind, pk):
@@ -359,7 +359,7 @@ def list_item_edit(request, kind, pk):
     )
 
 
-@administrator_required
+@admin_access("settings_admin", write=True)
 @require_POST
 @known_list
 def list_item_toggle(request, kind, pk):
@@ -395,7 +395,7 @@ def list_item_toggle(request, kind, pk):
     return redirect(return_url(request, lists_message_url()))
 
 
-@administrator_required
+@admin_access("settings_admin", write=True)
 @require_POST
 @known_list
 def list_item_move(request, kind, pk):
@@ -408,7 +408,7 @@ def list_item_move(request, kind, pk):
     return redirect(return_url(request, lists_url(kind)))
 
 
-@administrator_required
+@admin_access("settings_admin", write=True)
 @require_http_methods(["GET", "POST"])
 @known_list
 def list_item_delete(request, kind, pk):

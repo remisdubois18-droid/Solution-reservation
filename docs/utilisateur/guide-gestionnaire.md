@@ -13,7 +13,7 @@
 | Disponibilités (horaires, fermetures) | Les siennes | Celles de tous les professeurs de ses agendas |
 | Générateur de rapports | Rapports standard seulement | Rapports standard **et** générateur, rapports enregistrés |
 | Page d'arrivée | Son agenda | L'agenda de ses professeurs |
-| Comptes, professeurs, réglages | Non | Non (réservé à l'administrateur) |
+| Comptes, professeurs, réglages | Non | **Oui**, dans l'administration (voir « L'administration » plus bas) |
 
 **Vos agendas** sont ceux que l'administrateur vous a confiés : « Tous les agendas », ou « Ces agendas seulement »
 (une liste de professeurs). Vous ne voyez et ne gérez rien en dehors. Si un professeur manque, demandez à
@@ -24,6 +24,23 @@ accordé (« Droit de voir les coordonnées des familles »), vous voyez : « Au
 rendez-vous » (ceux que vous gérez) ou « Toutes les coordonnées » (celles de vos agendas).
 Si vous voyez « Accès restreint », c'est normal. Ne demandez pas à un collègue de vous les communiquer en dehors du
 site : c'est précisément ce que ce droit sépare.
+
+## L'administration
+
+Le profil **Gestionnaire** ouvre aussi le menu **Administration** :
+
+- **Professeurs** : ajouter un professeur (son compte est créé en même temps), modifier sa fiche, changer l'ordre, le
+  retirer de la réservation ou le supprimer ;
+- **Comptes** : créer un compte, aider un agent (téléphone perdu, mot de passe oublié, compte bloqué), désactiver le
+  compte d'une personne qui part. Les comptes d'**administrateur** et de **DPO** s'affichent en consultation seule :
+  vous ne pouvez ni les modifier, ni les désactiver, ni leur donner un profil. Vous ne donnez jamais un profil qui a
+  plus de droits que le vôtre, ni un agenda que vous ne voyez pas, et vous ne modifiez pas votre propre compte ;
+- **E-mails** et **Réglages** : les réglages du site, le formulaire de réservation, les adresses bloquées. Les
+  **textes du site**, la **sécurité des connexions**, les **profils** et les **demandes des familles sur leurs
+  données** restent à l'administrateur (et au DPO pour les demandes des familles).
+
+Une page que votre profil permet de voir sans la modifier affiche « Consultation seule » : rien ne peut y être
+enregistré.
 
 ## Tâches courantes
 
@@ -271,8 +288,8 @@ avec des heures ajustées à vérifier puis à enregistrer. Même règle depuis 
 dupliquer des créneaux ponctuels). Voir le guide du professeur, §8, « Heures sur le découpage des rendez-vous ».
 
 Un professeur « Hors réservation » est signalé en haut de la page (par exemple « Inès Lambert est hors réservation
-pour le moment ») : quand ses horaires sont prêts, demandez à un administrateur de choisir « Remettre dans la
-réservation ».
+pour le moment ») : quand ses horaires sont prêts, choisissez « Remettre dans la réservation » sur sa fiche
+(Administration → Professeurs).
 
 ### Absence d'un professeur : fermer et prévenir les familles
 

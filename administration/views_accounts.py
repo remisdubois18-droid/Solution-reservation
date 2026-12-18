@@ -41,14 +41,14 @@ from administration.common import (
     paginate,
     posted_data,
     return_url,
+    sensitive_profile,
 )
-from administration.decorators import administrator_required
+from administration.decorators import admin_access, manageable_or_refused, refuse
 from administration.forms_admin import (
     IDENTITY_FIELDS,
     RIGHTS_FIELDS,
     AccountFilterForm,
     AccountForm,
-    DirectoryLinkForm,
     GuardError,
     account_snapshot,
     check_admin_guard,
@@ -56,7 +56,7 @@ from administration.forms_admin import (
     snapshot_changes,
 )
 from administration.views_accounts_delete import deletion_refusal
-from core import timeutils
+from core import permissions, timeutils
 from core.francais import de
 from core.models import (
     Profile,
@@ -118,14 +118,37 @@ def oidc_link_refusal(account):
     return ""
 
 
+NO_ACTIONS = dict.fromkeys(
+    (
+        "can_deactivate", "can_reactivate", "can_preview", "can_invite", "can_send_phone_activation",
+        "can_password_link", "can_reset_mfa", "can_unlock", "can_ldap_link", "can_ldap_unlink", "can_oidc_link",
+        "can_oidc_unlink", "can_delete",
+    ),
+    False,
+)
+
+
 def account_actions(account, acting_user, now):
-    """Actions possibles sur un compte. La même règle sert à afficher les boutons ET à refuser côté serveur."""
+    """Actions possibles sur un compte. La même règle sert à afficher les boutons ET à refuser côté serveur.
+
+    Version 1.4.0 : aucune action sur un compte que l'agent ne peut pas gérer (core.permissions.can_manage_account :
+    pour un gestionnaire, ni son propre compte, ni un administrateur, ni un DPO) ; chaque vue le revérifie."""
+    if not permissions.can_manage_account(acting_user, account):
+        return dict(NO_ACTIONS, can_manage=False)
     is_self = account.pk == acting_user.pk
+    is_admin = permissions.is_admin(acting_user)
     return {
+        "can_manage": True,
         "can_deactivate": account.is_active and not is_self,
         "can_reactivate": not account.is_active,
-        # « Voir comme » (core/preview.py) : un compte actif, qui n'est ni le sien ni celui d'un administrateur.
-        "can_preview": account.is_active and not is_self and account.role != StaffUser.Role.ADMIN,
+        # « Voir comme » (core/preview.py) : par un administrateur, sur un compte actif, qui n'est ni le sien ni celui
+        # d'un administrateur.
+        "can_preview": (
+            is_admin
+            and account.is_active
+            and not is_self
+            and account.role != StaffUser.Role.ADMIN
+        ),
         # Invitation (compte local) ou e-mail d'activation (compte de l'annuaire). Pour un compte de l'annuaire,
         # seulement si la fonction est activée : sinon le lien mènerait à une page absente.
         "can_invite": (
@@ -144,11 +167,13 @@ def account_actions(account, acting_user, now):
         # Codes faux, ou accès par l'annuaire suspendu. Jamais à cause du seul compteur d'échecs d'annuaire :
         # il reste à N - 1 après un déblocage (section 8.4), et le bouton ne disparaîtrait plus.
         "can_unlock": is_locked(account, now) or is_ldap_suspended(account, now) or account.failed_logins > 0,
-        "can_ldap_link": not ldap_link_refusal(account),
-        "can_ldap_unlink": account.auth_source == Source.LDAP,
+        # Relier un compte existant à l'annuaire ou à Microsoft, ou le repasser en local : administrateur seulement
+        # (version 1.4.0 ; un gestionnaire crée un compte de l'annuaire, mais ne change pas la connexion d'un compte).
+        "can_ldap_link": is_admin and not ldap_link_refusal(account),
+        "can_ldap_unlink": is_admin and account.auth_source == Source.LDAP,
         # Compte Microsoft de la collectivité (OIDC) : administration/views_oidc.py.
-        "can_oidc_link": not oidc_link_refusal(account),
-        "can_oidc_unlink": account.auth_source == Source.OIDC,
+        "can_oidc_link": is_admin and not oidc_link_refusal(account),
+        "can_oidc_unlink": is_admin and account.auth_source == Source.OIDC,
         # Suppression définitive : seulement un compte désactivé, jamais le sien (deletion_refusal).
         "can_delete": not deletion_refusal(account, acting_user),
     }
@@ -175,7 +200,7 @@ def perimeter_text(account):
     return f"Ces agendas seulement\u00a0: {', '.join(names)}" if names else "Aucun agenda"
 
 
-@administrator_required
+@admin_access("accounts_admin")
 @require_safe
 def users(request):
     now = timeutils.now()
@@ -269,12 +294,14 @@ def account_initial(request):
     return initial
 
 
-@administrator_required
+@admin_access("accounts_admin", write=True)
 @require_http_methods(["GET", "POST"])
 def user_create(request):
     form = AccountForm(posted_data(request), acting_user=request.user, initial=account_initial(request))
     if request.method == "POST" and form.is_valid():
-        if grants_full_access(form.cleaned_data.get("role"), form.cleaned_data.get("contacts_scope")):
+        if grants_full_access(
+            form.cleaned_data.get("role"), form.cleaned_data.get("contacts_scope"), form.cleaned_data.get("profile")
+        ):
             proven, error = recent_proof.verify_posted_code(request, "admin_account")
             if not proven:
                 return recent_proof.step_up_page(
@@ -372,18 +399,27 @@ def user_create(request):
     )
 
 
-@administrator_required
+@admin_access("accounts_admin")
 @require_http_methods(["GET", "POST"])
 def user_edit(request, pk):
     # `account` sert à l'affichage ; le formulaire travaille sur sa propre copie, car Django y recopie les
     # valeurs saisies avant même de les valider (on ne veut pas afficher en titre un nom non enregistré).
     account = get_object_or_404(StaffUser, pk=pk)
+    if not permissions.can_manage_account(request.user, account):
+        # Version 1.4.0 : un compte que l'agent ne gère pas (pour un gestionnaire : administrateur, DPO, son propre
+        # compte) s'affiche en consultation seule ; tout envoi est refusé.
+        if request.method != "GET" and request.method != "HEAD":
+            return refuse(request)
+        request.admin_readonly = True
     form = AccountForm(posted_data(request), instance=StaffUser.objects.get(pk=pk), acting_user=request.user)
     if request.method == "POST" and form.is_valid():
         new_role = form.cleaned_data.get("role", account.role)
         new_scope = form.cleaned_data.get("contacts_scope", account.contacts_scope)
-        gains = (new_role == Role.ADMIN and account.role != Role.ADMIN) or (
-            new_scope == Scope.ALL and account.contacts_scope != Scope.ALL
+        new_profile = form.cleaned_data.get("profile")
+        gains = (
+            (new_role == Role.ADMIN and account.role != Role.ADMIN)
+            or (new_scope == Scope.ALL and account.contacts_scope != Scope.ALL)
+            or (sensitive_profile(new_profile) and not sensitive_profile(account.profile))
         )
         new_email = form.cleaned_data.get("email", account.email) or ""
         # Une simple différence de majuscules désigne la même boîte : pas de code pour elle.
@@ -457,7 +493,10 @@ def user_edit(request, pk):
 
 
 def check_deactivation(account, acting_user, lock=False):
-    """Lève GuardError si ce compte ne peut pas être désactivé (soi-même, dernier administrateur)."""
+    """Lève GuardError si ce compte ne peut pas être désactivé (soi-même, dernier administrateur, compte hors de portée
+    du gestionnaire : relu sous verrou, son profil a pu changer depuis l'affichage)."""
+    if not permissions.can_manage_account(acting_user, account):
+        raise GuardError("Vous ne gérez pas ce compte\u00a0: demandez à un administrateur.")
     check_admin_guard(
         pk=account.pk,
         role=account.role,
@@ -469,10 +508,13 @@ def check_deactivation(account, acting_user, lock=False):
     )
 
 
-@administrator_required
+@admin_access("accounts_admin", write=True)
 @require_http_methods(["GET", "POST"])
 def user_deactivate(request, pk):
     account = get_object_or_404(StaffUser, pk=pk)
+    refused = manageable_or_refused(request, account)
+    if refused:
+        return refused
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
     if request.method == "POST":
         try:
@@ -529,13 +571,16 @@ def user_deactivate(request, pk):
     )
 
 
-@administrator_required
+@admin_access("accounts_admin", write=True)
 @require_POST
 def user_reactivate(request, pk):
     with transaction.atomic():
         # Relu sous verrou : une suppression en cours (user_delete) se termine d'abord, et la page répond alors 404
         # au lieu d'une erreur.
         account = get_object_or_404(StaffUser.objects.select_for_update(), pk=pk)
+        refused = manageable_or_refused(request, account)
+        if refused:
+            return refused
         if account.is_active:
             messages.info(request, "Ce compte est déjà actif.")
         else:
@@ -546,12 +591,15 @@ def user_reactivate(request, pk):
     return redirect(return_url(request, reverse("administration:user_edit", kwargs={"pk": pk})))
 
 
-@administrator_required
+@admin_access("accounts_admin", write=True)
 @require_POST
 def user_invite(request, pk):
     """Renvoie l'invitation à un compte qui n'a pas encore choisi son mot de passe, ou l'e-mail d'activation à un
     compte de l'annuaire qui n'a pas encore activé sa double authentification."""
     account = get_object_or_404(StaffUser, pk=pk)
+    refused = manageable_or_refused(request, account)
+    if refused:
+        return refused
     back = reverse("administration:user_edit", kwargs={"pk": pk})
     if not account_actions(account, request.user, timeutils.now())["can_invite"]:
         if account.is_local:
@@ -585,12 +633,15 @@ def user_invite(request, pk):
     return redirect(return_url(request, back))
 
 
-@administrator_required
+@admin_access("accounts_admin", write=True)
 @require_POST
 def user_phone_activation(request, pk):
     """Envoie à un compte local sans téléphone enregistré le lien qui permet d'en enregistrer un (mot de passe exigé
     sur la page du lien). Remplace le lien envoyé avant."""
     account = get_object_or_404(StaffUser, pk=pk)
+    refused = manageable_or_refused(request, account)
+    if refused:
+        return refused
     back = reverse("administration:user_edit", kwargs={"pk": pk})
     if not account_actions(account, request.user, timeutils.now())["can_send_phone_activation"]:
         messages.error(
@@ -622,12 +673,15 @@ def user_phone_activation(request, pk):
     return redirect(return_url(request, back))
 
 
-@administrator_required
+@admin_access("accounts_admin", write=True)
 @require_POST
 def user_links_cancel(request, pk):
     """Annule l'invitation ou le lien d'activation envoyé à un compte (e-mail perdu, transféré, envoyé à une mauvaise
     adresse) : les liens déjà envoyés cessent de fonctionner. On peut en renvoyer un à tout moment."""
     account = get_object_or_404(StaffUser, pk=pk)
+    refused = manageable_or_refused(request, account)
+    if refused:
+        return refused
     back = reverse("administration:user_edit", kwargs={"pk": pk})
     actions = account_actions(account, request.user, timeutils.now())
     if not (actions["can_invite"] or actions["can_send_phone_activation"]):
@@ -649,11 +703,14 @@ def user_links_cancel(request, pk):
     return redirect(return_url(request, back))
 
 
-@administrator_required
+@admin_access("accounts_admin", write=True)
 @require_POST
 def user_password_link(request, pk):
     """Envoie à l'agent un lien pour choisir un nouveau mot de passe (l'administrateur ne le voit jamais)."""
     account = get_object_or_404(StaffUser, pk=pk)
+    refused = manageable_or_refused(request, account)
+    if refused:
+        return refused
     back = reverse("administration:user_edit", kwargs={"pk": pk})
     if not account.is_local:
         messages.error(request, account_services.NO_LOCAL_PASSWORD)
@@ -688,10 +745,13 @@ def user_password_link(request, pk):
     return redirect(return_url(request, back))
 
 
-@administrator_required
+@admin_access("accounts_admin", write=True)
 @require_http_methods(["GET", "POST"])
 def user_reset_mfa(request, pk):
     account = get_object_or_404(StaffUser, pk=pk)
+    refused = manageable_or_refused(request, account)
+    if refused:
+        return refused
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
     if not account_actions(account, request.user, timeutils.now())["can_reset_mfa"]:
         messages.error(
@@ -775,10 +835,13 @@ def user_reset_mfa(request, pk):
     )
 
 
-@administrator_required
+@admin_access("accounts_admin", write=True)
 @require_POST
 def user_unlock(request, pk):
     account = get_object_or_404(StaffUser, pk=pk)
+    refused = manageable_or_refused(request, account)
+    if refused:
+        return refused
     if account_actions(account, request.user, timeutils.now())["can_unlock"]:
         account_services.unlock(account, by=request.user, request=request)
         text = f"Le compte {de(account.full_name)} est débloqué."
@@ -792,186 +855,3 @@ def user_unlock(request, pk):
     else:
         messages.info(request, "Ce compte n'est pas bloqué.")
     return redirect(return_url(request, reverse("administration:user_edit", kwargs={"pk": pk})))
-
-
-# ---------------------------------------------------------------------------
-# Connexion par l'annuaire de la collectivité : relier un compte, ou le repasser en local (section 9)
-# ---------------------------------------------------------------------------
-
-
-@administrator_required
-@require_http_methods(["GET", "POST"])
-def user_ldap_link(request, pk):
-    """Passer un compte local à l'annuaire, ou relier de nouveau un compte de l'annuaire (section 9.3).
-
-    La page demande l'adresse de l'entrée ; l'enregistrement la cherche dans l'annuaire, puis la bascule est faite
-    par accounts.services.switch_auth_source (qui ferme les sessions, écrit le journal et envoie l'e-mail).
-    """
-    account = get_object_or_404(StaffUser, pk=pk)
-    edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
-    relink = account.auth_source == Source.LDAP
-    title = f"Relier {'de nouveau ' if relink else ''}le compte {de(account.full_name)} à l'annuaire"
-    refusal = ldap_link_refusal(account)
-    if refusal:
-        if request.method == "POST":
-            messages.error(request, refusal)
-            return redirect(edit_url)
-        # Page d'explication plutôt qu'une redirection : l'adresse a pu être ouverte directement.
-        return page(
-            request, "administration/admin_user_ldap_link.html", "users", title, refusal=refusal, edit_url=edit_url
-        )
-    form = DirectoryLinkForm(posted_data(request), account=account)
-    if request.method == "POST" and form.is_valid():
-        if not allow_mail_action(request):
-            form.add_error(None, TOO_MANY_MAILS)
-        else:
-            try:
-                sent = account_services.switch_auth_source(
-                    account,
-                    Source.LDAP,
-                    external_id=form.entry.external_id,
-                    reset_mfa=form.cleaned_data["reset_mfa"],
-                    by=request.user,
-                    request=request,
-                )
-            except ValueError as error:
-                form.add_error(None, str(error))  # message affichable (rôle relu en base, entrée reliée entre-temps…)
-            except IntegrityError:
-                # Deux administrateurs ont relié la même entrée au même instant : la base a refusé le second.
-                form.add_error("address", account_services.ENTRY_ALREADY_LINKED)
-            else:
-                text = f"Le compte {de(account.full_name)} est relié à {entry_text(form.entry)}."
-                if sent and account.has_mfa:
-                    text += (
-                        f" Un e-mail a été mis en file d'envoi à {account.email}\u00a0: il lui indique de se "
-                        "connecter désormais avec le mot de passe de sa session."
-                    )
-                elif sent:
-                    text += f" Un e-mail d'activation a été mis en file d'envoi à {account.email}."
-                elif not account.is_active:
-                    text += " Le compte est désactivé\u00a0: aucun e-mail n'a été envoyé."
-                else:
-                    text += " Sa double authentification est conservée\u00a0: aucun e-mail n'a été envoyé."
-                messages.success(request, text)
-                return redirect(edit_url)
-    points = [
-        "Les sessions ouvertes sont fermées et les compteurs d'échecs de connexion remis à zéro.",
-        "Après l'enregistrement, le nom de l'entrée trouvée s'affiche\u00a0: s'il ne correspond pas à la personne, "
-        "reliez de nouveau le compte.",
-    ]
-    if relink:
-        # Re-liaison à la même entrée : services.switch_auth_source applique la règle du déblocage (section 8.4).
-        # Le compteur de l'annuaire n'est pas remis à zéro : un seul essai rendu SI l'accès était suspendu (sinon
-        # l'agent garde au plus ses essais restants), comme le dit le message de « Débloquer le compte ».
-        points[0] = (
-            "Les sessions ouvertes sont fermées et les compteurs d'échecs de connexion remis à zéro. Si l'entrée "
-            "trouvée est celle déjà reliée, le compteur de l'annuaire n'est pas remis à zéro\u00a0: si la connexion "
-            "par l'annuaire était bloquée, un seul nouvel essai de mot de passe est rendu, comme par "
-            "«\u00a0Débloquer\u00a0»."
-        )
-        points[:0] = [
-            "Le compte est relié à l'entrée trouvée\u00a0: l'ancienne entrée ne permet plus de se connecter.",
-            "Si la case est cochée, la double authentification est réinitialisée et un e-mail d'activation est "
-            "envoyé\u00a0: la personne enregistrera de nouveau son téléphone.",
-        ]
-    else:
-        points[:0] = [
-            "Le mot de passe propre à cette application est désactivé\u00a0: les liens d'invitation ou de "
-            "réinitialisation déjà envoyés ne fonctionnent plus."
-            if account.is_local
-            else "Le compte n'est plus relié à son compte Microsoft\u00a0: l'identifiant Microsoft est remplacé par "
-            "celui de l'entrée de l'annuaire.",
-            "La personne se connectera sur la page de connexion habituelle, avec le mot de passe de "
-            "sa session et le code de son application d'authentification.",
-            "Si sa double authentification est déjà activée (et que la case n'est pas cochée), elle la garde. "
-            "Sinon, un e-mail d'activation lui est envoyé.",
-        ]
-    return page(
-        request,
-        "administration/admin_user_ldap_link.html",
-        "users",
-        title,
-        "Le mot de passe de l'agent sera vérifié par l'annuaire de la collectivité\u00a0; l'application ne le "
-        "conserve jamais.",
-        form=form,
-        account=account,
-        relink=relink,
-        points=points,
-        edit_url=edit_url,
-    )
-
-
-@administrator_required
-@require_http_methods(["GET", "POST"])
-def user_ldap_unlink(request, pk):
-    """Repasser un compte de l'annuaire en compte local, avec une invitation (section 9.4).
-
-    Possible même quand la connexion par l'annuaire est désactivée : c'est la sortie de secours (section 12.1).
-    """
-    account = get_object_or_404(StaffUser, pk=pk)
-    edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
-    title = f"Repasser le compte {de(account.full_name)} en compte local\u00a0?"
-    if account.auth_source != Source.LDAP:
-        # Compte local, ou compte Microsoft (il a sa propre page : administration/views_oidc.py). Même règle que le
-        # bouton de la fiche (can_ldap_unlink).
-        refusal = account_services.ALREADY_LOCAL if account.is_local else "Ce compte n'est pas relié à l'annuaire."
-        if request.method == "POST":
-            messages.info(request, refusal)
-            return redirect(edit_url)
-        return page(
-            request,
-            "administration/admin_user_ldap_unlink.html",
-            "users",
-            title,
-            refusal=refusal,
-            edit_url=edit_url,
-        )
-    if request.method == "POST":
-        if not allow_mail_action(request):
-            messages.error(request, TOO_MANY_MAILS)
-            return redirect(edit_url)
-        try:
-            sent = account_services.switch_auth_source(account, Source.LOCAL, by=request.user, request=request)
-        except ValueError as error:
-            messages.error(request, str(error))  # déjà repassé en local entre-temps
-            return redirect(edit_url)
-        text = (
-            f"Le compte {de(account.full_name)} n'est plus relié à l'annuaire\u00a0: c'est de nouveau un compte local."
-        )
-        if sent:
-            text += (
-                f" Une invitation a été mise en file d'envoi à {account.email}\u00a0: la personne y choisira son "
-                "mot de passe."
-            )
-        else:
-            text += " Le compte est désactivé\u00a0: aucune invitation n'a été envoyée."
-        messages.success(request, text)
-        return redirect(edit_url)
-    if account.is_active:
-        invitation = (
-            f"Une invitation est envoyée à {account.email}\u00a0: la personne y choisira son mot de passe. "
-            "D'ici là, elle ne peut plus se connecter."
-        )
-    else:
-        invitation = (
-            "Le compte est désactivé\u00a0: aucune invitation n'est envoyée. Vous pourrez la renvoyer après "
-            "l'avoir réactivé."
-        )
-    return page(
-        request,
-        "administration/admin_user_ldap_unlink.html",
-        "users",
-        title,
-        lead=(
-            "La personne se connectera de nouveau avec un mot de passe propre à cette application, et non plus avec "
-            "le mot de passe de sa session. C'est la solution quand ce mot de passe a expiré, ou quand elle n'ouvre "
-            "jamais de session sur un poste de la collectivité."
-        ),
-        points=[
-            "Le compte n'est plus relié à l'annuaire\u00a0: l'identifiant de son entrée est effacé.",
-            invitation,
-            "Sa double authentification est conservée.",
-            "Les sessions ouvertes sont fermées et les compteurs d'échecs de connexion remis à zéro.",
-        ],
-        edit_url=edit_url,
-    )

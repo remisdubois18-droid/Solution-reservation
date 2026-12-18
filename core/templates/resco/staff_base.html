@@ -54,8 +54,10 @@ rappels (balise reminders_bell) est dans l'en-tête de toutes les pages de l'esp
     </div>
     <div class="management-layout">
       <nav class="side-nav" aria-label="Rubriques de l'espace agents">
+        {% if menu_rights.agendas %}
         <a href="{% url 'staff:agenda' %}" class="{% if nav_section == 'agenda' %}active{% endif %}"{% if nav_section == 'agenda' %} aria-current="page"{% endif %}>{% icon "calendar" %}Agenda</a>
         <a href="{% url 'staff:bookings' %}" class="{% if nav_section == 'bookings' %}active{% endif %}"{% if nav_section == 'bookings' %} aria-current="page"{% endif %}>{% icon "list" %}Réservations</a>
+        {% endif %}
         {% if menu_rights.availability %}
           <a href="{% url 'administration:availability' %}" class="{% if nav_section == 'availability' %}active{% endif %}"{% if nav_section == 'availability' %} aria-current="page"{% endif %}>{% icon "clock" %}Disponibilités</a>
         {% endif %}
@@ -66,7 +68,7 @@ rappels (balise reminders_bell) est dans l'en-tête de toutes les pages de l'esp
           {# Dans le menu commun : le lien ne disparaît plus en passant sur Disponibilités ou Rapports (audit ux-agents#11). #}
           <a href="{% url 'staff:notifications' %}" class="{% if nav_section == 'notifications' %}active{% endif %}"{% if nav_section == 'notifications' %} aria-current="page"{% endif %}>{% icon "mail" %}Mes notifications</a>
         {% endif %}
-        {% if request.user.role == "admin" %}
+        {% if menu_rights.admin %}
           <a href="{% url 'administration:home' %}" class="{% if nav_section == 'admin' %}active{% endif %}"{% if nav_section == 'admin' %} aria-current="page"{% endif %}>{% icon "settings" %}Administration</a>
         {% endif %}
         {% block nav_extra %}{% endblock %}

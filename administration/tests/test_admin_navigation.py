@@ -347,11 +347,11 @@ class DataSecurityTests(AdminTestCase):
         client = login(Client(), admin)
         overview = client.get(url("data_security"))
         self.assertContains(overview, url("rgpd"))  # l'entrée reste visible
-        self.assertContains(overview, "Réservé aux administrateurs qui ont le droit « Toutes les coordonnées ».")
+        self.assertContains(overview, "Réservé au DPO et aux administrateurs qui ont le droit « Toutes les coordonnées ».")
         response = client.get(url("rgpd"))
         self.assertEqual(response.status_code, 403)  # refus serveur inchangé
         self.assertContains(response, "le droit «&nbsp;Toutes les coordonnées&nbsp;»", status_code=403)
-        self.assertContains(response, "Transmettez la demande à un administrateur", status_code=403)
+        self.assertContains(response, "Transmettez la demande au DPO", status_code=403)
         self.assertNotContains(response, "habilitation", status_code=403)
         self.assertEqual(current_links(response.content.decode()), ["Administration", "Données et sécurité",
                                                                      "Demandes des familles"])
@@ -368,8 +368,9 @@ class DataSecurityTests(AdminTestCase):
         self.assertNotIn("DPO", source)
 
     def test_reservee_aux_administrateurs(self):
-        for role in (Role.MANAGER, Role.READER):
-            client = login(Client(), make_user(role, contacts="all"))
+        # Version 1.4.0 : gestionnaire, lecteur et DPO ont une partie de l'administration (test_profils_cinq.py).
+        for role in (Role.PROFESSOR,):
+            client = login(Client(), make_user(role, contacts="all", teacher=self.teacher))
             for name in ("home", "tasks", "data_security"):
                 with self.subTest(role=role, page=name):
                     response = client.get(url(name))

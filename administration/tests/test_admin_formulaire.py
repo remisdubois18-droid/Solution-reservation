@@ -153,7 +153,7 @@ class FormSpaceTests(AdminTestCase):
         self.assertContains(confirm, ">Supprimer cet instrument</button>")
 
     def test_reserve_aux_administrateurs(self):
-        for role in (Role.MANAGER, Role.READER):
+        for role in (Role.READER,):  # version 1.4.0 : le gestionnaire a les réglages
             client = login(Client(), make_user(role, contacts="all"))
             with self.subTest(role=role):
                 self.assertEqual(client.get(url("list_order", kind="instruments")).status_code, 403)

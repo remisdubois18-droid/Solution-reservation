@@ -220,6 +220,29 @@ class Profile(models.Model):
     agendas = models.CharField(
         "agendas qu'il modifie", max_length=8, choices=Agendas.choices, default=Agendas.SEEN
     )
+    # Version 1.4.0 : l'administration se règle élément par élément (avant : tout ou rien avec « is_admin »). Un profil
+    # d'administration (is_admin) a tout en Modification ; les autres choisissent. Règles : core/permissions.py
+    # (admin_level, can_manage_account), pages : administration/decorators.py (admin_access).
+    teachers_admin = models.CharField(
+        "fiches des professeurs", max_length=8, choices=Level.choices, default=Level.NONE, db_default=Level.NONE
+    )
+    accounts_admin = models.CharField(
+        "comptes des agents", max_length=8, choices=Level.choices, default=Level.NONE, db_default=Level.NONE
+    )
+    settings_admin = models.CharField(
+        "réglages du site, e-mails et adresses bloquées",
+        max_length=8,
+        choices=Level.choices,
+        default=Level.NONE,
+        db_default=Level.NONE,
+    )
+    privacy_admin = models.CharField(
+        "données personnelles des familles et journaux",
+        max_length=8,
+        choices=Level.choices,
+        default=Level.NONE,
+        db_default=Level.NONE,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -244,11 +267,15 @@ class Profile(models.Model):
             self.bookings = self.availability = self.reports = self.Level.WRITE
             self.bulk_cancel = True
             self.agendas = self.Agendas.SEEN
+            for field in ADMIN_ELEMENTS:
+                setattr(self, field, self.Level.WRITE)
         else:
             if self.bookings == self.Level.NONE:
-                self.bookings = self.Level.READ  # l'agenda se voit toujours : Lecture au minimum
-            if self.availability == self.Level.NONE:
-                self.availability = self.Level.READ
+                # Version 1.4.2 : aucun agenda (profil qui ne travaille que dans l'administration, comme le DPO) :
+                # ni disponibilités, ni statistiques, ni annulation en masse.
+                self.availability = self.reports = self.Level.NONE
+            elif self.availability == self.Level.NONE:
+                self.availability = self.Level.READ  # qui voit l'agenda voit ses créneaux : Lecture au minimum
             if self.bookings != self.Level.WRITE:
                 self.bulk_cancel = False  # annuler en masse, c'est modifier des rendez-vous
 
@@ -326,12 +353,22 @@ class Profile(models.Model):
         )
 
 
-# Réglages de droits d'un profil (hors nom, description et coordonnées).
-PROFILE_RIGHTS = ("is_admin", "bookings", "availability", "reports", "bulk_cancel", "agendas")
+# Éléments de l'administration réglables dans un profil (version 1.4.0), chacun Aucun accès / Lecture / Modification.
+ADMIN_ELEMENTS = ("teachers_admin", "accounts_admin", "settings_admin", "privacy_admin")
 
-# Les quatre profils de départ : exactement les droits des quatre rôles des versions 1.1.0 et antérieures
-# (administration/roles.py de la version 1.1.0). Le droit aux coordonnées, réglé jusqu'ici compte par compte, vient
-# en plus (Profile.for_legacy).
+# Réglages de droits d'un profil (hors nom, description et coordonnées).
+PROFILE_RIGHTS = ("is_admin", "bookings", "availability", "reports", "bulk_cancel", "agendas", *ADMIN_ELEMENTS)
+
+# Les profils de départ. Version 1.2.0 : exactement les droits des quatre rôles des versions 1.1.0 et antérieures
+# (administration/roles.py de la version 1.1.0). Version 1.4.0 (choix du propriétaire, 18/12/2026) : cinq profils,
+# l'administration se règle élément par élément.
+# - Administrateur : tout.
+# - Gestionnaire : tous les agendas, et l'administration sauf ce qui reste à l'administrateur (textes du site, profils,
+#   comptes d'administrateur et de DPO, connexion à l'annuaire, « Voir comme ») et au DPO (données personnelles).
+# - Professeur : son agenda ; ceux de ses collègues en lecture, tous ou une sélection (fiche du compte).
+# - Lecteur : tout en lecture, plus la réservation d'un créneau libre.
+# - DPO : les demandes des familles sur leurs données, l'anonymisation, la conservation et les journaux.
+# Le droit aux coordonnées, réglé jusqu'à la 1.1.0 compte par compte, vient en plus (Profile.for_legacy).
 DEFAULT_PROFILES = {
     "admin": {
         "name": "Administrateur",
@@ -343,10 +380,17 @@ DEFAULT_PROFILES = {
         "reports": "write",
         "bulk_cancel": True,
         "agendas": "seen",
+        "teachers_admin": "write",
+        "accounts_admin": "write",
+        "settings_admin": "write",
+        "privacy_admin": "write",
     },
     "manager": {
         "name": "Gestionnaire",
-        "description": "Gère les rendez-vous et les disponibilités des agendas qu'il voit.",
+        "description": (
+            "Gère tous les agendas, les professeurs, les comptes (sauf administrateurs et DPO) et les réglages du site "
+            "(sauf les textes)."
+        ),
         "order": 20,
         "is_admin": False,
         "bookings": "write",
@@ -354,6 +398,10 @@ DEFAULT_PROFILES = {
         "reports": "write",
         "bulk_cancel": True,
         "agendas": "seen",
+        "teachers_admin": "write",
+        "accounts_admin": "write",
+        "settings_admin": "write",
+        "privacy_admin": "none",
     },
     "professor": {
         "name": "Professeur",
@@ -365,10 +413,14 @@ DEFAULT_PROFILES = {
         "reports": "read",
         "bulk_cancel": False,
         "agendas": "own",
+        "teachers_admin": "none",
+        "accounts_admin": "none",
+        "settings_admin": "none",
+        "privacy_admin": "none",
     },
     "reader": {
         "name": "Lecteur",
-        "description": "Consulte les agendas et peut réserver un créneau libre.",
+        "description": "Consulte tout en lecture et peut réserver un créneau libre.",
         "order": 40,
         "is_admin": False,
         "bookings": "read",
@@ -376,7 +428,36 @@ DEFAULT_PROFILES = {
         "reports": "read",
         "bulk_cancel": False,
         "agendas": "seen",
+        "teachers_admin": "read",
+        "accounts_admin": "none",
+        "settings_admin": "none",
+        "privacy_admin": "none",
     },
+}
+
+# Profil de départ du délégué à la protection des données (version 1.4.0). Il n'est pas un « rôle » (StaffUser.Role) :
+# son rôle recopié est Lecteur (Profile.derived_role), d'où un dictionnaire à part. Seul un administrateur donne ce
+# profil (core.permissions.can_assign_profile).
+DPO_PROFILE = {
+    "code": "dpo",
+    "name": "DPO",
+    "description": (
+        "Délégué à la protection des données : demandes des familles, anonymisation, conservation, journal des "
+        "consultations."
+    ),
+    "order": 50,
+    "contacts_scope": "all",
+    "is_admin": False,
+    # Version 1.4.2 (choix du propriétaire) : ni agenda, ni réservations, ni rapports.
+    "bookings": "none",
+    "availability": "none",
+    "reports": "none",
+    "bulk_cancel": False,
+    "agendas": "seen",
+    "teachers_admin": "none",
+    "accounts_admin": "none",
+    "settings_admin": "none",
+    "privacy_admin": "write",
 }
 
 

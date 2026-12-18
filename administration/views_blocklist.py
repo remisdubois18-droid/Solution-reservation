@@ -28,7 +28,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from administration.common import confirmation_page, log, page, posted_data
-from administration.decorators import administrator_required
+from administration.decorators import admin_access
 from administration.forms_admin import AccessibleFormMixin
 from core import access_log
 from core.models import BlockedEmail, Booking, BulkCancellation, SiteSettings, StaffUser, Teacher
@@ -384,7 +384,7 @@ def add_entry(request, kind, value, reason, source):
 SEARCH_ACTION = "rechercher"
 
 
-@administrator_required
+@admin_access("settings_admin")
 @require_http_methods(["GET", "POST"])
 def blocklist_page(request):
     if request.method == "POST" and request.POST.get("action") == SEARCH_ACTION:
@@ -456,7 +456,7 @@ def blocklist_response(request, form, import_form, query="", held_form=None):
     )
 
 
-@administrator_required
+@admin_access("settings_admin", write=True)
 @require_http_methods(["POST"])
 def blocklist_import(request):
     form = ImportForm(request.POST, request.FILES, prefix="import")
@@ -516,7 +516,7 @@ def blocklist_import(request):
     return blocklist_response(request, BlockedEmailForm(), form)
 
 
-@administrator_required
+@admin_access("settings_admin", write=True)
 @require_http_methods(["POST"])
 def blocklist_import_held(request):
     """Décision sur les domaines mis de côté lors d'un import : bloquer ceux qui sont cochés, ou aucun."""
@@ -554,7 +554,7 @@ def blocklist_import_held(request):
     return redirect("administration:blocklist")
 
 
-@administrator_required
+@admin_access("settings_admin", write=True)
 @require_http_methods(["GET", "POST"])
 def blocklist_import_delete(request, key):
     batch = next((batch for batch in import_batches() if batch["key"] == key), None)
@@ -583,7 +583,7 @@ def blocklist_import_delete(request, key):
     )
 
 
-@administrator_required
+@admin_access("settings_admin", write=True)
 @require_http_methods(["GET", "POST"])
 def blocklist_delete(request, pk):
     entry = get_object_or_404(BlockedEmail, pk=pk)
@@ -617,7 +617,7 @@ def operation_values(operation):
     return addresses, domains, blocked
 
 
-@administrator_required
+@admin_access("settings_admin", write=True)
 @require_http_methods(["GET", "POST"])
 def blocklist_from_operation(request, pk):
     operation = get_object_or_404(BulkCancellation, pk=pk)

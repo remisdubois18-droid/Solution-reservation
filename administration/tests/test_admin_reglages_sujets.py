@@ -249,7 +249,7 @@ class SubjectRightsTests(AdminTestCase):
         addresses = [url("settings"), url("data_security"), url("embed")] + [
             subject_url(subject.fields[0]) for subject in SETTINGS_SUBJECTS
         ]
-        for role in (Role.MANAGER, Role.READER, Role.PROFESSOR):
+        for role in (Role.READER, Role.PROFESSOR):  # version 1.4.0 : le gestionnaire a les réglages
             client = login(Client(), make_user(role, teacher=self.teacher if role == Role.PROFESSOR else None))
             for address in addresses:
                 with self.subTest(role=role, address=address):

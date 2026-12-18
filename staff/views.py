@@ -252,7 +252,12 @@ def agenda(request):
     # créneaux, fermetures, horaires habituels, durée, catégories), chaque entrée seulement pour qui peut s'en servir.
     # « Un professeur » : l'administrateur ajoute un professeur sans quitter l'agenda (version 0.7.0-rc7) ; c'est aussi
     # la première chose à faire sur un site qui n'en compte encore aucun.
-    add_teacher_url = reverse("administration:teacher_create") if permissions.is_admin(user) else ""
+    # Version 1.4.0 : aussi le gestionnaire (fiches des professeurs et comptes en Modification).
+    can_add_teacher = all(
+        permissions.admin_level(user, element) == permissions.Level.WRITE
+        for element in ("teachers_admin", "accounts_admin")
+    )
+    add_teacher_url = reverse("administration:teacher_create") if can_add_teacher else ""
     menu = agenda_edit.edit_menu(
         snapshot,
         teachers,
@@ -629,12 +634,10 @@ def booking_detail(request, pk):
 def family_url(user, booking):
     """Adresse de la fiche de la famille du rendez-vous (export, anonymisation), ou "" si l'agent ne peut pas l'ouvrir.
 
-    Mêmes droits que les pages « Données personnelles » (administration/views_rgpd.py) : administrateur qui voit
-    toutes les coordonnées. Un rendez-vous anonymisé n'a plus de fiche.
+    Mêmes droits que les pages « Données personnelles » (administration/views_rgpd.py) : DPO, ou administrateur qui voit
+    toutes les coordonnées (version 1.4.0). Un rendez-vous anonymisé n'a plus de fiche.
     """
-    if booking.anonymized_at is not None or not permissions.is_admin(user):
-        return ""
-    if user.contacts_scope != StaffUser.ContactsScope.ALL:
+    if booking.anonymized_at is not None or not permissions.can_handle_privacy_requests(user):
         return ""
     return reverse("administration:rgpd_family", args=[booking.pk])
 

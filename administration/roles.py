@@ -1,4 +1,5 @@
-"""Profils de droits : ce que veut dire chaque réglage d'un profil (version 1.2.0).
+"""Profils de droits : ce que veut dire chaque réglage d'un profil (version 1.2.0 ; administration élément par
+élément depuis la version 1.4.0).
 
 Une seule source pour la page Administration → Comptes → « Profils » (views_roles), le formulaire d'un profil
 (forms_profiles.ProfileForm) et le guide de l'administrateur (docs/utilisateur/guide-administrateur.md, partie « Qui
@@ -28,6 +29,12 @@ ELEMENTS = (
         "bookings",
         "Rendez-vous des familles",
         (
+            (
+                "none",
+                "Aucun accès",
+                "Ni agenda, ni liste des rendez-vous, ni disponibilités\u00a0: la personne ne travaille que dans "
+                "l'administration (par exemple le DPO).",
+            ),
             (
                 "read",
                 "Lecture",
@@ -102,17 +109,90 @@ ELEMENTS = (
         ),
     ),
     Element(
+        "teachers_admin",
+        "Fiches des professeurs",
+        (
+            ("none", "Aucun accès", "L'onglet Professeurs de l'administration n'apparaît pas."),
+            ("read", "Lecture", "Voir la liste et la fiche des professeurs, sans rien modifier."),
+            (
+                "write",
+                "Modification",
+                "En plus\u00a0: modifier la fiche d'un professeur, l'ordre, le retirer de la réservation ou le "
+                "supprimer\u00a0; ajouter un professeur, avec son compte, si «\u00a0Comptes des agents\u00a0» est "
+                "aussi en Modification.",
+            ),
+        ),
+    ),
+    Element(
+        "accounts_admin",
+        "Comptes des agents",
+        (
+            ("none", "Aucun accès", "L'onglet Comptes de l'administration n'apparaît pas."),
+            ("read", "Lecture", "Voir la liste et la fiche des comptes, et la page Profils, sans rien modifier."),
+            (
+                "write",
+                "Modification",
+                "En plus\u00a0: créer, modifier, désactiver et supprimer les comptes dont le profil n'a pas plus de "
+                "droits que le sien, et les aider (invitation, mot de passe, double authentification, déblocage). "
+                "Jamais les comptes d'administrateur ou de DPO, ni le sien.",
+            ),
+        ),
+    ),
+    Element(
+        "settings_admin",
+        "Réglages du site",
+        (
+            ("none", "Aucun accès", "Les onglets Réglages et E-mails n'apparaissent pas."),
+            (
+                "read",
+                "Lecture",
+                "Voir les réglages (formulaire de réservation, réservation et rappels, établissement, intégration, "
+                "accessibilité), les e-mails envoyés et les adresses bloquées.",
+            ),
+            (
+                "write",
+                "Modification",
+                "En plus\u00a0: les modifier, renvoyer ou annuler un e-mail, bloquer ou débloquer une adresse. Les "
+                "textes du site restent à l'administrateur.",
+            ),
+        ),
+    ),
+    Element(
+        "privacy_admin",
+        "Données personnelles des familles",
+        (
+            (
+                "none",
+                "Aucun accès",
+                "Le journal des consultations et les pages sur les données personnelles n'apparaissent pas.",
+            ),
+            (
+                "read",
+                "Lecture",
+                "Voir le journal des consultations, la conservation des données et les informations aux familles.",
+            ),
+            (
+                "write",
+                "Modification",
+                "En plus\u00a0: les demandes des familles (copie, effacement), la fiche d'un inscrit, l'anonymisation, "
+                "les durées de conservation et la page Confidentialité. Demande aussi «\u00a0Toutes\u00a0» les "
+                "coordonnées.",
+            ),
+        ),
+    ),
+    Element(
         "is_admin",
-        "Administration du site",
+        "Administrateur (tous les droits)",
         (
             (
                 True,
                 "Oui",
-                "Tous les droits sur tous les agendas, plus l'administration\u00a0: comptes et profils, professeurs, "
-                "réglages, e-mails, adresses bloquées, journaux, demandes des familles. Seules les coordonnées des "
+                "Tous les droits sur tous les agendas et toute l'administration, plus ce qui n'est qu'à "
+                "l'administrateur\u00a0: profils, comptes d'administrateur et de DPO, textes du site, sécurité des "
+                "connexions, journal de sécurité, «\u00a0Voir comme\u00a0», export complet. Seules les coordonnées des "
                 "familles se choisissent.",
             ),
-            (False, "Non", "Pas d'accès à l'administration."),
+            (False, "Non", "L'administration suit les quatre réglages ci-dessus."),
         ),
     ),
 )
@@ -123,10 +203,12 @@ ELEMENTS_BY_FIELD = {element.field: element for element in ELEMENTS}
 ALWAYS = (
     "Chaque compte voit les agendas choisis dans sa fiche («\u00a0Tous les agendas\u00a0» ou une liste)\u00a0; un "
     "compte relié à un professeur voit toujours son agenda.",
-    "Effacer les données d'une famille et l'export complet des données demandent un profil d'administration avec "
-    "«\u00a0Toutes\u00a0» les coordonnées.",
+    "Effacer les données d'une famille demande «\u00a0Données personnelles\u00a0» en Modification avec "
+    "«\u00a0Toutes\u00a0» les coordonnées (DPO, administrateur)\u00a0; l'export complet des données est réservé à "
+    "l'administrateur qui a «\u00a0Toutes\u00a0» les coordonnées.",
     "Modifier les textes du site demande en plus la case «\u00a0Modifier les textes du site\u00a0» dans la fiche "
     "d'un compte d'administrateur.",
+    "Un compte qui gère les comptes des agents ne donne jamais un profil qui a plus de droits que le sien.",
     "Chacun change son mot de passe (compte local), sa double authentification et ferme ses sessions. Un compte "
     "dont le profil modifie «\u00a0Le sien\u00a0» règle les e-mails reçus pour son agenda (Mes notifications).",
 )

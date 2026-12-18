@@ -16,7 +16,7 @@ Chaque date ouvre le rendez-vous dans l'agenda (modification, annulation, prése
     <tbody>
       {% for booking in bookings %}
         <tr>
-          <th scope="row" class="cell-nowrap"><a href="{% url 'staff:booking_detail' booking.pk %}">{{ booking.starts_at|local_day|capfirst_fr }}</a><span class="cell-secondary">{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }} · {{ booking.reference }}</span></th>
+          <th scope="row" class="cell-nowrap">{% if access.agendas %}<a href="{% url 'staff:booking_detail' booking.pk %}">{{ booking.starts_at|local_day|capfirst_fr }}</a>{% else %}{{ booking.starts_at|local_day|capfirst_fr }}{% endif %}<span class="cell-secondary">{{ booking.starts_at|local_time }} – {{ booking.ends_at|local_time }} · {{ booking.reference }}</span></th>
           <td>{{ booking.student_name }}<span class="cell-secondary">{{ booking.instrument }}</span></td>
           <td>{{ booking.teacher.display_name }}</td>
           <td><span class="status-badge {{ booking.status_class }}">{{ booking.status_label }}</span></td>

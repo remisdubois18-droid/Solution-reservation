@@ -255,8 +255,8 @@ class ImportTests(AdminTestCase):
 
     def test_get_refuse_et_droits(self):
         self.assertEqual(self.client.get(url("blocklist_import")).status_code, 405)
-        manager = self.make_agent(role="manager")
-        login(self.client, manager)
+        professor = self.make_agent(role="professor", teacher=self.teacher)  # version 1.4.0 : sans les réglages
+        login(self.client, professor)
         self.upload("a.example\n")
         self.assertFalse(BlockedEmail.objects.exists())
 

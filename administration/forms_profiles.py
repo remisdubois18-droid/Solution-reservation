@@ -3,9 +3,11 @@
 Les phrases d'aide viennent de administration/roles.py (même texte que la page Profils et le guide). Les règles :
 - « Rendez-vous » et « Disponibilités » : Lecture ou Modification (l'agenda se voit toujours) ;
 - « Coordonnées de ses rendez-vous » et l'annulation en masse demandent « Rendez-vous » en Modification ;
-- un profil d'administration a tous les droits (seules les coordonnées se choisissent) ; on ne peut ni donner ni
-  retirer l'administration à un profil qui a déjà des comptes : on change plutôt le profil de ces comptes, avec les
-  garde-fous des comptes (dernier administrateur, compte de secours).
+- un profil d'administration a tous les droits (seules les coordonnées se choisissent) ;
+- version 1.4.0 : quatre éléments de l'administration (professeurs, comptes, réglages, données personnelles), chacun
+  Aucun accès / Lecture / Modification ; « Données personnelles » en Modification demande toutes les coordonnées ;
+- on ne peut ni donner ni retirer l'administration à un profil qui a déjà des comptes : on change plutôt le profil
+  de ces comptes, avec les garde-fous des comptes (dernier administrateur, compte de secours).
 """
 
 from django import forms
@@ -14,7 +16,7 @@ from django.utils.text import slugify
 
 from administration.roles import ELEMENTS_BY_FIELD
 from core.forms import AccessibleFormMixin
-from core.models import ContactsScope, Profile, StaffUser
+from core.models import ADMIN_ELEMENTS, ContactsScope, Profile, StaffUser
 
 Level = Profile.Level
 NBSP = "\u00a0"
@@ -31,7 +33,7 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
     class Meta:
         model = Profile
         fields = ["name", "description", "is_admin", "bookings", "availability", "agendas", "bulk_cancel",
-                  "contacts_scope", "reports"]
+                  "contacts_scope", "reports", *ADMIN_ELEMENTS]
         labels = {
             "name": "Nom du profil",
             "description": "Pour qui\u00a0? (une phrase)",
@@ -42,6 +44,7 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
             "bulk_cancel": ELEMENTS_BY_FIELD["bulk_cancel"].title,
             "contacts_scope": ELEMENTS_BY_FIELD["contacts_scope"].title,
             "reports": ELEMENTS_BY_FIELD["reports"].title,
+            **{field: ELEMENTS_BY_FIELD[field].title for field in ADMIN_ELEMENTS},
         }
         help_texts = {
             "name": "Par exemple «\u00a0Secrétariat\u00a0» ou «\u00a0Professeur coordinateur\u00a0».",
@@ -55,6 +58,7 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
             "agendas": forms.RadioSelect,
             "contacts_scope": forms.RadioSelect,
             "reports": forms.RadioSelect,
+            **dict.fromkeys(ADMIN_ELEMENTS, forms.RadioSelect),
             "name": forms.TextInput(attrs={"autocomplete": "off"}),
             "description": forms.TextInput(attrs={"autocomplete": "off"}),
         }
@@ -62,8 +66,15 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.accounts = self.instance.accounts.count() if self.instance.pk else 0
-        for field in ("bookings", "availability", "agendas", "contacts_scope", "reports"):
+        for field in ("bookings", "availability", "agendas", "contacts_scope", "reports", *ADMIN_ELEMENTS):
             self.fields[field].choices = _choices(field)
+        # Version 1.4.2 : sans agenda (« Rendez-vous des familles » en Aucun accès), pas de disponibilités ; le
+        # réglage peut donc rester sans choix (Profile.normalize le met à Aucun accès).
+        self.fields["availability"].required = False
+        for field in ADMIN_ELEMENTS:
+            # Version 1.4.0 : non coché = « Aucun accès » (une page restée ouverte pendant la mise à jour n'a pas ces
+            # réglages ; un profil d'administration les ignore).
+            self.fields[field].required = False
         if self.accounts:
             # Donner ou retirer l'administration à des comptes : par leur fiche (garde-fous des administrateurs).
             self.fields["is_admin"].disabled = True
@@ -86,6 +97,24 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
             raise ValidationError("Un profil porte déjà ce nom.")
         return name
 
+    def _clean_admin_element(self, field):
+        if self.add_prefix(field) not in self.data:
+            # Réglage absent de l'envoi (page ouverte avant la mise à jour) : la valeur actuelle est gardée.
+            return getattr(self.instance, field, None) or Level.NONE
+        return self.cleaned_data.get(field) or Level.NONE
+
+    def clean_teachers_admin(self):
+        return self._clean_admin_element("teachers_admin")
+
+    def clean_accounts_admin(self):
+        return self._clean_admin_element("accounts_admin")
+
+    def clean_settings_admin(self):
+        return self._clean_admin_element("settings_admin")
+
+    def clean_privacy_admin(self):
+        return self._clean_admin_element("privacy_admin")
+
     def clean(self):
         cleaned = super().clean()
         narrowed = cleaned.get("contacts_scope") not in (None, ContactsScope.ALL)
@@ -104,6 +133,16 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
                 )
         if cleaned.get("is_admin"):
             return cleaned  # tous les droits : Profile.normalize remet les autres réglages au maximum
+        if cleaned.get("bookings") == Level.NONE:
+            cleaned["availability"] = cleaned["reports"] = Level.NONE
+            if all((cleaned.get(field) or Level.NONE) == Level.NONE for field in ADMIN_ELEMENTS):
+                self.add_error(
+                    "bookings",
+                    "Sans agenda, la personne n'aurait rien à ouvrir\u00a0: donnez au moins un élément de "
+                    "l'administration (Lecture ou Modification), ou laissez les rendez-vous en Lecture.",
+                )
+        elif not cleaned.get("availability"):
+            self.add_error("availability", "Choisissez Lecture ou Modification.")
         writes = cleaned.get("bookings") == Level.WRITE
         if cleaned.get("contacts_scope") == ContactsScope.OWN and not writes:
             self.add_error(
@@ -121,6 +160,13 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
                     "sien\u00a0», ils ne modifieraient plus aucun agenda. Associez-leur d'abord un professeur, ou "
                     "créez un autre profil.",
                 )
+        if cleaned.get("privacy_admin") == Level.WRITE and cleaned.get("contacts_scope") != ContactsScope.ALL:
+            self.add_error(
+                "privacy_admin",
+                "Les demandes des familles montrent leurs coordonnées\u00a0: avec «\u00a0Données "
+                "personnelles\u00a0» en Modification, choisissez «\u00a0Toutes\u00a0» pour «\u00a0Coordonnées des "
+                "familles\u00a0».",
+            )
         if cleaned.get("bulk_cancel") and not writes:
             self.add_error(
                 "bulk_cancel",

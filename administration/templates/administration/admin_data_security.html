@@ -6,5 +6,5 @@ tout administrateur : sans le droit « Toutes les coordonnées », la page dit �
 {% endcomment %}
 {% block admin_content %}
   {% include "administration/_subject_list.html" %}
-  <p class="subject-footer">Pour une copie de toutes les données du service (sauvegarde, changement de logiciel)&nbsp;: <a href="{% url 'reports:export_all' %}">Export complet des données</a>, dans «&nbsp;Rapports&nbsp;».</p>
+  {% if access.is_admin %}<p class="subject-footer">Pour une copie de toutes les données du service (sauvegarde, changement de logiciel)&nbsp;: <a href="{% url 'reports:export_all' %}">Export complet des données</a>, dans «&nbsp;Rapports&nbsp;».</p>{% endif %}
 {% endblock %}

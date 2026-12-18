@@ -79,7 +79,10 @@ class PageTests(AdminTestCase):
     def test_reserve_aux_administrateurs(self):
         manager = make_user(role=Role.MANAGER)
         login(self.client, manager)
-        for target in (url("roles"), url("profile_create"), url("profile_edit", code="reader")):
+        # Version 1.4.0 : le gestionnaire voit la page Profils (lecture) ; créer ou modifier un profil reste à
+        # l'administrateur.
+        self.assertEqual(self.client.get(url("roles")).status_code, 200)
+        for target in (url("profile_create"), url("profile_edit", code="reader")):
             with self.subTest(page=target):
                 self.assertEqual(self.client.get(target).status_code, 403)
         response = self.client.post(url("profile_create"), profile_data())
@@ -117,14 +120,16 @@ class CreateTests(AdminTestCase):
         self.assertContains(response, "Annuler plusieurs rendez-vous suppose de pouvoir les modifier")
         self.assertFalse(Profile.objects.filter(name="Accueil").exists())
 
-    def test_lecture_au_minimum_pour_l_agenda(self):
-        # « Aucun accès » n'est pas proposé pour l'agenda (il se voit toujours) : refusé par la page, et remis en
-        # Lecture si la base le contenait.
+    def test_sans_agenda_seulement_avec_de_l_administration(self):
+        # Version 1.4.2 : « Aucun accès » aux rendez-vous (profil DPO) suppose au moins un élément de l'administration ;
+        # les disponibilités suivent (Aucun accès).
         response = self.client.post(url("profile_create"), profile_data(bookings="none"))
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Profile.objects.filter(name="Accueil").exists())
-        profile = Profile.objects.create(code="vide", name="Vide", bookings="none", availability="none")
-        self.assertEqual((profile.bookings, profile.availability), ("read", "read"))
+        profile = Profile.objects.create(code="vide", name="Vide", bookings="none", availability="read")
+        self.assertEqual((profile.bookings, profile.availability), ("none", "none"))
+        profile = Profile.objects.create(code="vide2", name="Vide 2", bookings="read", availability="none")
+        self.assertEqual(profile.availability, "read")
 
     def test_profil_d_administration_a_tous_les_droits(self):
         self.client.post(url("profile_create"), profile_data(name="Direction", is_admin="on", contacts_scope="all"))
