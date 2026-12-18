@@ -137,6 +137,11 @@ fi
 # vérification et l'ouverture. Seul le dossier scripts/ en est sorti, puis la copie est retirée (l'outil fait la
 # sienne). Les dossiers laissés par un lancement précédent (redémarrage du serveur) sont retirés.
 install -d -m 0700 "$RESCO_MAJ_WORK"
+# Un seul script à la fois (application ou système) : un second effacerait le dossier de travail du premier.
+exec 8>"$RESCO_MAJ_WORK/verrou-automatique"
+if command -v flock >/dev/null 2>&1 && ! flock -n 8; then
+    stop "Une autre mise à jour est déjà en cours sur ce serveur : attendez qu'elle se termine."
+fi
 find "$RESCO_MAJ_WORK" -mindepth 1 -maxdepth 1 -type d -name 'automatique.*' -exec rm -rf -- '{}' + 2>/dev/null || true
 WORK="$(mktemp -d "$RESCO_MAJ_WORK/automatique.XXXXXX")"
 trap 'rm -rf -- "$WORK"' EXIT

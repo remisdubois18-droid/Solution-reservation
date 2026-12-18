@@ -258,6 +258,21 @@ FAKE_APT_UPDATE=ko FAKE_APT_SIM="$SIM_3" auto "$SYS"
 [[ "$RC" -eq 1 && "$OUT" == *"ne joint pas ses sources"*"n'a pas pu se faire"* ]] &&
     ! logged "INSTALLATION" && ! logged "upgrade.sh" && ok "système, sources de Debian injoignables : rien d'installé, code 1" ||
     fail "sources injoignables : $RC $OUT"
+reset_server
+put_kit "$KIT_DIR/$KIT_NAME"
+touch "$WORK/reboot-required"
+FAKE_APT_UPDATE=ko FAKE_APT_SIM="$SIM_3" auto "$SYS"
+[[ "$RC" -eq 1 ]] && ! logged "systemctl reboot" &&
+    ok "système, rien n'a pu se faire : pas de redémarrage, même s'il était en attente" || fail "redémarrage après échec : $RC $OUT"
+reset_server
+put_kit "$KIT_DIR/$KIT_NAME"
+install -d -m 0700 "$WORK/travail"
+(exec 8>"$WORK/travail/verrou-automatique"; flock 8; sleep 3) &
+sleep 0.5
+FAKE_APT_SIM="" auto "$SYS"
+wait
+[[ "$RC" -eq 1 && "$OUT" == *"déjà en cours"* ]] && nothing_done &&
+    ok "second script lancé pendant le premier : refus, rien n'est touché" || fail "verrou : $RC $OUT"
 
 echo "== 5. Codes de sortie de l'outil"
 reset_server
