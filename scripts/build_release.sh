@@ -20,11 +20,12 @@
 #                                   kit-RESCO-<version>.zip /root » : tout arrive dans /root/kit-RESCO-<version>,
 #                                   rien ailleurs), rangé en deux parties :
 #                                     LISEZMOI.txt     par où commencer ;
-#                                     serveur/         ce qui sert sur le serveur : l'archive d'installation, le script
-#                                                      de mise à jour SANS QUESTION
-#                                                      Rendevo-mise-a-jour-automatique-<version>.sh (fait depuis
-#                                                      scripts/mise_a_jour_automatique.sh : il contient l'empreinte de
-#                                                      l'archive d'installation), le fichier de réponses à remplir
+#                                     serveur/         ce qui sert sur le serveur : l'archive d'installation, les deux
+#                                                      scripts de mise à jour SANS QUESTION, l'un pour l'application
+#                                                      seule (Rendevo-mise-a-jour-application-<version>.sh), l'autre
+#                                                      pour le système seul (Rendevo-mise-a-jour-systeme-<version>.sh),
+#                                                      faits depuis scripts/mise_a_jour_automatique.sh (ils contiennent
+#                                                      l'empreinte de l'archive d'installation), le fichier de réponses à remplir
 #                                                      (reponses-modele.conf, produit par deploy/assistant.sh --modele),
 #                                                      la liste des domaines d'e-mails temporaires
 #                                                      (domaines-email-temporaires.txt), la fiche des valeurs propres à
@@ -65,8 +66,7 @@
 #
 # Vérification du kit : il se vérifie tout seul sur le serveur, rien n'est à remettre à part. Une fois décompressé,
 # « sha256sum -c SHA256SUMS » lancé dans serveur/ répond OK pour chaque fichier (procédure d'exploitation, étapes A4,
-# B5, C5), et le script
-# de mise à jour vérifie l'archive avec l'empreinte écrite en lui. Cela repère un kit incomplet ou abîmé pendant une
+# B4, C4), et chacun des deux scripts de mise à jour vérifie l'archive avec l'empreinte écrite en lui. Cela repère un kit incomplet ou abîmé pendant une
 # copie ; la preuve que le kit vient de l'auteur, c'est la signature (ci-dessous). L'empreinte du kit entier est
 # affichée à la fin, pour mémoire.
 #
@@ -469,19 +469,25 @@ os.replace(temporary, destination)
 PYEOF
 }
 
-# --- 5 bis. Script de mise à jour sans question ---------------------------------------------------------------------
-# Fait pour cette version seulement : il contient l'empreinte de l'archive d'installation et la vérifie tout seul.
-# Rangé DANS le kit (ci-dessous).
-AUTO_SCRIPT="Rendevo-mise-a-jour-automatique-$VERSION.sh"
-step "Script de mise à jour sans question : $AUTO_SCRIPT"
+# --- 5 bis. Scripts de mise à jour sans question : l'application seule, le système seul ------------------------------
+# Faits pour cette version seulement : ils contiennent l'empreinte de l'archive d'installation et la vérifient tout
+# seuls. Deux scripts séparés, pour ne jamais devoir mettre à jour Debian en même temps que Rendevo (ni l'inverse).
+# Rangés DANS le kit (ci-dessous).
+APP_SCRIPT="Rendevo-mise-a-jour-application-$VERSION.sh"
+SYS_SCRIPT="Rendevo-mise-a-jour-systeme-$VERSION.sh"
 ARCHIVE_SHA256="$(sha256sum "$OUTPUT_DIR/$NAME.tar.gz" | cut -c1-64)"
-# La version ne contient que des chiffres, lettres et « . _ + - » (validate_version) : rien à protéger pour sed.
-sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$ARCHIVE_SHA256/g" "$STAGE/scripts/mise_a_jour_automatique.sh" \
-    >"$WORK/$AUTO_SCRIPT"
-if grep -qE '@(VERSION|EMPREINTE)@' "$WORK/$AUTO_SCRIPT" || ! grep -qxF "EMPREINTE=\"$ARCHIVE_SHA256\"" "$WORK/$AUTO_SCRIPT" ||
-    ! grep -qxF "VERSION=\"$VERSION\"" "$WORK/$AUTO_SCRIPT" || ! bash -n "$WORK/$AUTO_SCRIPT"; then
-    die "Script de mise à jour sans question mal formé (scripts/mise_a_jour_automatique.sh)."
-fi
+for partie in application systeme; do
+    if [[ "$partie" == "application" ]]; then script="$APP_SCRIPT"; else script="$SYS_SCRIPT"; fi
+    step "Script de mise à jour sans question ($partie) : $script"
+    # La version ne contient que des chiffres, lettres et « . _ + - » (validate_version) : rien à protéger pour sed.
+    sed -e "s/@VERSION@/$VERSION/g" -e "s/@EMPREINTE@/$ARCHIVE_SHA256/g" -e "s/@PARTIE@/$partie/g" \
+        "$STAGE/scripts/mise_a_jour_automatique.sh" >"$WORK/$script"
+    if grep -qE '@(VERSION|EMPREINTE|PARTIE)@' "$WORK/$script" || ! grep -qxF "EMPREINTE=\"$ARCHIVE_SHA256\"" "$WORK/$script" ||
+        ! grep -qxF "VERSION=\"$VERSION\"" "$WORK/$script" || ! grep -qxF "PARTIE=\"$partie\"" "$WORK/$script" ||
+        ! bash -n "$WORK/$script"; then
+        die "Script de mise à jour sans question mal formé (scripts/mise_a_jour_automatique.sh, partie $partie)."
+    fi
+done
 
 # --- 5 ter. Le kit (.zip) remis à la DSI : tout au même endroit, en deux parties ---------------------------------------
 # Un seul fichier pour tout (mise à jour, réinstallation, serveur neuf), copié dans /root du serveur et décompressé
@@ -496,7 +502,8 @@ KIT_DOC="$KIT_DIR/documentation"
 mkdir -p "$KIT_SERVEUR" "$KIT_DOC/code-source"
 # Partie « serveur » : tout ce qui sert sur le serveur, vérifié par un SHA256SUMS qui lui est propre.
 cp "$OUTPUT_DIR/$NAME.tar.gz" "$KIT_SERVEUR/"
-install -m 0755 "$WORK/$AUTO_SCRIPT" "$KIT_SERVEUR/$AUTO_SCRIPT"
+install -m 0755 "$WORK/$APP_SCRIPT" "$KIT_SERVEUR/$APP_SCRIPT"
+install -m 0755 "$WORK/$SYS_SCRIPT" "$KIT_SERVEUR/$SYS_SCRIPT"
 bash "$STAGE/deploy/assistant.sh" --modele >"$KIT_SERVEUR/reponses-modele.conf"
 grep -q '^DOMAINE=' "$KIT_SERVEUR/reponses-modele.conf" ||
     die "Modèle du fichier de réponses vide ou incomplet (deploy/assistant.sh --modele)."
@@ -504,7 +511,7 @@ cp "$STAGE/docs/exploitation/domaines-email-temporaires.txt" "$KIT_SERVEUR/"
 # Fiche des valeurs propres à Montluçon (lecture seule, sans secret) : prise dans le dépôt, à côté de l'archive.
 install -m 0755 "$REPO_DIR/scripts/rendevo-fiche-infos.sh" "$KIT_SERVEUR/rendevo-fiche-infos.sh"
 (cd "$KIT_SERVEUR" &&
-    sha256sum "$NAME.tar.gz" "$AUTO_SCRIPT" rendevo-fiche-infos.sh reponses-modele.conf domaines-email-temporaires.txt \
+    sha256sum "$NAME.tar.gz" "$APP_SCRIPT" "$SYS_SCRIPT" rendevo-fiche-infos.sh reponses-modele.conf domaines-email-temporaires.txt \
         >SHA256SUMS)
 if [[ -n "$SIGNING_KEY" ]]; then sign_file "$SIGNING_KEY" "$KIT_SERVEUR/SHA256SUMS" >/dev/null; fi
 # Partie « documentation » : ce qui se lit, et le code source complet à conserver.
@@ -534,8 +541,10 @@ Le kit est rangé en deux parties :
     $NAME.tar.gz
                     l'application et tous ses scripts : installation, mise à jour, réglages séparés
                     (ouverture vers l'extérieur, annuaire, système), désinstallation
-    $AUTO_SCRIPT
-                    la mise à jour sans question (partie A)
+    $APP_SCRIPT
+                    la mise à jour sans question de l'APPLICATION seule (partie A)
+    $SYS_SCRIPT
+                    la mise à jour sans question du SYSTÈME seul, Debian (partie A)
     reponses-modele.conf
                     le fichier de réponses, pour une installation sans question
     domaines-email-temporaires.txt
@@ -564,8 +573,9 @@ Sur le serveur, en root (su -), toujours dans cet ordre :
   2. Vérifier le kit :
          sha256sum -c SHA256SUMS
      Chaque ligne doit se terminer par OK (ou Réussi). Autre chose : s'arrêter, ne rien installer, recopier le kit.
-  3. Mettre à jour (partie A) :
-         bash $AUTO_SCRIPT
+  3. Mettre à jour (partie A), une partie à la fois, chacune quand on le décide :
+         bash $APP_SCRIPT      l'application seule (Debian n'est pas touché)
+         bash $SYS_SCRIPT      le système seul (Rendevo reste à sa version)
      Pour tout le reste (réinstaller, installer, régler une partie), décompresser l'application :
          tar xzf $NAME.tar.gz && cd $NAME
      puis la suite de la procédure d'exploitation (par exemple ./deploy/assistant.sh ou ./deploy/regler-annuaire.sh).

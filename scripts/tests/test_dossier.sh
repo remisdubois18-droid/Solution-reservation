@@ -58,13 +58,15 @@ done
 echo "== 3. Messages cités"
 # Messages affichés par les scripts ou les écrans, cités tels quels dans le dossier.
 MESSAGES=(
-    "Rendevo : mise à jour automatique vers la version"
+    "Rendevo : mise à jour de l'APPLICATION seulement, vers la version"
+    "Rendevo : mise à jour du SYSTÈME seulement (logiciels de Debian), sans question."
     "(empreinte conforme)."
     "Version en service :"
     "Kit trouvé, mais pas celui attendu"
     "✓ déjà à jour"
     "✗ kit refusé : même numéro que la version en service"
-    "Mise à jour automatique terminée."
+    "Mise à jour de l'application terminée."
+    "Mise à jour du système terminée."
     "INTERVENTION nécessaire"
     "sources de mises à jour injoignables"
     "Debian occupé par une mise à jour automatique"
@@ -208,10 +210,14 @@ grep -qxF 'KIT_SERVEUR="$KIT_DIR/serveur"' "$B" && grep -qxF 'KIT_DOC="$KIT_DIR/
 grep -qxF 'KIT="kit-RESCO-$VERSION.zip"' "$B" && grep -qF 'kit-RESCO-@VERSION@.zip' "$D" &&
     ! grep -qE 'Rendevo-kit-installation|Rendevo-mise-a-jour-[0-9@]' "$D" &&
     ok "nom du kit : kit-RESCO-<version>.zip, le même partout" || fail "nom du kit différent entre build_release.sh et le dossier"
-grep -qxF 'AUTO_SCRIPT="Rendevo-mise-a-jour-automatique-$VERSION.sh"' "$B" &&
-    grep -qF 'install -m 0755 "$WORK/$AUTO_SCRIPT" "$KIT_SERVEUR/$AUTO_SCRIPT"' "$B" &&
-    grep -qF 'bash Rendevo-mise-a-jour-automatique-@VERSION@.sh' "$D" &&
-    ok "script de mise à jour rangé dans le kit, sous le nom cité" || fail "script de mise à jour : pas dans le kit, ou autre nom"
+grep -qxF 'APP_SCRIPT="Rendevo-mise-a-jour-application-$VERSION.sh"' "$B" &&
+    grep -qxF 'SYS_SCRIPT="Rendevo-mise-a-jour-systeme-$VERSION.sh"' "$B" &&
+    grep -qF 'install -m 0755 "$WORK/$APP_SCRIPT" "$KIT_SERVEUR/$APP_SCRIPT"' "$B" &&
+    grep -qF 'install -m 0755 "$WORK/$SYS_SCRIPT" "$KIT_SERVEUR/$SYS_SCRIPT"' "$B" &&
+    grep -qF 'bash Rendevo-mise-a-jour-application-@VERSION@.sh' "$D" &&
+    grep -qF 'bash Rendevo-mise-a-jour-systeme-@VERSION@.sh' "$D" && ! grep -qF 'mise-a-jour-automatique' "$D" &&
+    ok "deux scripts de mise à jour (application, système) rangés dans le kit, sous les noms cités" ||
+    fail "scripts de mise à jour : pas dans le kit, ou autres noms"
 ABSENTS=""
 for f in GUIDE-MISE-A-JOUR-SIMPLE.md GUIDE-TOUT-EFFACER-ET-REINSTALLER.md GUIDE-INSTALLATION-SIMPLE.md GUIDE-ADMINISTRATEUR.md \
     PROCEDURE-INSTALLATION.md reponses-modele.conf domaines-email-temporaires.txt rendevo-fiche-infos.sh SHA256SUMS; do

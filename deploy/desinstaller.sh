@@ -521,7 +521,7 @@ main() {
     # Un dossier de kit décompressé (/root/kit-RESCO-<version>) est cité seul, sans tout ce qu'il contient.
     restes_kits="$(find $LIEUX_DES_KITS -maxdepth 3 \( -type d -name 'kit-RESCO-*' -prune \) -print \
         -o \( -name 'kit-RESCO-*.zip' -o -name 'resco-*.tar.gz' -o -name 'resco-[0-9]*' -type d \
-        -o -name 'Rendevo-*.zip' -o -name 'Rendevo-mise-a-jour-automatique-*.sh' -o -name 'rendevo-*.chiffre' \
+        -o -name 'Rendevo-*.zip' -o -name 'Rendevo-mise-a-jour-*.sh' -o -name 'rendevo-*.chiffre' \
         -o -name 'resco-assistant-*.log' \) -print 2>/dev/null | sort | tr '\n' ' ')"
     if [[ -n "$restes_kits" ]]; then
         echo "    - kits, copies chiffrées et journaux de l'assistant encore présents : $restes_kits" >&2
