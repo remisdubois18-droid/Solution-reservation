@@ -25,8 +25,9 @@ Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # Un code de sortie différent de 0 (étape en échec) place l'unité en état « failed » : visible par la supervision.
 ExecStart=/opt/resco/current/venv/bin/python manage.py run_scheduled -v 0 --skip-checks
 # Plafond large : un envoi lent (relais SMTP en difficulté) ne doit pas être tué en plein milieu,
-# ce qui pourrait provoquer un doublon. L'envoi tient dedans (MET-04) : chaque envoi de la file s'arrête au premier
-# délai SMTP dépassé (60 s) et ne commence plus de message après 3 minutes (SEND_TIME_BUDGET_SECONDS).
+# ce qui pourrait provoquer un doublon. L'envoi est borné (MET-04) : il s'arrête au premier délai SMTP dépassé (60 s
+# par commande, puis 5 min de pause) et ne commence plus de message après 3 minutes (SEND_TIME_BUDGET_SECONDS, deux
+# envois par exécution). Seul un relais qui répondrait à chaque commande juste avant 60 s pourrait dépasser ce plafond.
 TimeoutStartSec=15min
 SyslogIdentifier=resco-scheduler
 

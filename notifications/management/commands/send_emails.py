@@ -29,6 +29,8 @@ class Command(NotificationCommand):
 
         if report.locked:
             self.say("Un autre envoi est déjà en cours : rien à faire pour cette exécution.")
+        elif report.paused:
+            self.say("Envoi suspendu quelques minutes : le serveur de messagerie n'a pas répondu à temps.")
         elif report.dry_run:
             self.say(f"Mode essai : {report.sent} message(s) seraient envoyés, {report.cancelled} seraient annulés.")
         else:

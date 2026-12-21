@@ -13,8 +13,9 @@ from administration.tests.test_availability_helpers import (
     paris,
     url,
 )
+from core import timeutils
 from core.models import AvailabilityException, Booking, OutboundEmail, StaffUser
-from core.services import availability
+from core.services import availability, openings
 from core.tests.factories import make_user
 
 Role = StaffUser.Role
@@ -178,6 +179,30 @@ class RouvrirPourTousTests(SchoolClosureTestCase):
         self.client.post(url("school_reopen", key))
         self.assertEqual(list(self.closures()), [own])
         self.assertTrue(self.events("availability_school_closure_reopened").exists())
+
+    def test_fermeture_commencee_sa_partie_passee_reste(self):
+        self.post("keep")
+        key = self.closures().first().school_closure
+        started = timeutils.now() - dt.timedelta(days=1)
+        self.closures().update(starts_at=started)
+        before = timeutils.now()
+        self.client.post(url("school_reopen", key))
+        rows = list(self.closures())
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertEqual(row.starts_at, started)
+            self.assertTrue(before <= row.ends_at <= timeutils.now())
+
+    def test_fermeture_deplacee_n_est_plus_celle_de_l_etablissement(self):
+        self.post("keep")
+        moved = self.closures().get(teacher=self.teacher)
+        key = moved.school_closure
+        later = moved.starts_at + dt.timedelta(days=21)
+        openings.reschedule(moved.pk, starts_at=later, ends_at=later + dt.timedelta(days=1))
+        moved.refresh_from_db()
+        self.assertIsNone(moved.school_closure)
+        self.client.post(url("school_reopen", key))
+        self.assertEqual(list(self.closures()), [moved])  # « Rouvrir pour tous » ne la retire pas
 
     def test_inconnue(self):
         self.assertEqual(self.client.get(url("school_reopen", "0b0c2f1e-1111-4222-8333-444455556666")).status_code,

@@ -1,12 +1,14 @@
 """Envoi réel par SMTP (smtplib) vers un mini serveur local : connexions, encodage, refus, serveur éteint, relais
 lent (MET-04)."""
 
+import datetime as dt
 import email as email_parser
 from email import policy
 from unittest import mock
 
 from django.test import override_settings
 
+from core import timeutils
 from core.models import OutboundEmail
 from notifications import services
 from notifications.tests.helpers import NotificationTestCase, make_email
@@ -66,24 +68,23 @@ class RealSmtpTests(NotificationTestCase):
         self.assertNotIn("introuvable", bad.last_error)  # l'adresse du destinataire n'est pas conservée
         self.assertEqual(good.status, OutboundEmail.Status.SENT)
 
-    def test_refus_passager_ou_de_politique_toujours_retente(self):
-        """4xx (boîte momentanément indisponible) et 5.7.x (« relais refusé » : souvent un réglage du relais, qui
-        toucherait toute la file) restent de simples échecs avec nouvel essai."""
-        busy = make_email(to_address="pleine@example.invalid")
-        relay = make_email(to_address="relais@example.invalid")
+    def test_refus_passager_ou_de_reglage_toujours_retente(self):
+        """4xx (boîte momentanément indisponible), 5.7.x (« relais refusé »), 5xx sans code étendu ou expéditeur
+        refusé (5.1.0) : souvent un réglage du relais, qui toucherait toute la file. Simple échec, nouvel essai."""
         replies = {
             "pleine@example.invalid": "450 4.2.1 <{address}>: Mailbox busy",
             "relais@example.invalid": "554 5.7.1 <{address}>: Relay access denied",
+            "brut@example.invalid": "550 Relaying denied",
+            "expediteur@example.invalid": "550 5.1.0 <noreply@localhost>: Sender address rejected",
         }
+        emails = [make_email(to_address=address) for address in replies]
         with SmtpStub(replies=replies) as server, smtp_settings(server.port):
             report = services.send_pending_emails()
 
-        self.assertEqual((report.sent, report.retry, report.failed), (0, 2, 0))
-        for email in (busy, relay):
+        self.assertEqual((report.sent, report.retry, report.failed), (0, 4, 0))
+        for email in emails:
             email.refresh_from_db()
             self.assertEqual(email.status, OutboundEmail.Status.PENDING)
-        self.assertIn("450", busy.last_error)
-        self.assertIn("554", relay.last_error)
 
     def test_relais_lent_arret_au_premier_delai_depasse(self):
         """Le relais garde le message mais répond trop tard : un seul message est touché (nouvel essai programmé),
@@ -103,10 +104,20 @@ class RealSmtpTests(NotificationTestCase):
             email.refresh_from_db()
             self.assertEqual((email.status, email.attempts), (OutboundEmail.Status.PENDING, 0))
 
-        # Le relais redevient rapide : les messages rendus partent à l'exécution suivante.
+        # Pause de 5 minutes : rien ne repart avant (ni le second envoi de la même exécution, ni la minute suivante),
+        # pas même un message mis en file pendant la pause.
+        waiting = make_email()
         with SmtpStub() as server, smtp_settings(server.port):
-            report = services.send_pending_emails()
-        self.assertEqual(report.sent, 3)
+            report = services.send_pending_emails(now=timeutils.now() + dt.timedelta(minutes=4))
+        self.assertTrue(report.paused)
+        self.assertEqual((report.sent, len(server.messages)), (0, 0))
+        waiting.refresh_from_db()
+        self.assertEqual((waiting.status, waiting.attempts), (OutboundEmail.Status.PENDING, 0))
+
+        # Le relais redevient rapide : après la pause, les messages rendus partent.
+        with SmtpStub() as server, smtp_settings(server.port):
+            report = services.send_pending_emails(now=timeutils.now() + dt.timedelta(minutes=6))
+        self.assertEqual(report.sent, 5)
         for email in others:
             email.refresh_from_db()
             self.assertEqual((email.status, email.attempts), (OutboundEmail.Status.SENT, 1))

@@ -24,7 +24,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   (Disponibilités → « fermetures de l'établissement »), avec l'aperçu des rendez-vous concernés de tous les
   professeurs et le choix de les garder ou de les annuler. Réservée aux agents qui gèrent les disponibilités de tous
   les professeurs. Une fermeture ordinaire est créée chez chaque professeur (reliées par `school_closure`), sans
-  doublon si un professeur est déjà fermé ; « Rouvrir pour tous ».
+  doublon si un professeur est déjà fermé ; « Rouvrir pour tous » (une fermeture déjà commencée s'arrête maintenant,
+  sa partie passée reste). Une fermeture déplacée ou redimensionnée dans l'agenda devient celle de son seul professeur.
 - **Jours fériés français pré-remplis** (MET-02) : ceux des 12 prochains mois, calculés sans réseau
   (`core/services/holidays.py`, date de Pâques), à cocher. Pas d'import des vacances scolaires.
 
@@ -36,11 +37,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 ### Corrigé
 
 - **E-mails en double avec un relais lent** (MET-04) : délai d'attente SMTP porté de 20 à 60 s ; au premier délai
-  dépassé, l'envoi s'arrête pour l'exécution en cours (les messages réservés mais pas encore essayés sont rendus à la
-  file sans compter de tentative) ; plus aucun message n'est commencé après 3 minutes d'envoi, pour tenir dans la
-  durée maximale de la tâche (`TimeoutStartSec=15min`) ; une réponse définitive 5xx propre au message (adresse
-  inexistante, message refusé) le met aussitôt « en échec » au lieu de 8 essais. Les refus 530/535 et 5.7.x
-  (authentification, relais refusé : souvent un réglage) restent retentés.
+  dépassé, l'envoi s'arrête et la file est suspendue 5 minutes (les messages réservés mais pas encore essayés sont
+  rendus sans compter de tentative) ; plus aucun message n'est commencé après 3 minutes d'envoi, pour tenir dans la
+  durée maximale de la tâche (`TimeoutStartSec=15min`) ; un refus définitif du destinataire (codes étendus 5.1.1,
+  5.1.2, 5.1.3, 5.1.6, 5.1.10, 5.2.1) met aussitôt le message « en échec » au lieu de 8 essais. Les autres refus 5xx
+  (sans code étendu, expéditeur ou relais refusé : souvent un réglage qui toucherait toute la file) restent retentés.
 - **Contrôles en base** (MET-05) : durée habituelle d'un professeur entre 5 et 240 minutes, statut d'un rendez-vous
   et d'un e-mail parmi les valeurs permises, jour de la semaine ≤ 6, heure du récapitulatif ≤ 23. Garde-fou dans le
   calcul des créneaux : une durée nulle ne fait plus tourner la boucle sans fin.

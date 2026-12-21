@@ -409,6 +409,7 @@ DETAIL_LABELS = {
     "already_closed": "Fermetures déjà en place gardées",
     "school_closure": "Fermeture de l'établissement",
     "deleted": "Fermetures retirées",
+    "shortened": "Fermetures commencées arrêtées maintenant",
     "permanent": "Refus définitif du serveur",
     "new_link_sent": "Nouveau lien envoyé",
     "previous": "Ancien rendez-vous n°",

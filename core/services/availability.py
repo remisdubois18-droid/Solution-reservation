@@ -306,6 +306,7 @@ def free_slots_by_day(
     horizon_day = timeutils.local_today(now) + dt.timedelta(days=settings.booking_horizon_days)
 
     result = {}
+    invalid_logged = False  # garde-fou de durée : une seule ligne de journal par calcul
     day = first_day
     while day <= last_day:
         blocks = day_blocks(_day_parts(day, rules, openings.get(day, ()), teacher.default_duration))
@@ -324,7 +325,9 @@ def free_slots_by_day(
                 if step <= dt.timedelta(0):
                     # Garde-fou (MET-05) : une durée nulle ou négative ferait tourner la boucle sans fin (le curseur
                     # n'avancerait pas). La base l'interdit depuis la migration 0039 ; on ne propose aucun créneau.
-                    logger.error("Durée invalide (%s) pour le professeur %s : bloc ignoré.", step, teacher.pk)
+                    if not invalid_logged:
+                        logger.error("Durée invalide (%s) pour le professeur %s : bloc ignoré.", step, teacher.pk)
+                        invalid_logged = True
                     continue
                 # On avance en TEMPS RÉEL (UTC) et non en heure murale : « 02:30 + 30 min » le dernier dimanche
                 # de mars n'existe pas, et celui d'octobre existe deux fois. En UTC, chaque créneau dure

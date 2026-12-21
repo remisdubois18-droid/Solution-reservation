@@ -190,7 +190,11 @@ def can_close_school(user):
     """Fermeture de l'établissement (MET-02, administration/views_school_closure.py) : l'agent modifie-t-il les
     disponibilités de TOUS les professeurs (et y en a-t-il au moins un) ?"""
     teacher_ids = set(Teacher.objects.values_list("pk", flat=True))
-    return bool(teacher_ids) and teacher_ids <= permissions.availability_teacher_ids(user)
+    return (
+        bool(teacher_ids)
+        and teacher_ids <= permissions.availability_teacher_ids(user)
+        and teacher_ids <= permissions.visible_teacher_ids(user)
+    )
 
 
 def get_managed_teacher(request, teacher_id):

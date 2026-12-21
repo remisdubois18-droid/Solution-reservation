@@ -11,6 +11,7 @@ Le travail lui-même est fait par core/services/school_closure.py.
 """
 
 from django.contrib import messages
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -265,7 +266,12 @@ def school_closure_reopen(request, key):
     description = describe_period(group.starts_at, group.ends_at)
     if request.method == "POST":
         check_rate(request)
-        count, _detail = closures.delete()
+        now = timeutils.now()
+        with transaction.atomic():
+            # La partie déjà passée d'une fermeture commencée reste fermée (historique de l'agenda) : la fermeture
+            # finit maintenant ; une fermeture pas encore commencée est retirée.
+            shortened = closures.filter(starts_at__lt=now, ends_at__gt=now).update(ends_at=now)
+            count, _detail = closures.filter(starts_at__gte=now).delete()
         log(
             request,
             "availability_school_closure_reopened",
@@ -273,6 +279,7 @@ def school_closure_reopen(request, key):
             starts_at=group.starts_at.isoformat(),
             ends_at=group.ends_at.isoformat(),
             deleted=count,
+            shortened=shortened,
         )
         messages.success(
             request,
@@ -287,8 +294,9 @@ def school_closure_reopen(request, key):
         lead=f"{description}{f' — {group.reason}' if group.reason else ''}.",
         points=[
             f"La fermeture est retirée chez les {plural(group.teachers, 'professeur', 'professeurs')} qu'elle "
-            "concerne\u00a0: leurs horaires habituels sont de nouveau proposés pendant cette période. Les fermetures "
-            "saisies pour un seul professeur ne sont pas touchées.",
+            "concerne\u00a0: leurs horaires habituels sont de nouveau proposés pendant cette période (une fermeture "
+            "déjà commencée s'arrête maintenant). Les fermetures saisies pour un seul professeur ne sont pas "
+            "touchées.",
             "Rouvrir ne rétablit PAS les rendez-vous qui ont été annulés lors de la fermeture\u00a0: les familles ne "
             "sont pas prévenues et devront réserver à nouveau.",
         ],

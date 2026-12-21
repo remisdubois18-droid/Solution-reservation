@@ -147,10 +147,11 @@ def _log_activity(task, counters):
 BATCH_SIZE = 50  # messages traités par lot (une seule connexion SMTP par lot)
 MAX_ATTEMPTS = 8  # au-delà, le message passe en « échec définitif »
 
-# Durée d'envoi d'une exécution (MET-04) : passé ce temps, plus aucun message n'est commencé ; ceux déjà réservés et
-# pas encore essayés sont rendus à la file, sans compter de tentative. Avec un relais lent, l'envoi tient ainsi dans
-# la durée maximale de la tâche (resco-scheduler.service, TimeoutStartSec=15min) : run_scheduled envoie deux fois
-# par exécution (2 × 3 min), plus au pire le message en cours (EMAIL_TIMEOUT par commande SMTP) et les autres étapes.
+# Durée d'envoi d'une exécution (MET-04) : passé ce temps, plus aucun lot ni aucun message n'est commencé ; ceux déjà
+# réservés et pas encore essayés sont rendus à la file, sans compter de tentative. run_scheduled envoie deux fois par
+# exécution (2 × 3 min) ; s'y ajoutent l'ouverture de la connexion et le message en cours. Chaque commande SMTP est
+# bornée par EMAIL_TIMEOUT (60 s) et le premier délai dépassé arrête tout l'envoi (pause de 5 min, _pause_queue) :
+# seul un relais qui répondrait à chaque commande juste avant 60 s pourrait dépasser TimeoutStartSec=15min.
 SEND_TIME_BUDGET_SECONDS = 3 * 60
 
 
@@ -188,6 +189,7 @@ class SendReport:
     smtp_down: bool = False  # impossible de joindre le serveur de messagerie
     timed_out: bool = False  # le serveur de messagerie n'a pas répondu à temps : envoi arrêté pour cette exécution
     out_of_time: bool = False  # durée d'envoi de l'exécution atteinte : la suite partira à l'exécution suivante
+    paused: bool = False  # pause après un délai dépassé (TIMEOUT_PAUSE) : rien n'est envoyé
     dry_run: bool = False
 
 
@@ -390,30 +392,26 @@ def is_timeout(exc):
     return False
 
 
-# Réponses 5xx qui NE sont PAS propres au message : authentification exigée ou refusée (530, 535), et les refus de
-# « politique » (codes étendus 5.7.x, par exemple « Relay access denied ») qui viennent souvent d'un réglage du relais.
-# Les traiter comme définitives ferait passer toute la file « en échec » au moindre réglage fautif : ils restent
-# retentés comme une panne passagère.
-NOT_PERMANENT_CODES = {530, 535}
-POLICY_STATUS = re.compile(r"^\s*5\.7\.")
+# Refus définitifs propres au DESTINATAIRE (codes étendus de la RFC 3463) : adresse ou domaine inexistant, adresse mal
+# écrite, boîte fermée. Seuls ceux-là mettent aussitôt le message « en échec ». Tout autre 5xx (sans code étendu,
+# expéditeur refusé, relais refusé 5.7.x, message refusé à l'étape DATA…) peut venir d'un réglage du relais qui
+# toucherait TOUS les messages : il reste retenté comme une panne passagère, sans vider la file d'un coup.
+PERMANENT_RECIPIENT_STATUS = re.compile(r"^\s*5\.(1\.(1|2|3|6|10)|2\.1)\b")
 
 
-def _permanent_code(code, detail):
-    if not 500 <= code <= 599 or code in NOT_PERMANENT_CODES:
+def _permanent_recipient(code, detail):
+    if not 500 <= code <= 599:
         return False
     if isinstance(detail, bytes):
         detail = detail.decode("utf-8", errors="replace")
-    return not POLICY_STATUS.match(detail or "")
+    return bool(PERMANENT_RECIPIENT_STATUS.match(detail or ""))
 
 
 def is_permanent_refusal(exc):
-    """Vrai pour un refus définitif (5xx) du destinataire ou du message (MET-04) : le réessayer 8 fois ne changerait
-    rien (adresse inexistante, message refusé). Le refus de l'expéditeur (réglage) reste retenté."""
+    """Vrai pour un refus définitif du destinataire (MET-04) : le réessayer 8 fois ne changerait rien."""
     if isinstance(exc, smtplib.SMTPRecipientsRefused):
         refusals = list(exc.recipients.values())
-        return bool(refusals) and all(_permanent_code(code, detail) for code, detail in refusals)
-    if isinstance(exc, smtplib.SMTPDataError):
-        return _permanent_code(exc.smtp_code, exc.smtp_error)
+        return bool(refusals) and all(_permanent_recipient(code, detail) for code, detail in refusals)
     return False
 
 
@@ -446,6 +444,9 @@ def send_pending_emails(*, limit=None, dry_run=False, now=None):
         if not acquired:
             report.locked = True
             logger.warning("send_emails : un autre envoi est en cours, cette exécution ne fait rien.")
+            return report
+        if smtp_paused(run_start):
+            report.paused = True
             return report
         handled = 0
         deadline = _clock() + SEND_TIME_BUDGET_SECONDS
@@ -555,6 +556,7 @@ def _send_batch(emails, report, now, deadline=None):
                 _record_failure(email, describe_error(exc), report, now, permanent=is_permanent_refusal(exc))
                 if is_timeout(exc):
                     _release(emails[position + 1 :], now)
+                    _pause_queue(now)
                     report.timed_out = True
                     return False
             else:
@@ -620,6 +622,25 @@ def _release(emails, now):
         OutboundEmail.objects.filter(pk__in=[email.pk for email in emails], status=OutboundEmail.Status.PENDING).update(
             attempts=F("attempts") - 1, next_attempt_at=_now(now)
         )
+
+
+# Après un délai dépassé, plus aucun message ne part pendant ce temps (MET-04) : ni le second envoi de la même
+# exécution (run_scheduled), ni les minutes suivantes, y compris pour les messages mis en file entre-temps. Le relais
+# a peut-être gardé le message : le renvoyer une minute plus tard rendrait le doublon probable.
+# Le repère de la pause est une ligne de la table des compteurs de débit (RateLimitBucket : clé SMTP_PAUSE_KEY,
+# window_start = moment du délai dépassé) : partagée entre les exécutions, sans migration, purgée avec les compteurs.
+TIMEOUT_PAUSE = dt.timedelta(minutes=5)
+SMTP_PAUSE_KEY = "smtp:pause-apres-delai-depasse"
+
+
+def _pause_queue(now):
+    RateLimitBucket.objects.get_or_create(key=SMTP_PAUSE_KEY, window_start=_now(now), defaults={"count": 1})
+
+
+def smtp_paused(now=None):
+    """Vrai pendant TIMEOUT_PAUSE après un délai SMTP dépassé."""
+    since = _now(now) - TIMEOUT_PAUSE
+    return RateLimitBucket.objects.filter(key=SMTP_PAUSE_KEY, window_start__gt=since).exists()
 
 
 def _record_failure(email, error, report, now, permanent=False):
