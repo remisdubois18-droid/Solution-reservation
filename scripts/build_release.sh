@@ -227,7 +227,7 @@ done >"$ALL_LIST"
 # source du dossier d'exploitation et ses outils de mise en page (le document Word fabriqué est dans le kit ; la source reste
 # dans l'archive source), dossier de projet en Word (docs/projet/, remis dans documentation/ du kit), éventuels résultats
 # de construction.
-EXCLUDE='(^|/)tests/|^scripts/dossier/|^scripts/fabriquer_dossier_word\.sh$|^docs/exploitation/dossier-exploitation\.md$|^docs/exploitation/PRJ-.*\.docx$|^docs/projet/|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
+EXCLUDE='(^|/)tests/|^scripts/dossier/|^scripts/fabriquer_dossier_word\.sh$|^docs/exploitation/dossier-exploitation\.md$|^docs/exploitation/PRJ-.*\.docx$|^docs/projet/|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.(txt|in)$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
 while IFS= read -r -d '' path; do
     if [[ ! "$path" =~ $EXCLUDE ]]; then printf '%s\0' "$path"; fi
 done <"$ALL_LIST" >"$RUNTIME_LIST"
