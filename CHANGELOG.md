@@ -20,6 +20,25 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- **« Recevoir de nouveau mes liens »** (`/mes-liens/`, audit UTI-05) : une famille qui a perdu son e-mail indique
+  l'adresse donnée à la réservation et reçoit, à cette adresse seulement, un e-mail par rendez-vous confirmé et à
+  venir avec son lien personnel (le lien actif est repris, aucun lien en cours n'est coupé ; un lien désactivé par un
+  agent n'est pas recréé). La page répond toujours pareil, dans le même temps, que l'adresse soit connue ou non.
+  Limites : 10 demandes par heure et par adresse IP, 3 par jour et par adresse e-mail, anti-robot. Liens depuis
+  « Bon à savoir », « Ouvrez votre lien personnel » et « Ce lien n'est plus utilisable ». Nouveau type d'e-mail
+  « Lien personnel redemandé par la famille sur le site » dans le suivi des e-mails ; l'envoi est noté dans
+  l'historique du rendez-vous. Aucune migration.
+
+### Modifié
+
+- Parcours des familles (audit DES-08, DES-09, DES-11, ACC-04, ACC-05) : formulaires publics et du lien personnel
+  sans bulles du navigateur (`novalidate`), toutes les erreurs dans le résumé du site, dont la puce reste en face de
+  la première ligne ; à l'étape « L'élève », plus d'encart « Professeur choisi » : « Votre créneau » en haut avec
+  « Changer de créneau » et « Changer de professeur », récapitulatif court en liste juste avant le bouton, instrument
+  présélectionné quand il porte le nom de la discipline du professeur ; textes d'information à 14 px au moins,
+  consignes et aides des champs à 16 px ; mot « Montluçon » du logo à 11 px ; liens du pied de page et des licences
+  avec une zone de clic de 44 px, étiquettes des cases à cocher de 24 px ; phrase de l'astérisque lisible par les
+  lecteurs d'écran ; cadres de tableau défilants nommés (page Profils, aperçu d'une fermeture).
 
 ## [1.4.2] - 2026-12-18
 

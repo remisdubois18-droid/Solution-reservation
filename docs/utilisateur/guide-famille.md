@@ -199,7 +199,14 @@ d'abord dans vos courriers indésirables. Vérifiez que l'adresse saisie est la 
 réservation est enregistrée » la rappelle). Sinon, contactez le conservatoire : on peut vous renvoyer votre lien.
 
 **J'ai perdu mon lien personnel.**
-Contactez le conservatoire : un agent peut vous envoyer un nouveau lien. L'ancien lien cesse alors de fonctionner.
+Sur le site, ouvrez « Recevoir de nouveau mes liens » (lien dans l'encadré « Bon à savoir » de l'accueil, ou sur la
+page « Ouvrez votre lien personnel ») et indiquez l'adresse e-mail donnée à la réservation. Pour chaque rendez-vous à
+venir pris avec cette adresse, vous recevez un e-mail avec son lien, à cette adresse seulement. La page répond de la
+même façon que l'adresse soit connue ou non : si rien n'arrive au bout de quelques minutes, regardez dans vos
+courriers indésirables et vérifiez l'adresse. Vous pouvez faire 3 demandes par jour pour une même adresse. Une
+réservation encore à confirmer n'est pas concernée (utilisez l'e-mail de confirmation). Si cela ne marche toujours
+pas, contactez le conservatoire : un agent peut vous envoyer un nouveau lien. L'ancien lien cesse alors de
+fonctionner.
 
 **Quelqu'un d'autre a pu utiliser mon lien ?**
 Le lien est long et impossible à deviner, et il ne donne accès qu'à un seul rendez-vous. Si vous pensez qu'il a été

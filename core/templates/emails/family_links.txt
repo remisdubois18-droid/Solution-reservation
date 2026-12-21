@@ -1,0 +1,12 @@
+{% texte "emails.salutation" %}
+
+Une demande a été faite sur notre site pour recevoir de nouveau les liens personnels des rendez-vous pris avec cette adresse e-mail. Voici celui de ce rendez-vous (un e-mail par rendez-vous à venir).
+
+{% include "emails/_details.txt" %}
+
+{% if link %}Pour consulter, déplacer ou annuler ce rendez-vous, utilisez ce lien personnel (ne le transmettez pas) :
+{{ link }}{% else %}{% include "emails/_contact.txt" with contact_lead="Pour consulter, déplacer ou annuler ce rendez-vous" %}{% endif %}
+
+Si vous n'avez rien demandé, vous pouvez ignorer cet e-mail : rien n'a changé pour votre rendez-vous.
+
+{% include "emails/_footer.txt" %}

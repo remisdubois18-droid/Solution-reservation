@@ -43,6 +43,15 @@ class RolesPageTests(AdminTestCase):
             self.assertIn(text, page)
         self.assertIn('<col class="roles-col-action">', page)  # mêmes largeurs de colonnes dans tous les tableaux
 
+    def test_cadre_du_tableau_nomme_autrement_que_la_section(self):
+        """Audit ACC-05 : la section et le cadre défilant portaient le même nom (deux régions « Qui peut faire quoi ? »)."""
+        page = self.client.get(url("roles")).content.decode()
+        frame = re.search(r'<div class="table-scroll"[^>]*>', page).group(0)
+        self.assertIn('tabindex="0"', frame)
+        self.assertIn('role="region"', frame)
+        self.assertNotIn('aria-labelledby="profiles-title"', frame)
+        self.assertIn('aria-label="Tableau des réglages de chaque profil"', frame)
+
     def test_ancienne_adresse_redirigee(self):
         self.assertRedirects(self.client.get("/gestion/administration/comptes/droits-des-roles"), url("roles"))
 

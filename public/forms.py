@@ -54,7 +54,42 @@ class EmailTypoMixin:
             self.add_error("email", ValidationError(email_typo_message(suggestion), code="typo"))
 
 
-class BookingForm(EmailTypoMixin, forms.Form):
+class PublicFieldsMixin:
+    """Accessibilité des formulaires publics : erreurs et aides reliées aux champs, résumé des erreurs en tête."""
+
+    def link_errors_to_fields(self):
+        """Relie chaque champ à son aide et à son erreur (attribut aria-describedby).
+
+        À appeler juste avant l'affichage. Les identifiants correspondent à
+        ceux du gabarit public/_field.html.
+        """
+        for name, field in self.fields.items():
+            described_by = []
+            if field.help_text:
+                described_by.append(f"aide-{name}")
+            if name in self.errors:
+                described_by.append(f"erreur-{name}")
+                if not isinstance(field.widget, forms.RadioSelect):
+                    field.widget.attrs["aria-invalid"] = "true"
+            if described_by:
+                field.widget.attrs["aria-describedby"] = " ".join(described_by)
+
+    def error_list(self):
+        """Erreurs sous la forme [(identifiant du champ, libellé, message), …] pour le résumé en tête de page."""
+        entries = []
+        for name, messages in self.errors.items():
+            if name not in self.fields:
+                continue
+            for message in messages:
+                # Groupe de boutons radio (question d'un créneau prioritaire) : pas d'identifiant de libellé
+                # (id_for_label vide dans Django 5.2) ; le lien vise le <fieldset> du groupe (« id_priority_answer »,
+                # public/_priority_question.html), focalisable. Sans cela, le lien « # » ne mènerait nulle part.
+                target = self[name].id_for_label or self[name].auto_id
+                entries.append((target, self.fields[name].label, message))
+        return entries
+
+
+class BookingForm(EmailTypoMixin, PublicFieldsMixin, forms.Form):
     """Informations de l'élève (EF-03).
 
     L'instrument est une liste déroulante alimentée par la liste de l'administrateur (Administration →
@@ -171,39 +206,6 @@ class BookingForm(EmailTypoMixin, forms.Form):
         self.check_email_typo()
         return cleaned
 
-    # --- Accessibilité --------------------------------------------------------
-
-    def link_errors_to_fields(self):
-        """Relie chaque champ à son aide et à son erreur (attribut aria-describedby).
-
-        À appeler juste avant l'affichage. Les identifiants correspondent à
-        ceux du gabarit public/_field.html.
-        """
-        for name, field in self.fields.items():
-            described_by = []
-            if field.help_text:
-                described_by.append(f"aide-{name}")
-            if name in self.errors:
-                described_by.append(f"erreur-{name}")
-                if not isinstance(field.widget, forms.RadioSelect):
-                    field.widget.attrs["aria-invalid"] = "true"
-            if described_by:
-                field.widget.attrs["aria-describedby"] = " ".join(described_by)
-
-    def error_list(self):
-        """Erreurs sous la forme [(identifiant du champ, libellé, message), …] pour le résumé en tête de page."""
-        entries = []
-        for name, messages in self.errors.items():
-            if name not in self.fields:
-                continue
-            for message in messages:
-                # Groupe de boutons radio (question d'un créneau prioritaire) : pas d'identifiant de libellé
-                # (id_for_label vide dans Django 5.2) ; le lien vise le <fieldset> du groupe (« id_priority_answer »,
-                # public/_priority_question.html), focalisable. Sans cela, le lien « # » ne mènerait nulle part.
-                target = self[name].id_for_label or self[name].auto_id
-                entries.append((target, self.fields[name].label, message))
-        return entries
-
     def student_input(self):
         """Les données validées, au format attendu par core.services.booking.create_booking."""
         data = self.cleaned_data
@@ -239,3 +241,18 @@ class EmailCorrectionForm(EmailTypoMixin, forms.Form):
         cleaned = super().clean()
         self.check_email_typo()
         return cleaned
+
+
+class LinksRequestForm(PublicFieldsMixin, forms.Form):
+    """« Recevoir de nouveau mes liens » (public/views_links.py) : l'adresse e-mail donnée à la réservation."""
+
+    email = forms.EmailField(
+        label="Adresse e-mail donnée à la réservation",
+        max_length=254,
+        help_text="Les liens partent seulement à cette adresse, si elle a servi à réserver un rendez-vous à venir.",
+        error_messages={"required": "Indiquez l'adresse e-mail donnée à la réservation.", "invalid": EMAIL_ERROR},
+        widget=forms.EmailInput(attrs={"autocomplete": "email", "autocapitalize": "off", "spellcheck": "false"}),
+    )
+
+    def clean_email(self):
+        return clean_email_address(self.cleaned_data["email"], self.fields["email"].error_messages["invalid"])

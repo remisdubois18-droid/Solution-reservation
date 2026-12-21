@@ -11,6 +11,6 @@ non : selon les Paramètres.
   <ul class="help-list">
     <li>{% icon "users" %}<span><strong>Plusieurs enfants&nbsp;?</strong> Faites une réservation par enfant, avec la même adresse e-mail{% if site.max_active_bookings_per_email %} (jusqu'à {{ site.max_active_bookings_per_email }} rendez-vous à venir par adresse){% endif %}.</span></li>
     <li>{% icon "mail" %}<span>{% if site.require_email_confirmation %}Chaque réservation se confirme depuis l'e-mail reçu{% else %}Confirmation par e-mail{% endif %}{% if site.reminder_hours %}, puis un rappel avant le rendez-vous{% endif %}.</span></li>
-    <li>{% icon "lock" %}<span>{% texte "aide.lien_personnel" %}</span></li>
+    <li>{% icon "lock" %}<span>{% texte "aide.lien_personnel" %} E-mail perdu&nbsp;? <a href="{% url 'public:links' %}">Recevoir de nouveau mes liens</a>.</span></li>
   </ul>
 </aside>

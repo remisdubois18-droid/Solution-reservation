@@ -1,0 +1,63 @@
+{% extends "public/base_public.html" %}
+{% comment %}
+« Recevoir de nouveau mes liens » (public/views_links.py, audit UTI-05). La famille saisit l'adresse donnée à la
+réservation ; la page suivante est la même que l'adresse soit connue ou non. Formulaire en novalidate : le résumé
+d'erreurs du site traite toutes les erreurs, dans la langue du site. Aucun style ni script en ligne (CSP).
+{% endcomment %}
+{% block title %}{% if notice or error_list %}Erreur&nbsp;: {% endif %}Recevoir de nouveau mes liens{% endblock %}
+{% block public_head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block public_scripts %}<script src="{% static 'resco/js/antirobot.js' %}" defer></script>{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">{{ site.service_name }}</div>
+      <h1>Recevoir de nouveau mes liens</h1>
+      <p>Vous avez perdu l'e-mail qui contient le lien personnel de votre rendez-vous&nbsp;? Indiquez l'adresse e-mail donnée à la réservation&nbsp;: pour chaque rendez-vous à venir pris avec cette adresse, nous vous renvoyons son lien, à cette adresse seulement.</p>
+    </div>
+  </div>
+
+  {% if notice %}
+    <div class="error-summary" role="alert" tabindex="-1" data-focus-on-load aria-labelledby="notice-title">
+      <h2 id="notice-title">{{ notice.title }}</h2>
+      <p>{{ notice.text }}</p>
+    </div>
+  {% endif %}
+  {% if error_list %}
+    <div class="error-summary" role="alert" tabindex="-1"{% if not notice %} data-focus-on-load{% endif %} aria-labelledby="errors-title">
+      <h2 id="errors-title">Le formulaire contient {{ error_list|length }} erreur{{ error_list|length|pluralize }}</h2>
+      <ul>
+        {% for field_id, label, message in error_list %}
+          <li><a href="#{{ field_id }}">{{ label }}&nbsp;: {{ message }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <section class="panel panel-padded links-request" aria-labelledby="links-form-title">
+    <h2 id="links-form-title" class="sr-only">Votre adresse e-mail</h2>
+    <form method="post" action="{% url 'public:links' %}" novalidate>
+      {% if not is_embed %}{% csrf_token %}{% endif %}
+      <input type="hidden" name="antirobot" value="" data-antirobot="{% url 'antirobot_challenge' %}">
+      <div class="honeypot" aria-hidden="true">
+        <label for="id_{{ honeypot_field }}">Ne pas remplir ce champ</label>
+        <input type="text" name="{{ honeypot_field }}" id="id_{{ honeypot_field }}" value="" tabindex="-1" autocomplete="off">
+      </div>
+      {% include "public/_field.html" with field=form.email %}
+      <p class="subtle" data-antirobot-status role="status"></p>
+      <noscript>
+        <div class="inline-warning">
+          <strong>JavaScript est nécessaire pour envoyer cette demande.</strong>
+          Il permet de vérifier, sans rien vous demander, que vous n'êtes pas un robot.
+          {% include "resco/_contact.html" with contact_lead="Pour recevoir votre lien sans JavaScript" %}
+        </div>
+      </noscript>
+      <div class="button-row">
+        <button class="button" type="submit">Recevoir mes liens {% icon "mail" %}</button>
+      </div>
+    </form>
+    <p class="form-note">Les e-mails peuvent mettre quelques minutes à arriver. Pensez à regarder dans vos courriers indésirables. Une réservation encore à confirmer n'est pas concernée&nbsp;: utilisez la page «&nbsp;Votre réservation reste à confirmer&nbsp;» ou l'e-mail de confirmation.</p>
+    {% include "resco/_contact.html" with contact_lead="Si vous ne recevez rien" %}
+  </section>
+</div>
+{% endblock %}

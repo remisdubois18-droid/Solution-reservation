@@ -205,6 +205,10 @@ EVENT_LABELS = {
     "public_honeypot": "Réservation en ligne refusée (envoi automatique d'un robot)",
     "public_antirobot_failed": "Réservation en ligne refusée (vérification anti-robot non faite)",
     "public_origin_refused": "Réservation en ligne refusée (formulaire envoyé depuis un autre site)",
+    # « Recevoir de nouveau mes liens » (public/views_links.py) : jamais l'adresse, seulement son empreinte.
+    "public_links_requested": "Liens personnels redemandés sur le site public",
+    "public_links_throttled": "Liens personnels redemandés : limite de l'adresse atteinte, rien envoyé",
+    "public_links_robot": "Demande de liens refusée (robot ou vérification anti-robot non faite)",
     "admin_user_deleted": "Compte supprimé (jamais utilisé)",
     # Suppression définitive d'un compte désactivé (administration, views_accounts_delete.user_delete).
     "admin_account_deleted": "Compte supprimé",
@@ -543,6 +547,7 @@ DETAIL_VALUE_LABELS = {
         "reservation": "réservation",
         "nouvel_envoi": "nouvel envoi de la demande de confirmation",
         "correction_adresse": "correction de l'adresse e-mail",
+        "liens": "demande « Recevoir de nouveau mes liens »",
         # Ancien abonnement d'agenda pour Outlook (retiré) : limite par adresse IP, ou par adresse d'abonnement.
         "ip": "lectures depuis une même adresse IP",
         "abonnement": "lectures d'une même adresse d'abonnement",

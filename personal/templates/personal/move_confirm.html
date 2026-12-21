@@ -41,7 +41,7 @@
         <div><dt>Confirmation par e-mail à</dt><dd>{{ summary.masked_email }}</dd></div>
       </dl>
     </div>
-    <form method="post" action="{% url 'personal:move_confirm' %}">
+    <form method="post" action="{% url 'personal:move_confirm' %}" novalidate>
       {% csrf_token %}
       <input type="hidden" name="creneau" value="{{ slot.iso }}">
       <input type="hidden" name="version" value="{{ summary.version }}">

@@ -71,6 +71,14 @@ class ClosureTestCase(AvailabilityTestCase):
 
 
 class ClosurePreviewTests(ClosureTestCase):
+    def test_cadre_du_tableau_atteignable_au_clavier(self):
+        """Audit ACC-05 : le cadre qui défile autour du tableau des rendez-vous concernés n'avait pas tabindex=0."""
+        content = self.preview().content.decode()
+        self.assertIn(
+            '<div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des rendez-vous concernés">',
+            content,
+        )
+
     def test_le_formulaire_s_affiche(self):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)

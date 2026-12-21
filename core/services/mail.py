@@ -49,7 +49,8 @@ ERASED_BODIES = (ERASED_BODY, CANCELLED_BODY)
 UNSENT_STATUSES = (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED)
 
 # Messages à la famille qui décrivent l'état d'un rendez-vous (horaire, professeur, lien personnel).
-FAMILY_STATE_KINDS = ("family_confirmation", "family_moved", "family_new_link")
+# « family_links » : lien personnel redemandé par la famille sur le site (core/services/family_links.py, audit UTI-05).
+FAMILY_STATE_KINDS = ("family_confirmation", "family_moved", "family_new_link", "family_links")
 # Messages à la famille qui lui donnent l'horaire du rendez-vous : une fois partis, elle connaît cet horaire.
 FAMILY_SCHEDULE_KINDS = FAMILY_STATE_KINDS + ("family_reminder", "family_confirm_request")
 FAMILY_CANCELLED_KIND = "family_cancelled"
@@ -90,6 +91,9 @@ SUPERSEDES = {
     FAMILY_REPLACED_KIND: FAMILY_STATE_KINDS
     + ("family_reminder", "family_confirm_request", FAMILY_PRIORITY_DEADLINE_KIND),
     "family_confirm_request": ("family_confirm_request",),
+    # Lien redemandé par la famille : il ne remplace que la même demande, plus ancienne et pas encore partie. Il ne
+    # retire jamais une confirmation, un déplacement ou un nouveau lien en file (eux le remplacent).
+    "family_links": ("family_links",),
     FAMILY_PRIORITY_DEADLINE_KIND: (FAMILY_PRIORITY_DEADLINE_KIND,),
 }
 

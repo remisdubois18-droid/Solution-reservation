@@ -14,6 +14,7 @@ pour ne rien révéler sur l'existence d'un rendez-vous.
         Ce lien personnel peut être expiré, révoqué ou incorrect. Vérifiez que vous avez copié l'adresse complète
         reçue par e-mail.
       </p>
+      <p>Vous avez perdu l'e-mail&nbsp;? <a href="{% url 'public:links' %}">Recevoir de nouveau mes liens</a> à l'adresse donnée à la réservation.</p>
       {% include "resco/_contact.html" with contact_lead="Si vous avez besoin d'aide" %}
       <p><a class="button secondary" href="{% url 'public:home' %}">Consulter les disponibilités</a></p>
     </div>

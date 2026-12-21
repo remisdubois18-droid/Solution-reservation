@@ -358,6 +358,7 @@ REFRESHED_EMAILS = {
     "family_confirmation": "la confirmation de sa réservation",
     "family_moved": "l'e-mail d'un déplacement précédent",
     "family_new_link": "son nouveau lien personnel",
+    "family_links": "le lien personnel qu'elle a redemandé",
 }
 
 

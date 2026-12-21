@@ -171,8 +171,9 @@ strong {
   letter-spacing:-.045em;
   line-height:1.25;
 }
+/* Mot « Montluçon » du logo : 11 px au moins, à toutes les largeurs (audit DES-11). */
 .brand-town {
-  font-size:.625rem;
+  font-size:.6875rem;
   display:block;
   letter-spacing:.23em;
   margin-top:4px;
@@ -877,6 +878,8 @@ input[type=color] {
 }
 .checkbox-row label {
   line-height:1.5;
+  /* Étiquette d'une case à cocher : cible d'au moins 24 px de haut (audit DES-11). */
+  min-height:24px;
 }
 .button {
   display:inline-flex;
@@ -1770,6 +1773,10 @@ dialog::backdrop {
 .footer-links a {
   text-decoration:underline;
   text-underline-offset:2px;
+  /* Zone de clic de 44 px de haut sur toutes les pages (audit DES-11), pas seulement dans le parcours public. */
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
 }
 .footer-links .text-button {
   font-size:.75rem;
@@ -1929,7 +1936,7 @@ a[href^="tel:"] {
     height:41px;
   }
   .brand-town {
-    font-size:.5625rem;
+    font-size:.6875rem;
   }
   .page {
     padding:28px 20px 36px;
@@ -2065,8 +2072,8 @@ a[href^="tel:"] {
     font-size:.9375rem;
   }
   .brand-town {
-    font-size:.5rem;
-    letter-spacing:.19em;
+    font-size:.6875rem;
+    letter-spacing:.12em;
   }
   .brand-mark {
     width:35px;
@@ -3010,9 +3017,10 @@ a[href^="tel:"] {
   color:var(--red);
 }
 /* Chaque lien du résumé mène au champ en erreur : une cible d'au moins 24 px de haut, espacée de la suivante, même
-   quand les messages sont courts et tiennent sur une ligne (cibles tactiles). */
+   quand les messages sont courts et tiennent sur une ligne (cibles tactiles). En bloc (audit DES-08) : en
+   « inline-block », la puce de la liste se plaçait à la dernière ligne d'un message long, sur téléphone. */
 .error-summary li a {
-  display:inline-block;
+  display:block;
   min-height:24px;
   padding:3px 0;
 }
@@ -3107,6 +3115,10 @@ a[href^="tel:"] {
 .third-party-section td a {
   text-decoration:underline;
   text-underline-offset:2px;
+  /* Liens de licence : zone de clic de 44 px de haut (audit DES-11). */
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
 }
 .third-party-section tbody th {
   color:inherit;

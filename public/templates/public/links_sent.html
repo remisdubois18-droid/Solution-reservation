@@ -1,0 +1,20 @@
+{% extends "public/base_public.html" %}
+{% comment %}
+Réponse à toute demande « Recevoir de nouveau mes liens » valide (public/views_links.py) : le texte ne dit jamais si
+l'adresse est connue.
+{% endcomment %}
+{% block title %}Demande enregistrée{% endblock %}
+{% block public_head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-heading"><div><div class="eyebrow">{{ site.service_name }}</div><h1>Demande enregistrée</h1></div></div>
+  <section class="panel panel-padded">
+    <p>Si cette adresse e-mail a servi à réserver un rendez-vous à venir, un e-mail avec son lien personnel va lui être envoyé (un e-mail par rendez-vous). Il arrive en général en quelques minutes&nbsp;; pensez à regarder dans vos courriers indésirables.</p>
+    <p>Rien n'arrive&nbsp;? Vérifiez l'adresse indiquée&nbsp;: c'est celle donnée à la réservation qui compte.</p>
+    {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
+    <div class="button-row">
+      <a class="button secondary" href="{% url 'public:home' %}">Retour à l'accueil</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

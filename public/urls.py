@@ -7,7 +7,7 @@ intégrable, /integre/). Les noms ci-dessous sont donc valables dans les deux.
 
 from django.urls import path
 
-from . import views, views_confirmation, views_correction
+from . import views, views_confirmation, views_correction, views_links
 
 app_name = "public"
 urlpatterns = [
@@ -19,4 +19,7 @@ urlpatterns = [
     path("merci/renvoyer/", views_confirmation.resend, name="resend_confirmation"),
     # Correction de l'adresse e-mail mal tapée (POST depuis la page « merci » ou « Vérifiez votre boîte e-mail »).
     path("merci/corriger-adresse/", views_correction.correct_email, name="correct_email"),
+    # « Recevoir de nouveau mes liens » : la famille qui a perdu son e-mail redemande ses liens personnels (UTI-05).
+    path("mes-liens/", views_links.links, name="links"),
+    path("mes-liens/demande-envoyee/", views_links.links_sent, name="links_sent"),
 ]
