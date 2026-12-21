@@ -32,9 +32,11 @@ premier.
 import re
 from dataclasses import dataclass
 from functools import lru_cache
+from html import escape
 from urllib.parse import unquote
 
 from django.conf import settings
+from django.utils.safestring import mark_safe
 from markdown_it import MarkdownIt
 
 from core import permissions
@@ -51,9 +53,9 @@ GUIDES = {
 ESSENTIAL_TITLES = ("L'essentiel en une page", "En deux minutes")
 
 CONNECTION_KINDS = ("annuaire", "microsoft")
-_BLOCK_START = re.compile(r"^\s*<!-- connexion:([a-z]+) -->\s*$")
-_BLOCK_END = re.compile(r"^\s*<!-- /connexion:([a-z]+) -->\s*$")
-_LINE_MARK = re.compile(r"\s*<!-- connexion:([a-z]+) -->\s*$")
+_BLOCK_START = re.compile(r"^\s*<!-{2} connexion:([a-z]+) -{2}>\s*$")
+_BLOCK_END = re.compile(r"^\s*<!-{2} /connexion:([a-z]+) -{2}>\s*$")
+_LINE_MARK = re.compile(r"\s*<!-{2} connexion:([a-z]+) -{2}>\s*$")
 _GUIDE_LINK = re.compile(r"^(guide-[a-z]+\.md)(?:#(.*))?$")
 _EXTERNAL = ("https://", "http://", "mailto:")
 
@@ -161,13 +163,38 @@ def _add_heading_ids(tokens):
     for index, token in enumerate(tokens):
         if token.type != "heading_open":
             continue
-        base = slugify(_inline_text(tokens[index + 1]))
+        base = slugify(_inline_text(tokens[index + 1])) or "partie"
         count = seen.get(base, 0)
-        seen[base] = count + 1
         anchor = base if count == 0 else f"{base}-{count}"
+        while anchor in ids:  # « Foo », « Foo », « foo-1 » : jamais deux fois le même identifiant
+            count += 1
+            anchor = f"{base}-{count}"
+        seen[base] = count + 1
         token.attrSet("id", anchor)
         ids.add(anchor)
     return ids
+
+
+# Identifiants déjà pris par la page (en-tête, gabarits) : un titre de guide ne doit jamais les reprendre (test).
+PAGE_IDS = frozenset(
+    {"main-content", "management-content", "notifications", "guide-essentiel-titre", "guide-sommaire-titre"}
+)
+ESSENTIAL_ANCHOR = "guide-essentiel-titre"
+
+
+def _page_anchors(tokens, ids):
+    """Identifiants qui existeront vraiment dans la page : le titre de niveau 1 devient celui de la page (son
+    identifiant disparaît) ; celui de la fiche « L'essentiel » est remplacé par ESSENTIAL_ANCHOR (_target)."""
+    anchors = dict.fromkeys(ids)
+    for index, token in enumerate(tokens):
+        if token.type != "heading_open":
+            continue
+        anchor = token.attrGet("id")
+        if token.tag == "h1" and index == 0:
+            anchors.pop(anchor, None)
+        elif token.tag == "h2" and _inline_text(tokens[index + 1]) in ESSENTIAL_TITLES:
+            anchors[anchor] = ESSENTIAL_ANCHOR
+    return {anchor: target or anchor for anchor, target in anchors.items()}
 
 
 def _rewrite_links(tokens, ids, guide_urls):
@@ -195,8 +222,8 @@ def _rewrite_links(tokens, ids, guide_urls):
 
 def _target(href, ids, guide_urls):
     if href.startswith("#"):
-        anchor = unquote(href[1:])
-        return f"#{anchor}" if anchor in ids else None
+        anchor = ids.get(unquote(href[1:]))
+        return f"#{anchor}" if anchor else None
     guide = _GUIDE_LINK.match(unquote(href))
     if guide:
         name = next((key for key, (filename, _) in GUIDES.items() if filename == guide.group(1)), None)
@@ -216,12 +243,16 @@ def _table_wrapper(md):
 
     def table_open(renderer, tokens, idx, options, env):
         env["tables"] = env.get("tables", 0) + 1
+        heading = next(
+            (_inline_text(tokens[i + 1]) for i in range(idx - 1, -1, -1) if tokens[i].type == "heading_open"), ""
+        )
+        label = f"Tableau {env['tables']}" + (f" : {heading}" if heading else "")
         opening = (
             default_open(tokens, idx, options, env) if default_open else renderer.renderToken(tokens, idx, options, env)
         )
         return (
             f'<div class="table-scroll guide-table" tabindex="0" role="region" '
-            f'aria-label="Tableau {env["tables"]}">' + opening
+            f'aria-label="{escape(label, quote=True)}">' + opening
         )
 
     def table_close(renderer, tokens, idx, options, env):
@@ -242,7 +273,7 @@ def _render_cached(name, enabled, guide_urls_items, mtime):
     md = _parser()
     _table_wrapper(md)
     tokens = md.parse(filter_connections(text, enabled))
-    ids = _add_heading_ids(tokens)
+    ids = _page_anchors(tokens, _add_heading_ids(tokens))
     _rewrite_links(tokens, ids, dict(guide_urls_items))
 
     title = GUIDES[name][1]
@@ -290,11 +321,12 @@ def _render_cached(name, enabled, guide_urls_items, mtime):
     env = {}
     return RenderedGuide(
         title=title,
-        intro_html=md.renderer.render(intro, md.options, env) if intro else "",
+        # Seul HTML marqué sûr de l'aide : produit ici, HTML des guides échappé, liens filtrés (voir plus haut).
+        intro_html=mark_safe(md.renderer.render(intro, md.options, env) if intro else ""),  # noqa: S308
         essential_title=essential_title,
-        essential_html=md.renderer.render(essential, md.options, env) if essential else "",
+        essential_html=mark_safe(md.renderer.render(essential, md.options, env) if essential else ""),  # noqa: S308
         toc=toc,
-        body_html=md.renderer.render(tokens, md.options, env),
+        body_html=mark_safe(md.renderer.render(tokens, md.options, env)),  # noqa: S308
     )
 
 

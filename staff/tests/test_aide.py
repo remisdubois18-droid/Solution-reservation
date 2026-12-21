@@ -24,7 +24,7 @@ from core.models import Profile, StaffUser
 from core.tests.factories import make_teacher, make_user
 
 Role = StaffUser.Role
-ALL_URLS = {name: f"/aide/{name}/" for name in guides.GUIDES}
+ALL_URLS = {name: f"/gestion/aide/{name}/" for name in guides.GUIDES}
 GUIDES_DIR = Path(settings.BASE_DIR) / "docs" / "utilisateur"
 
 
@@ -85,6 +85,8 @@ class AidePourChaqueProfilTests(TestCase):
         client = login(Client(), make_user(role=Role.ADMIN))
         self.assertEqual(client.get("/gestion/aide/inconnu/").status_code, 404)
         self.assertEqual(client.get("/gestion/aide/..%2Fsettings/").status_code, 404)
+        # Nom bien formé mais hors de la liste fermée : refusé par la vue elle-même.
+        self.assertEqual(client.get(reverse("staff:guide", kwargs={"name": "settings"})).status_code, 404)
 
     def test_aide_reservee_aux_agents_connectes(self):
         response = Client().get(reverse("staff:guide", kwargs={"name": "famille"}))

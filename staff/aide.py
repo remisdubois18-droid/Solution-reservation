@@ -7,7 +7,6 @@ Qui lit quel guide, conversion et nettoyage du Markdown : core.guides. Rien n'es
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_safe
 
 from core import guides
@@ -53,10 +52,10 @@ def guide(request, name):
             "guide_name": name,
             "guide_title": rendered.title,
             "essential_title": rendered.essential_title,
-            # HTML produit par core.guides (HTML des guides échappé, liens filtrés) : seul contenu marqué sûr ici.
-            "intro_html": mark_safe(rendered.intro_html),  # noqa: S308
-            "essential_html": mark_safe(rendered.essential_html),  # noqa: S308
-            "body_html": mark_safe(rendered.body_html),  # noqa: S308
+            # HTML déjà marqué sûr par core.guides (HTML des guides échappé, liens filtrés).
+            "intro_html": rendered.intro_html,
+            "essential_html": rendered.essential_html,
+            "body_html": rendered.body_html,
             "toc": _toc_tree(rendered.toc),
             "other_guides": [
                 {"name": other, "title": guides.GUIDES[other][1], "url": guide_url(other), "own": other == own}

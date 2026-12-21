@@ -1671,7 +1671,7 @@ a.agenda-event.agenda-free-slot:hover {
 .repeat-fields {
   margin-top:12px;
 }
-/* Aide intégrée (chantier 20, UTI-01 ; staff/templates/staff/guide.html) : un guide d'utilisation en page lisible.
+/* Aide intégrée : un guide d'utilisation en page lisible.
    Texte à 1 rem au moins, lignes de 75 caractères environ, liens du sommaire et des guides de 44 px de haut. */
 .guide-switch ul {
   display:flex;
@@ -1784,6 +1784,10 @@ a.agenda-event.agenda-free-slot:hover {
   border-radius:8px;
   background:var(--white);
   border:1px solid var(--line);
+}
+.guide-table:focus-visible {
+  outline:3px solid var(--focus);
+  outline-offset:2px;
 }
 .guide-table {
   max-width:100%;
