@@ -75,7 +75,7 @@ def weekly_ranges(starts_at, ends_at, until):
     return ranges, skipped
 
 
-def series_moment(occurrence_start, occurrence_end, *, days, start_time, end_time, span_days=0):
+def series_moment(occurrence_start, *, days, start_time, end_time, span_days=0):
     """Nouvelles heures d'UNE occurrence quand on modifie toute la série : son jour décalé de `days` jours, aux heures
     de Paris `start_time` et `end_time` (fin `span_days` jours après le début). None si l'une de ces heures tombe dans
     le changement d'heure ce jour-là (l'occurrence garde alors ses heures, et l'agent en est prévenu)."""

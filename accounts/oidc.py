@@ -473,11 +473,6 @@ def redirect_uri():
     return _setting("RESCO_SITE_URL").rstrip("/") + reverse("accounts:oidc_callback")
 
 
-def is_entra():
-    """Vrai si l'émetteur est Microsoft Entra ID (textes de l'interface, forme de l'identifiant épinglé)."""
-    return is_enabled() and (_https_parts(_setting("RESCO_OIDC_ISSUER").strip()) or ("",))[0] == ENTRA_HOST
-
-
 # ---------------------------------------------------------------------------
 # Identifiant épinglé (external_id)
 # ---------------------------------------------------------------------------

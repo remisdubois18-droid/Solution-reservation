@@ -684,7 +684,9 @@ créneau personnel, fenêtre, couleurs, noms lus, lecture seule) et `administrat
 (aperçu des Disponibilités). `e2e/run.cjs` vérifie à 320 et 640 px le détail, la fenêtre et « Modifier » d'un
 rendez-vous prioritaire « Non ».
 
-**Maquette cliquable de la 0.5.0** : `docs/maquette/Rendevo-0.5.0-apercu.html` (un seul fichier, sans serveur ni
+**Maquette cliquable de la 0.5.0** (retirée du dépôt depuis, comme toutes les maquettes et captures des versions 0.5.0
+à 0.7.0-rc3 citées plus bas : elles restent dans l'historique git, jusqu'au commit `0ed67d0` ; seul l'aperçu 0.2.1,
+origine des tracés d'icônes, reste dans `docs/maquette/`) : `docs/maquette/Rendevo-0.5.0-apercu.html` (un seul fichier, sans serveur ni
 Internet, données fictives, aucun envoi) permet de tester les nouveautés de la 0.5.0 par double-clic dans Edge ou
 Chrome ; sa page d'accueil « Comment tester » liste les parcours à essayer. Elle n'est pas livrée dans l'archive.
 
@@ -1261,7 +1263,7 @@ Neuvième version candidate : la 0.7.0-rc8, plus une liaison à l'annuaire sans 
 Aucune migration.
 
 - **`RESCO_LDAP_TLS`** (`resco/settings.py`, dixième réglage `RESCO_LDAP_*`) : vide ou `oui` = chiffrement
-  obligatoire (inchangé) ; `non` = liaison en clair. `accounts/directory.py` : `_tls_choice()`, `is_plaintext()`,
+  obligatoire (inchangé) ; `non` = liaison en clair. `accounts/directory.py` : `_tls_choice()`, `is_plaintext()` (retirée depuis, elle ne servait qu'aux tests),
   champ `_Config.encrypted` ; `_new_connection` ne crée alors aucun `ldap3.Tls`, `_establish` ne fait ni StartTLS ni
   contrôle du SAN ; `RESCO_LDAP_CA_FILE` est ignorée ; `non` avec `ldaps://` est un problème de configuration.
   `ldap_check` : étape « autorite » remplacée par un avertissement (`PLAINTEXT_WARNING`), transport en
@@ -1804,6 +1806,11 @@ sudo PGTEST_HOST=localhost PGTEST_PORT=5433 PGTEST_SUPERUSER=postgres scripts/te
   transactions et la contrainte PostgreSQL ; ne les parallélisez pas.
 - `RESCO_ENV=test` utilise un hachage de mot de passe rapide et un courrier en mémoire (`locmem`) : aucun e-mail
   ne part. En `dev`, les e-mails sont écrits dans `var/mail/`.
+- En `RESCO_ENV=test`, la console n'affiche que les messages de niveau ERROR (seuil posé sur le gestionnaire
+  `console` dans `resco/settings.py`) : les avertissements de sécurité, refus CSRF et limites de débit provoqués
+  exprès par les tests ne se mêlent plus au résultat. Les journaux gardent leur niveau : un test vérifie un message
+  avec `assertLogs` (test garant : `core/tests/test_journal_des_tests.py`). `RESCO_LOG_LEVEL` règle toujours le
+  niveau de la racine, en test comme en production.
 - Les tests citent les identifiants d'exigences (`EF-xx`, `ENF-xx`) dans leurs noms ou docstrings : cherchez-les
   avec `grep -rn "EF-13" */tests`.
 - **Scénarios navigateur sans serveur** : `e2e/session.cjs` (avertissement avant la déconnexion), `e2e/antirobot.cjs`

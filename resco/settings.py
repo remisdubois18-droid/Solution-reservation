@@ -346,5 +346,9 @@ LOGGING = {
 }
 
 if RESCO_ENV == "test":
+    # Tests : la console n'affiche que les messages ERROR (racine, django.security, django.request…), pour que les
+    # échecs ressortent du résultat. Le seuil est posé sur le gestionnaire et non sur les journaux : les tests qui
+    # captent un message (assertLogs ou gestionnaire ajouté) le reçoivent toujours.
+    LOGGING["handlers"]["console"]["level"] = "ERROR"
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
     EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"

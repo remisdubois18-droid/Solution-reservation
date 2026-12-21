@@ -521,7 +521,7 @@ def update_series(slot_id, values, *, expected_updated_at=None, confirmed_ids=No
             moment = (member.starts_at, member.ends_at)
             if times_changed:
                 shifted = series.series_moment(
-                    member.starts_at, member.ends_at, days=days, start_time=start_l.time(), end_time=end_l.time(),
+                    member.starts_at, days=days, start_time=start_l.time(), end_time=end_l.time(),
                     span_days=span,
                 )
                 if shifted is None or series.utc(shifted[1]) <= now:

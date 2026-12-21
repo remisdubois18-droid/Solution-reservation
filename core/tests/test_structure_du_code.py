@@ -178,3 +178,25 @@ class DeadCodeTests(SimpleTestCase):
         self.assertFalse(hasattr(timeutils, "minutes_of_day"))
         self.assertNotIn("teacher_style", public_extras.register.filters)
         self.assertIn("tel_href", public_extras.register.filters)
+
+    def test_code_mort_de_l_audit_retire(self):
+        """COD-09 (audit du 21/12/2026) : fonctions qui ne servaient qu'aux tests et paramètre jamais lu."""
+        import inspect
+
+        from accounts import directory, oidc
+        from core.services import series
+
+        self.assertFalse(hasattr(directory, "is_plaintext"))
+        self.assertFalse(hasattr(oidc, "is_entra"))
+        self.assertNotIn("occurrence_end", inspect.signature(series.series_moment).parameters)
+
+
+class ComplexiteTests(SimpleTestCase):
+    """COD-05 (audit du 21/12/2026) : la règle de complexité C901 de ruff empêche l'aggravation (seuil 25)."""
+
+    def test_regle_c901_et_seuil(self):
+        import tomllib
+
+        lint = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]["lint"]
+        self.assertIn("C901", lint["select"])
+        self.assertEqual(lint["mccabe"]["max-complexity"], 25)

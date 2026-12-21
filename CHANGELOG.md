@@ -20,6 +20,24 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- Règle de complexité C901 de ruff, seuil 25, dans `pyproject.toml` : empêche qu'une fonction devienne plus
+  complexe que la plus complexe d'aujourd'hui (audit du 21/12/2026, COD-05, partie sans découpage).
+
+### Modifié
+
+- Tests (`RESCO_ENV=test`) : la console n'affiche plus que les messages ERROR, pour que les échecs ressortent du
+  résultat ; les journaux gardent leur niveau et restent vérifiables (audit, COD-08). Aucun effet en production.
+- Commentaires de l'agenda (`staff/views.py`) : le fonctionnement actuel au lieu de l'historique des versions
+  (audit, COD-06).
+
+### Supprimé
+
+- Maquettes et captures des versions 0.5.0 à 0.7.0-rc3 dans `docs/maquette/` (16 Mo, hors de l'archive
+  d'installation) : elles restent dans l'historique git. L'aperçu 0.2.1, origine des tracés d'icônes cités dans
+  `THIRD-PARTY-NOTICES.md`, est gardé (audit, COD-06).
+- Code mort : `accounts.directory.is_plaintext()` et `accounts.oidc.is_entra()`, qui ne servaient qu'aux tests, et
+  le paramètre inutilisé `occurrence_end` de `core.services.series.series_moment()` (audit, COD-09). Aucun
+  changement de comportement.
 
 ## [1.4.2] - 2026-12-18
 
