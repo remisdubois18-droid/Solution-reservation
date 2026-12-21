@@ -7,7 +7,9 @@ sont la seule source de vérité sur « qui voit quoi » et « qui modifie quoi 
 - Gestionnaire : voit et gère les professeurs de son périmètre.
 - Lecteur : voit les professeurs de son périmètre, ne modifie rien. Seule exception (version 0.7.0-rc3) : comme
   tout agent qui consulte un agenda, il peut y enregistrer un rendez-vous sur un créneau libre
-  (staff.actions.booking_create) ; le déplacer, le modifier ou l'annuler reste à qui gère l'agenda.
+  (staff.actions.booking_create) ; le déplacer, le modifier ou l'annuler reste à qui gère l'agenda. Depuis le
+  constat d'audit DRO-03, la case « saisir un rendez-vous » du profil (Profile.can_book, can_book) permet de la
+  retirer : consultation seule.
 - Professeur : gère son agenda et ceux qu'on lui a confiés en plus
   (habilitation supplémentaire). Il voit tous les agendas si « Tous les
   professeurs » est coché (réglage par défaut) ; sinon seulement le sien,
@@ -117,6 +119,8 @@ def profile_within(profile, reference):
         if LEVEL_RANK.get(getattr(profile, field), 0) > LEVEL_RANK.get(getattr(reference, field), 0):
             return False
     if profile.bulk_cancel and not reference.bulk_cancel:
+        return False
+    if profile.can_book and not reference.can_book:
         return False
     if AGENDAS_RANK.get(profile.agendas, 1) > AGENDAS_RANK.get(reference.agendas, 1):
         return False
@@ -276,6 +280,15 @@ def can_bulk_cancel(user):
     """Annuler plusieurs rendez-vous en une fois (sur les agendas dont il gère les rendez-vous)."""
     profile = profile_of(user) if _active(user) else None
     return profile is not None and profile.bookings == Level.WRITE and profile.bulk_cancel
+
+
+def can_book(user):
+    """Saisir un rendez-vous sur un créneau libre d'un agenda qu'il consulte (staff.actions.booking_create). Constat
+    d'audit DRO-03 : un profil en Lecture peut être limité à la consultation (case du profil décochée)."""
+    profile = profile_of(user) if _active(user) else None
+    if profile is None or profile.bookings == Level.NONE:
+        return False
+    return profile.is_admin or profile.bookings == Level.WRITE or profile.can_book
 
 
 class PermissionSnapshot:

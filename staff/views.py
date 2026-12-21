@@ -148,8 +148,9 @@ def agenda(request):
             monday,
             now,
             can_manage=can_plan_single,
-            # Tout agenda consulté : un clic sur un créneau libre ouvre la saisie d'un rendez-vous (version 0.7.0-rc3).
-            can_book=True,
+            # Tout agenda consulté : un clic sur un créneau libre ouvre la saisie d'un rendez-vous (version 0.7.0-rc3),
+            # sauf pour un profil en consultation seule (constat d'audit DRO-03).
+            can_book=permissions.can_book(user),
             agenda_url=full_path,
             show_teacher=False,
             settings=request._resco_site,
@@ -242,7 +243,8 @@ def agenda(request):
     booking_url = new_booking_url(snapshot, single, monday, today, full_path)
     # « Nouveau rendez-vous » : pour tout agenda consulté (version 0.7.0-rc3) ; le menu « Ajouter ou modifier » ne le
     # reprend que pour qui gère un agenda affiché (ses autres entrées lui sont réservées).
-    can_create = any(t.active for t in teachers)
+    # Constat d'audit DRO-03 : sauf pour un profil en consultation seule (case « saisir un rendez-vous » décochée).
+    can_create = permissions.can_book(user) and any(t.active for t in teachers)
     can_manage_create = any(t.active and t.pk in snapshot.managed for t in teachers)
     # Catégories : pour qui gère un agenda, et pour l'administrateur même avant le premier professeur (catégories
     # communes, staff/categories.py).
@@ -534,7 +536,7 @@ def bookings(request):
         "next_url": f"{base}?{query_string(page=page.next_page_number())}" if page.has_next() else "",
         "next_qs": urlencode({"next": full_path}),
         "show_contacts_column": snapshot.scope != StaffUser.ContactsScope.NONE,
-        "can_create": any(t.active for t in teachers),
+        "can_create": permissions.can_book(request.user) and any(t.active for t in teachers),
         "can_bulk_cancel": permissions.can_bulk_cancel(request.user),
     }
     return render(request, "staff/bookings.html", context)

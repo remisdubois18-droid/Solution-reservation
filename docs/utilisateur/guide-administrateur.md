@@ -404,7 +404,7 @@ le profil DPO (aucun compte ne l'a au départ) :
 | **Administrateur** | Tous les droits, y compris ce qui n'est qu'à lui : profils, comptes d'administrateur et de DPO, textes du site, sécurité des connexions, « Voir comme », export complet. |
 | **Gestionnaire** | Tous les agendas (rendez-vous, disponibilités, rapports), les professeurs (ajouter, modifier, retirer, supprimer), les comptes des agents (créer, modifier, désactiver, supprimer, aider) et les réglages du site, e-mails et adresses bloquées. Il voit les comptes d'administrateur et de DPO sans pouvoir y toucher, ne touche pas à son propre compte et ne donne jamais un profil qui a plus de droits que le sien. Ni textes du site, ni profils, ni données personnelles. |
 | **Professeur** | Modifie son agenda ; consulte ceux de ses collègues, tous ou ceux choisis dans son compte, et peut y réserver un créneau libre. |
-| **Lecteur** | Consulte tout en lecture (agendas, statistiques, fiches des professeurs) et peut réserver un créneau libre. |
+| **Lecteur** | Consulte tout en lecture (agendas, statistiques, fiches des professeurs) et peut réserver un créneau libre. Pour une consultation seule (accueil, contrôle interne, remplaçant), créez un profil en Lecture avec « Saisir un rendez-vous sur un créneau libre » sur Non. |
 | **DPO** | Délégué à la protection des données : demandes des familles (copie, effacement), fiche d'un inscrit, anonymisation, conservation des données, informations aux familles, journal des consultations. Ni agenda, ni réservations, ni rapports, ni journal de sécurité ; toutes les coordonnées. Seul un administrateur crée ou modifie un compte DPO. |
 
 Vous pouvez renommer ces profils, changer leurs réglages ou en créer d'autres (par exemple « Accueil » : rendez-vous
@@ -448,7 +448,7 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 **Rendez-vous des familles**
 
 - Aucun accès : Ni agenda, ni liste des rendez-vous, ni disponibilités : la personne ne travaille que dans l'administration (par exemple le DPO).
-- Lecture : Voir les rendez-vous (agenda, liste, fiche) et réserver un créneau libre, comme le ferait une famille.
+- Lecture : Voir les rendez-vous (agenda, liste, fiche), et réserver un créneau libre comme le ferait une famille si « Saisir un rendez-vous sur un créneau libre » est sur Oui.
 - Modification : En plus : modifier, déplacer, annuler un rendez-vous et noter la présence.
 
 **Disponibilités**
@@ -465,6 +465,11 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 - Oui : Annulation en masse, sur les agendas où il modifie les rendez-vous.
 - Non : Les rendez-vous s'annulent un par un.
+
+**Saisir un rendez-vous sur un créneau libre**
+
+- Oui : Bouton « Nouveau rendez-vous » sur les agendas qu'il voit. Toujours Oui avec les rendez-vous en Modification.
+- Non : Consultation seule (accueil, contrôle interne, remplaçant) : ni bouton, ni saisie. Toujours Non sans accès aux rendez-vous.
 
 **Coordonnées des familles**
 

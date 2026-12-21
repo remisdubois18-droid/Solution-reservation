@@ -90,6 +90,8 @@ def widened_rights(form, profile):
             gains.append(field)
     if data.get("bulk_cancel") and not profile.bulk_cancel:
         gains.append("bulk_cancel")
+    if data.get("can_book") and not profile.can_book:
+        gains.append("can_book")
     if data.get("agendas") == Profile.Agendas.SEEN and profile.agendas == Profile.Agendas.OWN:
         gains.append("agendas")  # « Le sien » → « Tous ceux qu'il voit » : il modifie tous les agendas qu'il voit
     if SCOPES.get(data.get("contacts_scope"), 0) > SCOPES.get(profile.contacts_scope, 0):
