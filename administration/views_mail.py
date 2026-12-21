@@ -100,13 +100,14 @@ def mail_kind_label(kind):
     return MAIL_KIND_LABELS.get(kind, kind)
 
 
-def mail_row(email, can_see_families, now=None):
+def mail_row(email, can_see_families, now=None, context=None):
     """Un message prêt à afficher.
 
     L'adresse d'une famille (et toute trace de cette adresse dans le message d'erreur du serveur de
     messagerie) n'est montrée qu'à l'administrateur qui a le droit « Toutes les coordonnées ».
     `stale` : pour un message pas encore parti, la raison pour laquelle il ne partira plus (rendez-vous annulé ou
     passé, message plus récent, adresse corrigée…), ou "" s'il peut partir.
+    `context` : notification_services.skip_context, lu une fois pour toute la page (audit MET-06) ; None : lu ici.
     """
     # Par défaut (type inconnu compris), l'adresse est masquée : seules celles des agents et des
     # professeurs, que l'administrateur gère lui-même, sont toujours visibles.
@@ -116,7 +117,7 @@ def mail_row(email, can_see_families, now=None):
         error = re.sub(re.escape(email.to_address), "[adresse masquée]", error, flags=re.IGNORECASE)
     stale = ""
     if email.status in (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED):
-        stale = notification_services.skip_reason(email, now or timeutils.now()) or ""
+        stale = notification_services.skip_reason(email, now or timeutils.now(), context) or ""
     unsent = email.status in (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED)
     return {
         "mail": email,
@@ -154,7 +155,7 @@ def mail_queue(request):
     form = MailFilterForm(request.GET)
     state = form.cleaned_data["state"] if form.is_valid() else TODO_STATE
     now = timeutils.now()
-    emails = OutboundEmail.objects.select_related("booking")
+    emails = OutboundEmail.objects.select_related("booking__teacher")
     if state == TODO_STATE:
         emails = emails.filter(todo_filter(now))
     elif state != ALL_STATE:
@@ -167,7 +168,9 @@ def mail_queue(request):
         {"value": value, "label": label, "count": totals[value] if value in totals else counts.get(value, 0)}
         for value, label in MailFilterForm.STATES
     ]
-    rows = [mail_row(email, can_see_families, now) for email in page_obj]
+    # Ce dont skip_reason a besoin, lu une fois pour toute la page (audit MET-06), pas une fois par ligne.
+    context = notification_services.skip_context(page_obj)
+    rows = [mail_row(email, can_see_families, now, context) for email in page_obj]
     record_family_addresses(request, rows)
     return page(
         request,

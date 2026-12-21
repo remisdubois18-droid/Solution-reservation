@@ -83,7 +83,7 @@ def rebook_slot(booking, now):
     if not teacher.active or booking.starts_at <= now:
         return None
     return availability.find_slot(
-        teacher, booking.starts_at, now=now, include_replaceable=booking.priority_answer == "yes"
+        teacher, booking.starts_at, now=now, include_replaceable=booking.priority_answer == "yes", for_family=True
     )
 
 

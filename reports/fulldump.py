@@ -267,6 +267,7 @@ SETTINGS_FIELDS = [
     "booking_horizon_days",
     "reminder_hours",
     "family_cutoff_hours",
+    "public_min_notice_hours",
     "max_active_bookings_per_email",
     "retention_months",
     "log_retention_months",

@@ -292,6 +292,7 @@ def free_slot_for(booking, starts_at, now, site_settings):
         exclude_booking_id=booking.pk,
         settings=site_settings,
         include_replaceable=True,
+        for_family=True,
     )
 
 
@@ -403,6 +404,7 @@ def move(request, link):
         exclude_booking_id=booking.pk,
         settings=site_settings,
         include_replaceable=True,
+        for_family=True,
     )
     free_by_day = {
         day: [slot for slot in slots if slot.starts_at != booking.starts_at] for day, slots in free_by_day.items()

@@ -1279,6 +1279,8 @@ SETTINGS_SUBJECTS = (
         "délai des créneaux prioritaires.",
         [
             "booking_horizon_days",
+            # Délai minimal avant un rendez-vous réservé en ligne (audit MET-03) : 0 par défaut, aucun délai.
+            "public_min_notice_hours",
             "family_cutoff_hours",
             "max_active_bookings_per_email",
             # Confirmation par e-mail (désactivée par défaut) : le professeur n'est prévenu qu'à la confirmation.
@@ -1374,6 +1376,16 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         max_value=50,
         help_text=(
             "0 signifie sans limite\u00a0: c'est le réglage conseillé, car une famille peut avoir plusieurs enfants."
+        ),
+    )
+    public_min_notice_hours = forms.IntegerField(
+        label="Délai minimal avant un rendez-vous réservé en ligne (heures)",
+        min_value=0,
+        max_value=720,
+        required=False,
+        help_text=(
+            "Une famille ne peut pas réserver en ligne un rendez-vous qui commence dans moins de N heures "
+            "(0 ou laissé vide\u00a0: aucun délai)."
         ),
     )
     family_cutoff_hours = forms.IntegerField(
@@ -1534,6 +1546,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "libéré automatiquement. Freine les robots et les fausses adresses. Sans effet sur les rendez-vous "
             "saisis par un agent."
         ),
+        "public_min_notice_hours": (
+            "Par exemple 2\u00a0: à 14\u00a0h, le premier créneau proposé en ligne commence à 16\u00a0h. "
+            "S'applique aussi quand la famille déplace son rendez-vous en ligne. Les agents peuvent toujours saisir "
+            "un rendez-vous plus proche."
+        ),
         "confirmation_minutes": (
             "1440\u00a0minutes font 24\u00a0heures. Le délai ne va jamais au-delà du début du rendez-vous."
         ),
@@ -1609,6 +1626,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "contact_phone",
             "booking_horizon_days",
             "max_active_bookings_per_email",
+            "public_min_notice_hours",
             "family_cutoff_hours",
             "reminder_hours",
             "retention_months",
@@ -1756,6 +1774,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         """Champ laissé vide : la valeur conseillée (30 minutes)."""
         value = self.cleaned_data.get("confirmation_minutes")
         return 30 if value is None else value
+
+    def clean_public_min_notice_hours(self):
+        """Champ laissé vide : aucun délai (0), le comportement d'avant ce réglage."""
+        value = self.cleaned_data.get("public_min_notice_hours")
+        return 0 if value is None else value
 
     def clean_priority_replace_hours(self):
         """Champ laissé vide : la valeur proposée par défaut (48 heures)."""

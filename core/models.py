@@ -1314,6 +1314,13 @@ class SiteSettings(models.Model):
     max_active_bookings_per_email = models.PositiveSmallIntegerField(
         "rendez-vous à venir par e-mail (0 = sans limite)", default=0
     )
+    # Délai minimal entre une réservation EN LIGNE (famille) et le début du rendez-vous (audit MET-03). 0 : aucun
+    # délai, comportement d'avant ce réglage. Les agents gardent la saisie libre.
+    public_min_notice_hours = models.PositiveSmallIntegerField(
+        "délai minimal avant un rendez-vous réservé en ligne (heures, 0 = aucun)",
+        default=0,
+        validators=[MaxValueValidator(720)],
+    )
     retention_months = models.PositiveSmallIntegerField(
         "conservation des données personnelles après le rendez-vous (mois)",
         default=12,

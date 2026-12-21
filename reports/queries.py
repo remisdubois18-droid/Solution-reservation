@@ -269,6 +269,12 @@ def occupancy_rows(filters, now):
         timeutils.day_bounds(filters.last_day)[1],
     )
 
+    # Horaires, ouvertures/fermetures et rendez-vous de tous les professeurs : trois requêtes en tout, et non trois par
+    # professeur (audit MET-06).
+    calendar = availability.teachers_calendar_data(
+        [teacher.pk for teacher in teachers], filters.first_day, filters.last_day
+    )
+
     rows = []
     for teacher in teachers:
         free = defaultdict(int)
@@ -280,6 +286,7 @@ def occupancy_rows(filters, now):
             enforce_horizon=False,
             settings=site,
             personal_blocks=personal.get(teacher.pk, []),
+            **calendar[teacher.pk],
         )
         for day, slots in slots_by_day.items():
             free[timeutils.monday_of(day)] += len(slots)

@@ -238,6 +238,9 @@ def free_slots_by_day(
     include_personal=False,
     personal_blocks=None,
     rules=None,
+    for_family=False,
+    exceptions=None,
+    busy=None,
 ):
     """Créneaux libres de first_day à last_day inclus : {date: [Slot, …]}.
 
@@ -256,6 +259,12 @@ def free_slots_by_day(
     `rules` : horaires habituels à utiliser au lieu de ceux de la base (WeeklyAvailability, enregistrés ou non) : sert à
     calculer, sans rien écrire, ce que donneraient des horaires habituels pas encore enregistrés
     (weekly_duration_changes). None : ils sont lus ici.
+    `for_family` : créneaux proposés à une famille (réservation ou déplacement en ligne). Le délai minimal avant un
+    rendez-vous réservé en ligne (SiteSettings.public_min_notice_hours, audit MET-03) s'applique alors : un créneau
+    qui commence plus tôt n'est pas proposé. 0 (par défaut) : aucun délai. Les agents gardent la saisie libre.
+    `exceptions` et `busy` : ouvertures/fermetures (AvailabilityException) et rendez-vous de CE professeur déjà lus
+    pour toute la période (teachers_calendar_data, une requête pour plusieurs professeurs : rapport « Remplissage »,
+    audit MET-06) ; `busy` sous la forme de busy_values. None : ils sont lus ici.
     """
     now = now or timeutils.now()
     settings = settings or SiteSettings.load()
@@ -266,18 +275,18 @@ def free_slots_by_day(
 
     if rules is None:
         rules = list(WeeklyAvailability.objects.filter(teacher=teacher).order_by("weekday", "start_time"))
-    exceptions = list(
-        AvailabilityException.objects.filter(
-            teacher=teacher, starts_at__lt=range_end, ends_at__gt=range_start
+    if exceptions is None:
+        exceptions = list(
+            AvailabilityException.objects.filter(
+                teacher=teacher, starts_at__lt=range_end, ends_at__gt=range_start
+            )
         )
-    )
-    # Rendez-vous qui occupent leur créneau : ni annulés, ni demandes prioritaires à confirmer (Booking.CLAIM).
-    busy = list(
-        Booking.objects.filter(teacher=teacher, starts_at__lt=range_end, ends_at__gt=range_start)
-        .exclude(status__in=Booking.FREEING_STATUSES)
-        .exclude(pk=exclude_booking_id)
-        .values_list("starts_at", "ends_at", "pk", "priority_answer", "status", "anonymized_at")
-    )
+    if busy is None:
+        busy = list(
+            busy_values(Booking.objects.filter(teacher=teacher, starts_at__lt=range_end, ends_at__gt=range_start))
+        )
+    if exclude_booking_id is not None:
+        busy = [item for item in busy if item[2] != exclude_booking_id]
     # Créneaux personnels « Bloquer les réservations » : leurs heures ne sont pas proposées aux familles. Une simple
     # note (non bloquante) ne change rien aux créneaux.
     if personal_blocks is None:
@@ -301,6 +310,10 @@ def free_slots_by_day(
     busy = _by_day(busy, first_day, last_day)
 
     horizon_day = timeutils.local_today(now) + dt.timedelta(days=settings.booking_horizon_days)
+    # Premier début possible : juste après maintenant, ou après le délai minimal pour une famille (MET-03).
+    earliest = now
+    if for_family and settings.public_min_notice_hours:
+        earliest = now + dt.timedelta(hours=settings.public_min_notice_hours)
 
     result = {}
     day = first_day
@@ -325,7 +338,8 @@ def free_slots_by_day(
                 cursor = start
                 while cursor + step <= end:
                     candidate_end = cursor + step
-                    if cursor > now and not any(_overlaps(cursor, candidate_end, s, e) for s, e in day_closures):
+                    closed = any(_overlaps(cursor, candidate_end, s, e) for s, e in day_closures)
+                    if cursor > now and cursor >= earliest and not closed:
                         personal_here = tuple(
                             item[2] for item in day_personal if _overlaps(cursor, candidate_end, item[0], item[1])
                         )
@@ -343,6 +357,41 @@ def free_slots_by_day(
         result[day] = sorted(slots, key=lambda slot: slot.starts_at.astimezone(dt.timezone.utc))
         day += dt.timedelta(days=1)
     return result
+
+
+def busy_values(bookings):
+    """Rendez-vous qui occupent leur créneau, dans la forme attendue par free_slots_by_day (`busy`) : ni annulés, ni
+    demandes prioritaires à confirmer (Booking.CLAIM). (début, fin, identifiant, réponse prioritaire, statut,
+    anonymisé le)."""
+    return bookings.exclude(status__in=Booking.FREEING_STATUSES).values_list(
+        "starts_at", "ends_at", "pk", "priority_answer", "status", "anonymized_at"
+    )
+
+
+def teachers_calendar_data(teacher_ids, first_day, last_day):
+    """Horaires habituels, ouvertures/fermetures et rendez-vous de plusieurs professeurs sur une période, lus en TROIS
+    requêtes en tout (audit MET-06 : le rapport « Remplissage » en faisait trois par professeur).
+
+    Renvoie {identifiant du professeur: {"rules": […], "exceptions": […], "busy": […]}}, à passer tel quel à
+    free_slots_by_day (rules=…, exceptions=…, busy=…). Un professeur sans rien a des listes vides.
+    """
+    range_start, _ = timeutils.day_bounds(first_day)
+    _, range_end = timeutils.day_bounds(last_day)
+    data = {pk: {"rules": [], "exceptions": [], "busy": []} for pk in teacher_ids}
+    rules = WeeklyAvailability.objects.filter(teacher_id__in=teacher_ids).order_by("weekday", "start_time")
+    for rule in rules:
+        data[rule.teacher_id]["rules"].append(rule)
+    exceptions = AvailabilityException.objects.filter(
+        teacher_id__in=teacher_ids, starts_at__lt=range_end, ends_at__gt=range_start
+    )
+    for exception in exceptions:
+        data[exception.teacher_id]["exceptions"].append(exception)
+    bookings = Booking.objects.filter(teacher_id__in=teacher_ids, starts_at__lt=range_end, ends_at__gt=range_start)
+    for teacher_id, *values in busy_values(bookings).values_list(
+        "teacher_id", "starts_at", "ends_at", "pk", "priority_answer", "status", "anonymized_at"
+    ):
+        data[teacher_id]["busy"].append(tuple(values))
+    return data
 
 
 def merge_ranges(ranges):

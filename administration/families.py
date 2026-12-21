@@ -18,6 +18,9 @@ import datetime as dt
 import unicodedata
 from dataclasses import dataclass, field
 
+from django.contrib.postgres.aggregates import ArrayAgg
+from django.db.models import Count, Func, IntegerField, Max, Min, Q
+
 from administration import privacy
 from core import francais, timeutils
 from core.models import Booking, FamilyRequest, SiteSettings
@@ -97,26 +100,46 @@ class FamilyRow:
 def family_rows(now=None):
     """Les familles qui ont au moins un rendez-vous non anonymisé, rangées par nom de l'élève.
 
-    Une seule requête ; aucune coordonnée n'est lue (la liste n'en montre pas : rien au journal des consultations).
+    Une seule requête, regroupée en SQL (audit MET-06) : une ligne par élève d'une famille (adresse, prénom, nom tels
+    qu'écrits), avec ses nombres et ses dates, et non plus une ligne par rendez-vous ; la page garde toutes les
+    fiches, car la recherche par nom se fait dans le navigateur (admin.js). Aucune coordonnée n'est montrée (rien au
+    journal des consultations) ; l'adresse ne sert qu'à regrouper.
     """
     now = now or timeutils.now()
-    rows = {}
-    bookings = (
+    upcoming = Q(status__in=ERASURE_UPCOMING_STATUSES, ends_at__gt=now)  # même règle que _is_upcoming
+    groups = (
         Booking.objects.filter(anonymized_at__isnull=True)
-        .order_by("-starts_at", "-pk")
-        .values_list("pk", "email", "student_first_name", "student_last_name", "starts_at", "ends_at", "status")
+        .values("email", "student_first_name", "student_last_name")
+        .annotate(
+            total=Count("pk"),
+            upcoming=Count("pk", filter=upcoming),
+            next_start=Min("starts_at", filter=upcoming),
+            last_start=Max("starts_at", filter=Q(starts_at__lte=now) & ~upcoming),
+            latest_start=Max("starts_at"),
+            # Rendez-vous le plus récent de l'élève (début, puis numéro) : (ARRAY_AGG(… ORDER BY …))[1].
+            latest_pk=Func(
+                ArrayAgg("pk", order_by=("-starts_at", "-pk")),
+                template="(%(expressions)s)[1]",
+                output_field=IntegerField(),
+            ),
+        )
+        .order_by()
     )
-    for pk, email, first_name, last_name, starts_at, ends_at, status in bookings.iterator(chunk_size=2000):
-        row = rows.get(email)
+    # Du plus récent au plus ancien, comme l'ancien parcours rendez-vous par rendez-vous : le premier élève vu d'une
+    # famille est celui de son rendez-vous le plus récent, qui désigne la fiche.
+    ordered = sorted(groups, key=lambda group: (group["latest_start"], group["latest_pk"]), reverse=True)
+    rows = {}
+    for group in ordered:
+        row = rows.get(group["email"])
         if row is None:
-            row = rows[email] = FamilyRow(pk=pk)
-        row.add_student(first_name, last_name)
-        row.total += 1
-        if _is_upcoming(status, ends_at, now):
-            row.upcoming += 1
-            row.next_start = starts_at  # parcours du plus récent au plus ancien : le dernier vu est le plus proche
-        elif starts_at <= now and row.last_start is None:
-            row.last_start = starts_at
+            row = rows[group["email"]] = FamilyRow(pk=group["latest_pk"])
+        row.add_student(group["student_first_name"], group["student_last_name"])
+        row.total += group["total"]
+        row.upcoming += group["upcoming"]
+        if group["next_start"] is not None and (row.next_start is None or group["next_start"] < row.next_start):
+            row.next_start = group["next_start"]
+        if group["last_start"] is not None and (row.last_start is None or group["last_start"] > row.last_start):
+            row.last_start = group["last_start"]
     return sorted(rows.values(), key=lambda row: row.sort_key)
 
 

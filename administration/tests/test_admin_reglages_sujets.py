@@ -29,6 +29,7 @@ CHANGED = {
     "booking_horizon_days": "60",
     "max_active_bookings_per_email": "4",
     "family_cutoff_hours": "12",
+    "public_min_notice_hours": "2",
     "require_email_confirmation": "on",
     "confirmation_minutes": "45",
     "reminder_hours": "12",
@@ -69,8 +70,8 @@ class SubjectsTests(AdminTestCase):
     def test_chaque_reglage_dans_un_seul_sujet_et_les_27_reglages_couverts(self):
         names = [name for subject in SETTINGS_SUBJECTS for name in subject.fields]
         # 29 en version 0.7.0-rc1, moins les trois cases du lien avec Outlook (retiré), plus le responsable du
-        # traitement (version 0.7.0-rc5).
-        self.assertEqual(len(names), 27)
+        # traitement (version 0.7.0-rc5), plus le délai minimal avant un rendez-vous réservé en ligne (audit MET-03).
+        self.assertEqual(len(names), 28)
         self.assertFalse(set(RETIRED) & set(names))
         self.assertFalse(set(RETIRED) & set(SiteSettingsForm.Meta.fields))
         self.assertEqual(sorted(names), sorted(SiteSettingsForm.Meta.fields))

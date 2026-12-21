@@ -91,7 +91,7 @@ def rebook_url(request, booking, now):
     if booking.starts_at > now:
         # Demande prioritaire expirée : le créneau peut encore être occupé par un rendez-vous « Non » remplaçable.
         slot = availability.find_slot(
-            teacher, booking.starts_at, now=now, include_replaceable=booking.priority_answer == "yes"
+            teacher, booking.starts_at, now=now, include_replaceable=booking.priority_answer == "yes", for_family=True
         )
         if slot is not None:
             return url_for(request, "booking_form", {"debut": slot.iso}, teacher_id=teacher.pk)

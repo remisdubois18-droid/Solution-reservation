@@ -354,10 +354,16 @@ def cancel_teacher_schedule_notices(booking_ids, reason=CANCELLED_BOOKING_REASON
     return cancel_unsent(notices, reason)
 
 
-def superseded(email):
-    """Vrai si un message plus récent du même rendez-vous rend `email` faux (qu'il soit parti, en file ou annulé)."""
+def superseded(email, siblings=None):
+    """Vrai si un message plus récent du même rendez-vous rend `email` faux (qu'il soit parti, en file ou annulé).
+
+    `siblings` : messages des mêmes rendez-vous déjà lus (superseding_candidates, une requête pour toute une page de
+    la liste « E-mails », audit MET-06) ; None : une requête ici. Même règle dans les deux cas (_same_recipient).
+    """
     if email.booking_id is None:
         return False
+    if siblings is not None:
+        return any(_newer_same_recipient(email, other) for other in siblings.get(email.booking_id, ()))
     if email.kind == TEACHER_EVENT_KIND:
         newer = _same_recipient(email)
     else:
@@ -366,6 +372,37 @@ def superseded(email):
             return False
         newer = _same_recipient(email).filter(kind__in=kinds)
     return newer.filter(pk__gt=email.pk).exists()
+
+
+def superseding_candidates(emails):
+    """Messages des rendez-vous de `emails` qui peuvent en rendre un faux (plus récents que le plus ancien d'entre eux),
+    lus en UNE requête : {identifiant du rendez-vous: [OutboundEmail (pk, booking_id, kind, to_address, dedupe_key)]}.
+    À passer à superseded(…, siblings=…)."""
+    emails = [email for email in emails if email.booking_id is not None]
+    if not emails:
+        return {}
+    siblings = {}
+    rows = OutboundEmail.objects.filter(
+        booking_id__in={email.booking_id for email in emails}, pk__gt=min(email.pk for email in emails)
+    ).only("pk", "booking_id", "kind", "to_address", "dedupe_key")
+    for row in rows:
+        siblings.setdefault(row.booking_id, []).append(row)
+    return siblings
+
+
+def _newer_same_recipient(email, other):
+    """Même règle que superseded avec _same_recipient, en Python sur un message déjà lu."""
+    if other.pk <= email.pk or other.booking_id != email.booking_id:
+        return False
+    if email.kind != TEACHER_EVENT_KIND:
+        return other.kind in superseding_kinds(email.kind)
+    if other.kind != TEACHER_EVENT_KIND or other.to_address.lower() != email.to_address.lower():
+        return False
+    match = re.fullmatch(r"teacher:[a-z_]+:\d+:(\d+):v\d+", email.dedupe_key)
+    if match:
+        pattern = rf"teacher:[a-z_]+:{email.booking_id}:({match.group(1)}:)?v[0-9]+"
+        return re.fullmatch(pattern, other.dedupe_key or "") is not None
+    return True
 
 
 # ---------------------------------------------------------------------------

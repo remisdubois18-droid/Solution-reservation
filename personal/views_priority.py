@@ -140,6 +140,7 @@ def choose(request, link):
             now=now,
             settings=site_settings,
             include_replaceable=True,
+            for_family=True,
         )
         if chosen is None:
             messages.error(request, TAKEN_MESSAGE)
@@ -159,6 +160,7 @@ def choose(request, link):
         now=now,
         settings=site_settings,
         include_replaceable=True,
+        for_family=True,
     )
     selected_day = chosen_day
     if selected_day is None:
