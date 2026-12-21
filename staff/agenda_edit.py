@@ -775,6 +775,7 @@ def build_moment_actions(
     bookings = list(
         Booking.objects.filter(teacher=teacher, starts_at__lt=day_end, ends_at__gt=day_start)
         .exclude(status__in=Booking.FREEING_STATUSES)
+        .exclude(anonymized_at__isnull=False)  # plus de date réelle (audit RGP-06)
         .defer("email", "phone")
         .order_by("starts_at", "pk")
     )

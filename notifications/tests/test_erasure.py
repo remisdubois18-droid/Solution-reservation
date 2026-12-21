@@ -92,10 +92,10 @@ class ErasureTests(TestCase):
     def test_commande(self):
         booking = self._past_booking()
         out = StringIO()
-        call_command("erase_personal_data", "--reference", booking.reference, stdout=out)
+        call_command("erase_personal_data", "--dossier", "DEM-1", "--reference", booking.reference, stdout=out)
         self.assertIn("Rendez-vous anonymisés : 1", out.getvalue())
         with self.assertRaises(CommandError):
-            call_command("erase_personal_data", "--reference", booking.reference, stdout=out)
+            call_command("erase_personal_data", "--dossier", "DEM-1", "--reference", booking.reference, stdout=out)
 
     def test_journal_sans_donnees_personnelles(self):
         from core.models import SecurityEvent

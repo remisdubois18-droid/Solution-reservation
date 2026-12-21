@@ -101,7 +101,34 @@ ouverte en GET reçoit la page 405 en français au lieu d'une page vide) → vue
   `deploy/systemd/resco-purge.timer`). Si l'heure du minuteur change, changez aussi `PURGE_TIME` ; un test compare la
   date affichée au retrait effectif.
 - **Reçus** (`PrivacyRequest`) : jamais purgés automatiquement ; ni nom ni coordonnée, mais des données pseudonymes
-  (numéro de dossier, références).
+  (numéro de dossier, références d'origine). La commande `erase_personal_data` exige `--dossier` et crée le même reçu
+  que la page (`PrivacyRequest.COMMAND_LABEL` comme auteur ; numéro vérifié par
+  `administration.forms_rgpd.normalize_request_number`, la règle de la page) ; elle affiche les références d'origine,
+  même avec `-v 0` (audit RGP-12).
+- **Anonymisation** (`notifications.services._anonymize_booking`, puis `_blur_booking`, audit RGP-06) : en plus des
+  noms et coordonnées, la référence est remplacée par une valeur aléatoire qui commence par `0`
+  (`ANONYMIZED_REFERENCE_PREFIX`, chiffre absent des références ordinaires), le début est ramené au premier jour du
+  mois à 0 h (durée gardée) ; l'annulation, la confirmation et son échéance, la modification et l'anonymisation au
+  premier jour de leur mois (le jour de l'anonymisation redonnerait celui du rendez-vous) ; la création au jour ;
+  clé anti-double envoi vidée, rappels d'agenda supprimés, numéro du rendez-vous et IP retirés des actions de la
+  famille au journal de sécurité ; l'historique est réduit à la ligne « anonymisé », plus la dernière
+  annulation et l'expiration (type et auteur seulement, pour les rapports : `KEPT_EVENT_ACTIONS`) ; le lien
+  `replaced_by` est rompu dans les deux sens. `report.references` garde la référence d'ORIGINE (reçu, rejeu après une
+  restauration). La contrainte `booking_no_overlap` laisse de côté les rendez-vous anonymisés
+  (`core.0039_anonymisation_hors_contrainte_de_chevauchement`, dont le retour arrière garde la nouvelle contrainte en
+  base) ; un rendez-vous à venir effacé à la demande garde ses dates 24 h (préfixe `1`, `DEFERRED_REFERENCE_PREFIX`,
+  pour le récapitulatif du professeur) ; la grille de l'agenda et la page d'une journée ne
+  les dessinent plus (plus de date réelle). Un rendez-vous anonymisé par une version antérieure (référence sans `0`)
+  est repris une fois par la purge de nuit (`_reinforce_old_anonymizations`). **Ne relisez jamais l'heure ou la
+  référence d'un rendez-vous anonymisé** : elles ne sont plus celles d'origine.
+- **Demandes en attente et purge** (audit RGP-08) : la purge de nuit n'anonymise pas un rendez-vous qui porte une
+  `FamilyRequest` non traitée, ni les autres rendez-vous de la même adresse (`held_for_requests`, recontrôlé sous
+  le verrou du rendez-vous) ; « À traiter » le signale. L'effacement à la demande, lui, supprime la demande.
+- **Fermetures et créneaux ponctuels** (audit RGP-13) : supprimés par la purge de nuit quand ils sont terminés depuis
+  `SiteSettings.retention_months` mois, comme les créneaux personnels (`_delete_old_exceptions`).
+- **Lien personnel** (audit RGP-15) : `SiteSettings.personal_link_days` (vide par défaut : jusqu'à l'anonymisation) ;
+  `core.services.tokens.link_expired` est vérifié à l'ouverture du lien (`personal.views.open_link`) et à chaque
+  requête de la session (`find_session_link`).
 ### Durcissement technique (chantier F : CSP sans attribut `style`, sessions simultanées, journal d'erreurs nginx, ZAP)
 
 - **Aucun attribut `style` dans les pages** (la CSP n'a plus `style-src-attr 'unsafe-inline'`). Une valeur calculée
@@ -1432,9 +1459,11 @@ fiche par inscrit et les demandes des familles sur leurs données.
 - **Demandes des familles** : modèle `FamilyRequest` (`core/models.py`, `core.0032_demandes_des_familles`) ; service
   `core/services/family_requests.py` (`submit`, `pending`, `answer_by` : un mois, `mark_handled`,
   `handle_access_requests` appelé quand l'extrait est produit) ; page de la famille `personal/views_privacy.py` et
-  `personal/forms.py` (`PrivacyRequestForm`) ; e-mail aux administrateurs qui ont le droit « Toutes les coordonnées »
+  `personal/forms.py` (`PrivacyRequestForm`) ; e-mail à chaque compte qui peut traiter la demande
+  (`core.permissions.can_handle_privacy_requests` : « Données personnelles » en Modification et « Toutes les
+  coordonnées », donc le DPO et l'administrateur qui les a ; audit RGP-10)
   (`core/templates/emails/staff_family_request.txt`, sans nom ni coordonnée). Page « À traiter » :
-  `administration/todo.py` (élément `family_request` et nombre dans l'onglet, seulement pour ces administrateurs).
+  `administration/todo.py` (élément `family_request` et nombre dans l'onglet, seulement pour ces mêmes comptes).
   Tests : `personal/tests/test_demande_donnees.py`, `administration/tests/test_rgpd_demandes.py`.
 - **Page Confidentialité** : `core/templates/resco/privacy.html` et `_privacy_rights.html` (partie « Pour exercer vos
   droits » toujours ajoutée sous le texte de l'administrateur, contact du délégué toujours affiché) ; filtre
@@ -1890,8 +1919,17 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
 - **Réglages de la page « Paramètres »** (`SiteSettings`) : tout nouveau réglage va aussi dans
   `reports/fulldump.SETTINGS_FIELDS` (export complet ; `core/tests/test_integration_efg.py` le vérifie). Derniers
   ajoutés : `notification_domains`, `dpo_contact`, `accessibility_*` (déclaration d'accessibilité),
-  `blocklist_retention_months`. Les `outlook_*` (lien avec Outlook, retiré) y restent avec une valeur neutre
+  `blocklist_retention_months`, `personal_link_days`. Les `outlook_*` (lien avec Outlook, retiré) y restent avec une valeur neutre
   (`fulldump.RETIRED_SETTINGS`), sans être dans aucun sujet des Réglages.
+
+**Migrations qui changent des droits** (audit RGP-09)
+- Toute migration qui change les droits d'un compte (profil d'un compte, droits d'un profil, rôle, coordonnées,
+  agendas, textes du site) utilise `core.journal_droits.RightsJournal` : `snapshot()` avant les changements,
+  `record()` après, à l'aller comme au retour. Une ligne « Droits d'un compte modifiés par une mise à jour »
+  (`rights_migration`) est inscrite au journal de sécurité pour chaque compte touché, avec l'avant et l'après.
+  Exemple d'emploi dans la docstring du module ; test : `core/tests/test_journal_droits.py`. La migration
+  `core.0037_profils_administration` (version 1.4.0) l'a précédé : ses effets ne sont pas au journal, la revue des
+  gestionnaires revient à l'administrateur et au DPO.
 
 **Sécurité** (données de mineurs, service exposé sur Internet)
 - **CSRF** sur tout `POST` ; **aucune modification de données en `GET`**.

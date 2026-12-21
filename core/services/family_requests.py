@@ -5,12 +5,14 @@ ou leur effacement (personal/views_privacy.py). La demande :
 - vise la fiche de l'inscrit, c'est-à-dire tous les rendez-vous non anonymisés de la même adresse e-mail
   (notifications.services.erasure_queryset), comme la fiche de l'administration (administration/families.py) ;
 - n'est pas enregistrée deux fois : une demande du même type encore en attente pour la même fiche suffit ;
-- prévient par e-mail les administrateurs qui ont toutes les coordonnées, seuls à pouvoir la traiter. Le message ne
-  donne ni nom ni coordonnée : le type de demande, sa date, la date limite de réponse et l'adresse de l'administration.
+- prévient par e-mail les comptes qui peuvent la traiter (core.permissions.can_handle_privacy_requests : DPO,
+  administrateur qui a toutes les coordonnées). Le message ne donne ni nom ni coordonnée : le type de demande, sa
+  date, la date limite de réponse et l'adresse de l'administration.
 
 Elle est traitée par un administrateur (« Marquer comme traitée » sur la fiche), ou d'elle-même quand l'extrait des
 données de la fiche est produit (demande de copie). Une fois traitée, elle perd ses précisions (texte libre de la
-famille). Elle disparaît quand ses rendez-vous sont anonymisés, à la demande ou à la fin de la durée de conservation.
+famille). Elle disparaît quand son rendez-vous est anonymisé : par un effacement à la demande, ou par la purge de
+nuit à la fin de la durée de conservation, mais seulement une fois traitée (audit RGP-08 : la purge attend).
 """
 
 import calendar
@@ -20,7 +22,7 @@ import secrets
 from django.conf import settings
 from django.db import transaction
 
-from core import timeutils
+from core import permissions, timeutils
 from core.models import Booking, FamilyRequest, SiteSettings, StaffUser
 from core.services import mail
 
@@ -82,10 +84,13 @@ def submit(booking, kind, message="", now=None):
 
 
 def recipients():
-    """Administrateurs actifs qui ont toutes les coordonnées : ceux qui voient la rubrique et peuvent traiter."""
-    return StaffUser.objects.filter(
-        is_active=True, role=StaffUser.Role.ADMIN, contacts_scope=StaffUser.ContactsScope.ALL
-    ).order_by("pk")
+    """Comptes actifs qui peuvent traiter la demande : même règle que l'accès à la page (« Données personnelles des
+    familles » en Modification ET toutes les coordonnées : profil DPO, administrateur qui les a). Audit RGP-10 : le
+    profil DPO, qui n'est pas un profil d'administration, n'était jamais prévenu."""
+    users = StaffUser.objects.filter(is_active=True, contacts_scope=StaffUser.ContactsScope.ALL).select_related(
+        "profile"
+    )
+    return [user for user in users.order_by("pk") if permissions.can_handle_privacy_requests(user)]
 
 
 def _notify_administrators(request):

@@ -1326,7 +1326,13 @@ SETTINGS_SUBJECTS = (
         "donnees",
         "Conservation des données",
         "Combien de temps garder les données personnelles, les journaux et les adresses bloquées.",
-        ["retention_months", "log_retention_months", "access_log_retention_months", "blocklist_retention_months"],
+        [
+            "retention_months",
+            "personal_link_days",
+            "log_retention_months",
+            "access_log_retention_months",
+            "blocklist_retention_months",
+        ],
         lead=(
             "Les durées sont appliquées chaque nuit. Ne les changez qu'avec l'accord du délégué à la protection des "
             "données."
@@ -1406,6 +1412,16 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         max_value=120,
         help_text=(
             "Durée, après le rendez-vous, pendant laquelle les noms, e-mails et téléphones sont gardés (de 1 à 120)."
+        ),
+    )
+    personal_link_days = forms.IntegerField(
+        label="Validité du lien personnel après le rendez-vous (jours)",
+        min_value=1,
+        max_value=3660,
+        required=False,
+        help_text=(
+            "Le lien envoyé à la famille ne s'ouvre plus N jours après la fin du rendez-vous, de 1 à 3660 (laissé "
+            "vide : jusqu'à l'effacement des données)."
         ),
     )
     log_retention_months = forms.IntegerField(
@@ -1550,6 +1566,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "Passé ce délai, ils sont effacés\u00a0; les statistiques anonymes restent disponibles. À valider avec "
             "le délégué à la protection des données."
         ),
+        "personal_link_days": (
+            "Au-delà, la famille ne voit plus son rendez-vous en ligne et passe par le conservatoire, ou par le "
+            "délégué à la protection des données, pour exercer ses droits. À valider avec le délégué à la protection "
+            "des données."
+        ),
         "access_log_retention_months": (
             "Ce journal garde la trace des agents qui ont consulté les coordonnées des familles. À valider avec le "
             "délégué à la protection des données."
@@ -1630,6 +1651,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "accessibility_schema_url",
             "accessibility_plan_url",
             "priority_replace_hours",
+            "personal_link_days",
         ]
         labels = {
             "organization_name": "Nom de l'établissement",

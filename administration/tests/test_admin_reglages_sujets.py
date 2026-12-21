@@ -40,6 +40,7 @@ CHANGED = {
     "accessibility_schema_url": "https://www.exemple.fr/accessibilite",
     "accessibility_plan_url": "https://www.exemple.fr/plan",
     "retention_months": "24",
+    "personal_link_days": "30",
     "log_retention_months": "6",
     "access_log_retention_months": "6",
     "blocklist_retention_months": "6",
@@ -66,11 +67,11 @@ def values(site):
 
 
 class SubjectsTests(AdminTestCase):
-    def test_chaque_reglage_dans_un_seul_sujet_et_les_27_reglages_couverts(self):
+    def test_chaque_reglage_dans_un_seul_sujet_et_les_28_reglages_couverts(self):
         names = [name for subject in SETTINGS_SUBJECTS for name in subject.fields]
         # 29 en version 0.7.0-rc1, moins les trois cases du lien avec Outlook (retiré), plus le responsable du
-        # traitement (version 0.7.0-rc5).
-        self.assertEqual(len(names), 27)
+        # traitement (version 0.7.0-rc5), plus la validité du lien personnel (audit RGP-15).
+        self.assertEqual(len(names), 28)
         self.assertFalse(set(RETIRED) & set(names))
         self.assertFalse(set(RETIRED) & set(SiteSettingsForm.Meta.fields))
         self.assertEqual(sorted(names), sorted(SiteSettingsForm.Meta.fields))

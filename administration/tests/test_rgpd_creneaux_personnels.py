@@ -89,7 +89,7 @@ class PreviewPersonalSlotsTests(RgpdTestCase):
 class EraseCommandReminderTests(RgpdTestCase):
     def test_la_commande_rappelle_les_creneaux_personnels(self):
         out = io.StringIO()
-        call_command("erase_personal_data", reference=self.past.reference, stdout=out)
+        call_command("erase_personal_data", dossier="DEM-1", reference=self.past.reference, stdout=out)
         self.assertIn(
             "Les créneaux personnels de l'agenda ne sont pas modifiés : s'ils citent cette personne (titre ou note), "
             "corrigez-les ou supprimez-les depuis l'agenda.",

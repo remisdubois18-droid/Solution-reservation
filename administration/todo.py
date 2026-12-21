@@ -34,6 +34,7 @@ from core import permissions, timeutils
 from core.francais import de
 from core.models import OutboundEmail, SiteSettings, StaffUser, Teacher
 from core.services import family_requests
+from notifications import services as purge
 
 # Au-delà de ce nombre de comptes (ou de professeurs) d'une même sorte, les suivants sont résumés en une ligne qui mène
 # à la liste complète : la page reste courte même à l'installation (beaucoup d'invitations d'un coup).
@@ -191,6 +192,15 @@ def todo_items(request):
                     f"{late}\u00a0en retard (la plus ancienne attendait une réponse le {first})."
                     if late
                     else f"réponse au plus tard le {first} pour la plus ancienne."
+                )
+            # Audit RGP-08 : la purge de nuit n'anonymise pas un rendez-vous dont une demande attend ; elle le
+            # reprend après le traitement. On le dit, pour que la durée de conservation ne soit pas dépassée en
+            # silence.
+            held = purge.held_for_requests(now, _site(request)).count()
+            if held:
+                text += (
+                    f" La durée de conservation de {_plural(held, 'rendez-vous', 'rendez-vous')} est passée : "
+                    "l'anonymisation attend le traitement de la demande."
                 )
             items.append(
                 TodoItem(

@@ -1155,7 +1155,16 @@ agent a choisies pour lui seul et ses rappels ne sont pas exportés.
 notes, vus seulement des agents (voir le guide du professeur, « Créneaux personnels dans l'agenda »). Vous les voyez
 et les gérez dans tous les agendas. Ils sont supprimés automatiquement quand ils sont terminés depuis la durée
 « Conservation des données personnelles » (comme les rendez-vous anciens sont anonymisés). Le journal de sécurité
-note chaque ajout, modification et suppression (heures et blocage, jamais le titre ni la note).
+note chaque ajout, modification et suppression (heures et blocage, jamais le titre ni la note). Les **fermetures et
+créneaux ponctuels** terminés depuis la même durée sont supprimés de même ; dans leur motif, n'indiquez jamais la
+raison d'une absence (santé, vie privée).
+
+**Rendez-vous anonymisés** : ils ne gardent plus leur référence, leur jour ni leur heure (ramenés au premier jour du
+mois), ni leur historique. Ils ne sont plus dessinés dans l'agenda et restent comptés dans les rapports, **au mois** :
+un rapport par jour ou par semaine qui couvre une période anonymisée les compte tous le 1er du mois (ou dans la
+semaine qui le contient). Choisissez le regroupement par mois pour ces périodes. Un rendez-vous rattaché à une
+demande de la famille encore en attente (et les autres rendez-vous de la même adresse) n'est anonymisé qu'après le
+traitement de la demande : « À traiter » le signale.
 
 ## 6. Afficher la réservation sur le site de la ville
 
@@ -1289,11 +1298,14 @@ faits depuis sa date sont perdus, **et leurs reçus aussi** : c'est pourquoi le 
 être gardé **hors de l'application**, au dossier du délégué à la protection des données. Il liste les références des rendez-vous effacés, qui
 permettent de refaire l'effacement par référence ([sauvegarde-restauration.md](../exploitation/sauvegarde-restauration.md)).
 
-L'exploitant peut toujours effacer en ligne de commande, sur le serveur (même traitement, sans reçu dans l'interface) :
+L'exploitant peut toujours effacer en ligne de commande, sur le serveur (même traitement). Le numéro du dossier du
+délégué à la protection des données est obligatoire : la commande crée le même reçu que la page (visible dans la liste
+des demandes traitées, « traitée par : Commande erase_personal_data (serveur) ») et affiche les références d'origine,
+à garder au dossier pour refaire l'effacement après une restauration :
 
 ```
-resco-manage erase_personal_data --reference ABCD2345
-resco-manage erase_personal_data --email famille@exemple.fr [--cancel-future]
+resco-manage erase_personal_data --dossier DEM-2026-014 --reference ABCD2345
+resco-manage erase_personal_data --dossier DEM-2026-014 --email famille@exemple.fr [--cancel-future]
 ```
 
 ### 7.2 Répondre à une demande d'accès (extrait des données)

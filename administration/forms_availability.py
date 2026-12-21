@@ -340,6 +340,11 @@ def time_field(label, required=True, help_text=""):
     )
 
 
+# Audit RGP-13 : le motif d'une fermeture ou d'une ouverture est un texte libre, gardé jusqu'à la purge et recopié
+# dans l'e-mail aux familles quand une fermeture annule leurs rendez-vous.
+PRIVATE_REASON_WARNING = "N'indiquez pas la raison d'une absence (santé, vie privée)."
+
+
 def reason_field(help_text):
     return forms.CharField(
         label="Motif",
@@ -544,7 +549,9 @@ class OpeningForm(SlotDurationFieldsMixin, RepeatFieldsMixin, ItemLookFieldsMixi
     date = date_field("Date")
     start_time = time_field("Heure de début")
     end_time = time_field("Heure de fin")
-    reason = reason_field("Pour vous repérer dans la liste (200 caractères au plus).")
+    reason = reason_field(
+        "Pour vous repérer dans la liste (200 caractères au plus). " + PRIVATE_REASON_WARNING
+    )
     priority = forms.BooleanField(
         label="Créneaux prioritaires",
         required=False,
@@ -902,7 +909,7 @@ class ClosureForm(AccessibleFormMixin, forms.Form):
     end_time = time_field("Heure de fin", required=False)
     reason = reason_field(
         "200 caractères au plus. Si vous annulez des rendez-vous, "
-        "les familles verront ce motif dans l'e-mail."
+        "les familles verront ce motif dans l'e-mail. " + PRIVATE_REASON_WARNING
     )
 
     starts_at = None
