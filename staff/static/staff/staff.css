@@ -338,6 +338,15 @@
 .filter-bar select {
   font-size:.875rem;
 }
+/* Audit DES-06 : listes des filtres assez larges pour leurs libellés (« Tous les professeurs », « Tous les
+   rendez-vous », « Plus ancien d'abord ») ; la barre passe à la ligne au lieu de les couper. Sur téléphone, la règle
+   de deux champs par ligne (app.css) reste. */
+@media (min-width:521px) {
+  .internal-page .filter-bar .field:has(> select) {
+    flex:1 0 13em;
+    min-width:13em;
+  }
+}
 .internal-page th a {
   color:inherit;
   text-decoration:underline;

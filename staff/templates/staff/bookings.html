@@ -4,18 +4,13 @@
 {% block staff_title %}Réservations{% endblock %}
 {% block staff_intro %}<p>Tous les rendez-vous de vos agendas. Heure de Paris.</p>{% endblock %}
 {% block staff_content %}
-  <div class="view-title">
-    <div>
-      <h2>Les réservations</h2>
-      <p>Les agendas partagés, avec des droits adaptés à chaque agent.</p>
+  {# Audit DES-07 : plus de second titre « Les réservations » sous le titre de la rubrique. #}
+  {% if can_create or can_bulk_cancel %}
+    <div class="button-row end mb12">
+      {% if can_bulk_cancel %}<a class="button secondary small-button" href="{% url 'staff:bulk_search' %}">Annulation en masse</a>{% endif %}
+      {% if can_create %}<a class="button small-button" href="{% url 'staff:booking_create' %}?{{ next_qs }}">{% icon "plus" %} Nouveau rendez-vous</a>{% endif %}
     </div>
-    {% if can_create or can_bulk_cancel %}
-      <div class="button-row">
-        {% if can_bulk_cancel %}<a class="button secondary small-button" href="{% url 'staff:bulk_search' %}">Annulation en masse</a>{% endif %}
-        {% if can_create %}<a class="button small-button" href="{% url 'staff:booking_create' %}?{{ next_qs }}">{% icon "plus" %} Nouveau rendez-vous</a>{% endif %}
-      </div>
-    {% endif %}
-  </div>
+  {% endif %}
 
   {% include "staff/_error_summary.html" %}
 

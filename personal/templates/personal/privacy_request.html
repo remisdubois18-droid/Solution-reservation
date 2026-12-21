@@ -12,7 +12,7 @@
 
   {% if form.errors %}
     <div class="error-summary" id="error-summary" role="group" aria-labelledby="error-summary-title" tabindex="-1" data-focus-on-load>
-      <h2 id="error-summary-title">Un problème a été détecté</h2>
+      <h2 id="error-summary-title">{% error_summary_title form.demande.errors form.precisions.errors %}</h2>
       <ul class="errorlist">
         {% for error in form.demande.errors %}<li><a href="#choix-demande">{{ error }}</a></li>{% endfor %}
         {% for error in form.precisions.errors %}<li><a href="#{{ form.precisions.id_for_label }}">{{ error }}</a></li>{% endfor %}

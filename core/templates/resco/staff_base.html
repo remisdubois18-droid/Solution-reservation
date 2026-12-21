@@ -18,7 +18,8 @@ des rappels (resco/js/rappels.js, version 0.6.2) ; les pages qui redéfinissent 
 rappels (balise reminders_bell) est dans l'en-tête de toutes les pages de l'espace agents.
 {% endcomment %}
 {% block header_nav %}
-  <a class="nav-reserve" href="{% url 'public:home' %}">Réserver</a>
+  {# Audit DES-07 : le lien mène au site des familles ; il le dit. #}
+  <a class="nav-reserve" href="{% url 'public:home' %}">Voir le site public</a>
   <span class="header-user">{{ request.user.full_name }}</span>
   {% reminders_bell %}
   <details class="account-menu">

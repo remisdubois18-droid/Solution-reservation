@@ -258,6 +258,27 @@ def staff_menu_rights(request):
     }
 
 
+def _error_count(item):
+    """Nombre d'erreurs d'un élément du résumé : formulaire (erreurs de ses champs, sans les erreurs générales,
+    comptées à part), liste, chaîne (une erreur) ou rien."""
+    if not item:
+        return 0
+    if isinstance(item, str):
+        return 1
+    if hasattr(item, "fields") and hasattr(item, "errors"):
+        return sum(len(item[name].errors) for name in item.fields)
+    return len(item)
+
+
+@register.simple_tag
+def error_summary_title(*items):
+    """Titre unique du résumé d'erreurs, dans les deux espaces (audit DES-07) : « Le formulaire contient 1 erreur »,
+    « … 3 erreurs ». Les éléments sont ceux que le résumé affiche (listes, formulaire, message seul) : le nombre est
+    celui des lignes de la liste."""
+    count = sum(_error_count(item) for item in items) or 1
+    return f"Le formulaire contient {count} erreur{'s' if count > 1 else ''}"
+
+
 # Noms des éléments de l'administration dans la note du menu (staff_menu_note).
 _ADMIN_NOTE_NAMES = {
     "teachers_admin": "les fiches des professeurs",

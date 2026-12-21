@@ -152,7 +152,8 @@ class BookingFilterForm(ErrorSummaryMixin, forms.Form):
         ("en_attente", "En attente de confirmation"),
         ("demande", "Demande prioritaire à confirmer"),
     ]
-    SORT_CHOICES = [("date", "Du plus ancien au plus récent"), ("-date", "Du plus récent au plus ancien")]
+    # Audit DES-06 : libellés courts, lisibles en entier dans la barre des filtres.
+    SORT_CHOICES = [("date", "Plus ancien d'abord"), ("-date", "Plus récent d'abord")]
     # Créneaux prioritaires (core/services/priority.py) : réponse de la famille, rendez-vous encore remplaçables.
     PRIORITY_CHOICES = [
         ("", "Tous les rendez-vous"),

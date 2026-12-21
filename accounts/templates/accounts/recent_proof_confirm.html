@@ -17,7 +17,7 @@ date de plus de 5 minutes.
   <div class="change-layout">
     {% if error %}
       <div class="error-summary" id="error-summary" role="group" aria-labelledby="error-summary-title" tabindex="-1" data-focus-on-load>
-        <h2 id="error-summary-title">Un problème a été détecté</h2>
+        <h2 id="error-summary-title">{% error_summary_title error %}</h2>
         <ul class="errorlist"><li><a href="#id_{{ code_field }}">Code de double authentification&nbsp;: {{ error }}</a></li></ul>
       </div>
     {% endif %}
