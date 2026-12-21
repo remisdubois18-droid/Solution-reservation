@@ -93,12 +93,12 @@ def count(key, window_seconds):
     return row.count if row is not None else 0
 
 
-def hit(key, window_seconds):
+def hit(key, window_seconds, start=None):
     """Incrémente le compteur `key` pour la fenêtre courante et renvoie sa valeur. Pendant un aperçu « Voir comme »
     (core/preview.py), les compteurs sont ceux de l'administrateur : l'aperçu n'épuise jamais les limites du
     collègue vu."""
     key = _preview_key(key)
-    window_start = _window_start(window_seconds)
+    window_start = start or _window_start(window_seconds)  # `start` : fenêtre fixée par l'appelant (ip_limits)
     with connection.cursor() as cursor:
         cursor.execute(
             """
@@ -112,13 +112,20 @@ def hit(key, window_seconds):
         return cursor.fetchone()[0]
 
 
-def unhit(key, window_seconds):
-    """Rend un essai compté par hit() dans la fenêtre courante (jamais sous zéro) : un essai réservé d'avance qui a
-    réussi ne compte pas dans une limite des échecs (accounts/ip_limits.py)."""
+def window_start(window_seconds):
+    """Début de la fenêtre courante (à garder pour rendre un essai dans la même fenêtre : unhit)."""
+    return _window_start(window_seconds)
+
+
+def unhit(key, window_seconds, start=None):
+    """Rend un essai compté par hit() (jamais sous zéro) : un essai réservé d'avance qui a réussi ne compte pas dans
+    une limite des échecs (accounts/ip_limits.py). `start` : début de la fenêtre où l'essai a été compté (par défaut,
+    la fenêtre courante) ; une requête à cheval sur deux fenêtres ne retire rien à la suivante."""
     from core.models import RateLimitBucket
 
     key = _preview_key(key)
-    RateLimitBucket.objects.filter(key=key[:200], window_start=_window_start(window_seconds), count__gt=0).update(
+    start = start or _window_start(window_seconds)
+    RateLimitBucket.objects.filter(key=key[:200], window_start=start, count__gt=0).update(
         count=models.F("count") - 1
     )
 

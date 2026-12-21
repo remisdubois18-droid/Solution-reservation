@@ -105,10 +105,12 @@ from accounts.forms import (
     ldap_suspended_message,
 )
 from accounts.tokens import (
+    RESET_LINK_SECONDS,
     cancel_token_generator,
     invitation_token_generator,
     phone_token_generator,
     reset_token_generator,
+    token_age_seconds,
 )
 from core import security, timeutils
 from core.models import SecurityEvent, SiteSettings, StaffUser
@@ -627,7 +629,12 @@ def _activation_by_email(request, user):
                 security.log_event("rate_limited", request, user=user, scope="activation-mail")
             context["limit_message"] = ACTIVATION_MAIL_LIMIT_MESSAGE
             return render(request, template, context, status=429)
-        services.send_mfa_activation(user, request, origin="agent")
+        if services.links_blocked(user):
+            # Adresse changée par un tiers il y a peu, blocage réglé (constat d'audit DRO-02) : rien n'est envoyé,
+            # sans le dire, comme pour « Mot de passe oublié ».
+            security.log_event("links_blocked_after_email_change", request, user=user)
+        else:
+            services.send_mfa_activation(user, request, origin="agent")
         context["sent"] = True
     return render(request, template, context)
 
@@ -767,18 +774,26 @@ def user_from_link(uidb64, token, source=StaffUser.AuthSource.LOCAL, generators=
 def _password_link_user(uidb64, token, invitation):
     """Compte d'un lien qui permet de choisir un mot de passe : invitation (3 jours), ou réinitialisation (1 heure).
 
-    La page de réinitialisation accepte aussi le lien d'activation du téléphone (24 heures) d'un compte qui n'a pas
-    encore de double authentification : cette page-là propose « Mot de passe oublié ? Choisissez-en un nouveau » avec
-    le même jeton. Ce lien ne donne alors rien de plus : sans téléphone enregistré, il permet déjà d'activer le compte.
+    La page de réinitialisation accepte aussi le lien d'activation du téléphone d'un compte qui n'a pas encore de double
+    authentification (cette page-là propose « Mot de passe oublié ? Choisissez-en un nouveau » avec le même jeton),
+    mais seulement pendant la durée d'un lien de réinitialisation (RESET_LINK_SECONDS, 1 heure) : sur cette page, il
+    permet de choisir un mot de passe SANS connaître l'actuel, comme un lien de réinitialisation (relecture du chantier
+    9). Au-delà, la page d'activation renvoie vers « Mot de passe oublié » (mfa_activation).
     """
     if invitation:
         return user_from_link(uidb64, token, generators=(invitation_token_generator,))
     user = user_from_link(uidb64, token, generators=(reset_token_generator,))
     if user is None:
         user = user_from_link(uidb64, token, generators=(phone_token_generator,))
-        if user is not None and user.has_mfa:
+        if user is not None and (user.has_mfa or not _young_enough_to_reset(token)):
             return None
     return user
+
+
+def _young_enough_to_reset(token):
+    """Jeton (déjà vérifié) de moins de RESET_LINK_SECONDS : il peut servir à choisir un nouveau mot de passe."""
+    age = token_age_seconds(token)
+    return age is not None and age <= RESET_LINK_SECONDS
 
 
 def _invalid_link(request, purpose, invitation):
@@ -970,7 +985,12 @@ def mfa_activation(request, uidb64, token):
         return redirect("accounts:mfa_setup")
 
     template = "accounts/mfa_activation.html"
-    reset_url = reverse("accounts:password_reset_confirm", kwargs={"uidb64": uidb64, "token": token})
+    # « Mot de passe oublié ? » : le même jeton pendant 1 heure (_password_link_user), ensuite la demande d'un lien de
+    # réinitialisation (valable 1 heure, envoyé à la même adresse).
+    if _young_enough_to_reset(token):
+        reset_url = reverse("accounts:password_reset_confirm", kwargs={"uidb64": uidb64, "token": token})
+    else:
+        reset_url = reverse("accounts:password_reset_request")
     if request.method != "POST":
         return render(request, template, {"form": PhoneActivationForm(), "link_user": user, "reset_url": reset_url})
 

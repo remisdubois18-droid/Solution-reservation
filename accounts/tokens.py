@@ -57,6 +57,16 @@ class LinkTokenGenerator(PasswordResetTokenGenerator):
         return self._num_seconds(self._now()) - issued <= self.timeout
 
 
+def token_age_seconds(token):
+    """Âge d'un jeton (secondes, d'après l'heure qu'il porte), ou None s'il est mal formé. À n'utiliser qu'après
+    check_token : l'heure d'un jeton non vérifié ne prouve rien."""
+    try:
+        issued = base36_to_int(token.split("-")[0])
+    except (ValueError, IndexError, AttributeError):
+        return None
+    return default_token_generator._num_seconds(default_token_generator._now()) - issued
+
+
 class ResetTokenGenerator(LinkTokenGenerator):
     """Lien « Choisir un nouveau mot de passe » (« Mot de passe oublié », ou envoyé par un administrateur) : 1 heure."""
 

@@ -102,3 +102,23 @@ class WeakPasswordFormTests(AccountsTestCase):
         self.assertContains(response, "les plus courants ou déjà divulgués")
         self.user.refresh_from_db()
         self.assertFalse(self.user.check_password("Marseille2026!"))
+
+
+class WeakPasswordReviewTests(TestCase):
+    """Cas relevés par la relecture du chantier 9 : faux négatifs et faux positifs."""
+
+    def test_mot_courant_suivi_d_une_lettre_ou_repete(self):
+        user = StaffUser(email="camille.durand@exemple.fr", full_name="Camille Durand")
+        for password in ("Password2024a!", "Motdepasse!A1", "Marseille2024x", "Doudou-Doudou1", "Soleil2024!Soleil"):
+            with self.subTest(password=password):
+                self.assertIn("password_too_common", refusal(password, user))
+        self.assertIn("password_keyboard_pattern", refusal("Zxcvbnm,./12A", user))
+
+    def test_particules_et_noms_courts_sans_faux_refus(self):
+        des_champs = StaffUser(email="marie.deschamps@exemple.fr", full_name="Marie des Champs")
+        self.assertIsNone(refusal("Le-chant-des-oiseaux-42", des_champs))
+        roy = StaffUser(email="luc.roy@exemple.fr", full_name="Luc Roy")
+        self.assertIsNone(refusal("Lucarne-Bleue-2026", roy))
+        self.assertIsNone(refusal("Royaume-Vert-2026", roy))
+        # Le nom court, en mot entier, reste refusé.
+        self.assertIn("password_contains_name", refusal("Luc-Orgue-Violon-26", roy))

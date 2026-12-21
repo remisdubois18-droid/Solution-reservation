@@ -61,16 +61,21 @@ GENERIC_WORDS = frozenset({"ville", "commune", "service", "saint", "sainte"})
 NAME_PART_MIN_LENGTH = 3
 # Partie centrale (sans chiffres ni symboles au début et à la fin) comparée aux listes : au moins 4 caractères.
 CORE_MIN_LENGTH = 4
+# Mot de lettres comparé aux listes s'il fait au moins les trois quarts des lettres du mot de passe
+# (« Password2024a! » : « password » fait 8 lettres sur 9) ; une phrase de plusieurs mots n'est pas concernée.
+WORD_SHARE = 0.75
+# Particules et mots courts des noms, jamais cherchés dans le mot de passe (« Marie des Champs » : « des »).
+NAME_PARTICLES = frozenset({"des", "les", "del", "dos", "van", "von", "ben", "der", "den", "das", "ter"})
 # Suites de clavier et répétitions : refus si, une fois retirées, il reste moins de ce nombre de caractères.
 PATTERN_RUN_MIN = 3
 PATTERN_REST_MIN = 6
 KEYBOARD_ROWS = (
     "azertyuiop",
     "qsdfghjklm",
-    "wxcvbn",
+    "wxcvbn,;:!",
     "qwertyuiop",
     "asdfghjkl",
-    "zxcvbnm",
+    "zxcvbnm,./",
     "abcdefghijklmnopqrstuvwxyz",
     "1234567890",
     "&é\"'(-è_çà",
@@ -178,7 +183,33 @@ def _name_parts(user):
     local = normalize(getattr(user, "email", "")).split("@")[0]
     parts.add(local)
     parts.update(re.split(r"[^a-z0-9]+", local))
-    return {part for part in parts if len(part) >= NAME_PART_MIN_LENGTH}
+    return {part for part in parts if len(part) >= NAME_PART_MIN_LENGTH and part not in NAME_PARTICLES}
+
+
+def _contains_name(part, plain, squeezed, deleet_squeezed):
+    """Le nom (ou un morceau de l'adresse) est-il dans le mot de passe ? Un morceau de 3 lettres (« Luc », « Roy ») ne
+    compte que s'il y forme un mot entier : sinon « Lucarne » ou « Royaume » seraient refusés."""
+    if len(part) > NAME_PART_MIN_LENGTH:
+        return part in plain or part in squeezed or part in deleet_squeezed
+    words = set(re.findall(r"[a-z]+", plain)) | set(re.findall(r"[a-z]+", plain.translate(LEET)))
+    return part in words
+
+
+def _common_words(password):
+    """Mots de lettres (4 ou plus) du mot de passe qui en font l'essentiel : « Password2024a! » → « password »,
+    « Doudou-Doudou1 » → « doudou » (même mot répété)."""
+    found = set()
+    for text in (normalize(password), normalize(password).translate(LEET)):
+        letters = sum(1 for c in text if "a" <= c <= "z")
+        words = re.findall(r"[a-z]{%d,}" % CORE_MIN_LENGTH, text)
+        if not letters or not words:
+            continue
+        for word in words:
+            if len(word) / letters >= WORD_SHARE:
+                found.add(word)
+        if len(words) >= 2 and len(set(words)) == 1:
+            found.add(words[0])
+    return found
 
 
 def _repeated(text):
@@ -226,14 +257,14 @@ class WeakPasswordValidator:
         squeezed = re.sub(r"[^a-z0-9]+", "", plain)
         deleet_squeezed = re.sub(r"[^a-z0-9]+", "", plain.translate(LEET))
         for part in _name_parts(user):
-            if part in plain or part in squeezed or part in deleet_squeezed:
+            if _contains_name(part, plain, squeezed, deleet_squeezed):
                 raise ValidationError(PERSONAL_MESSAGE, code="password_contains_name")
         for word in _site_words():
             if word in squeezed or word in deleet_squeezed:
                 raise ValidationError(SITE_WORD_MESSAGE, code="password_site_word")
         if _repeated(plain) or len(_pattern_rest(password)) < PATTERN_REST_MIN:
             raise ValidationError(PATTERN_MESSAGE, code="password_keyboard_pattern")
-        if _variants(password) & common_passwords():
+        if (_variants(password) | _common_words(password)) & common_passwords():
             raise ValidationError(COMMON_MESSAGE, code="password_too_common")
 
     def get_help_text(self):

@@ -66,7 +66,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 - Deux migrations (`core`), à renuméroter à la réunion des chantiers : `0039_periode_mot_de_passe_seul_24_heures`
   (données : périodes « mot de passe seul » déjà ouvertes ramenées à 24 heures ; retour arrière sans effet) et
-  `0040_profil_saisie_rendez_vous` (colonne `can_book` des profils, réversible).
+  `0040_profil_saisie_rendez_vous` (colonne `can_book` des profils, ajoutée si absente et gardée au retour arrière, comme en 0037).
 - Nouvelles empreintes des modèles nginx `resco-http.inc` et `resco-locations.inc` dans
   `deploy/nginx/modeles-livres.sha256`.
 

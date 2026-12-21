@@ -94,3 +94,19 @@ class LinkLifetimeTests(AccountsTestCase):
         self.assertIn("valable 24 heures", body)
         sent = self.client.get(reverse("accounts:password_reset_sent"))
         self.assertContains(sent, "valable 1&nbsp;heure")
+
+    def test_le_lien_du_telephone_n_ouvre_la_reinitialisation_qu_une_heure(self):
+        """Relecture du chantier 9 : sur la page de réinitialisation, ce jeton permet de choisir un mot de passe sans
+        connaître l'actuel ; il n'y vaut donc pas plus qu'un lien de réinitialisation (1 heure)."""
+        agent = make_agent(with_mfa=False)
+        services.send_mfa_activation(agent, origin="administrateur")
+        link = last_email_link(agent.email)
+        uid, token = link.rstrip("/").split("/")[-3:-1]
+        reset = reverse("accounts:password_reset_confirm", kwargs={"uidb64": uid, "token": token})
+        with later(minutes=59):
+            self.assertContains(self.client.get(reset), "new_password1")
+        with later(minutes=61):
+            self.assertContains(self.client.get(reset), INVALID)
+            page = self.client.get(link)
+            self.assertContains(page, 'name="password"')  # la page d'activation reste valable 24 heures
+            self.assertEqual(page.context["reset_url"], reverse("accounts:password_reset_request"))

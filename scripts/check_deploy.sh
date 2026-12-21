@@ -45,7 +45,7 @@ if [[ "${1:-}" == "--relais" ]]; then
     trap 'rm -f "$VUES"' EXIT
     for ((i = 0; i < DUREE; i++)); do
         # shellcheck disable=SC2086 # un port par argument
-        frontal_pairs_connectes $PORTS >>"$VUES" || { echo "ERREUR : commande ss absente." >&2; exit 2; }
+        frontal_pairs_connectes $PORTS >>"$VUES" || { echo "ERREUR : commande ss absente ou trop ancienne (option -H)." >&2; exit 2; }
         sleep 1
     done
     ADRESSES="$(sort -u "$VUES")"

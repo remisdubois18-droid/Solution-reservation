@@ -41,12 +41,15 @@ def reserve(request, scope, limit, window_seconds, user=None, email=None):
     elif user is not None and devices.trusted(request, user):
         return True
     key = f"{scope}-ip:{_ip(request)}"
-    count = security.hit(key, window_seconds)
+    start = security.window_start(window_seconds)
+    count = security.hit(key, window_seconds, start=start)
     reservations = getattr(request, REQUEST_ATTRIBUTE, None)
     if reservations is None:
         reservations = {}
         setattr(request, REQUEST_ATTRIBUTE, reservations)
-    reservations[key] = window_seconds
+    # Fenêtre gardée : l'essai est rendu dans la fenêtre où il a été compté (pas dans la suivante, qui porte peut-être
+    # les échecs de quelqu'un d'autre).
+    reservations[key] = (window_seconds, start)
     if count == limit + 1:
         security.log_event(LIMIT_REACHED_EVENT, request, scope=scope, limit=limit, window=window_seconds)
     return count <= limit
@@ -56,9 +59,10 @@ def refund(request, scope):
     """L'essai réservé par reserve() a réussi : il est rendu (seuls les échecs restent comptés)."""
     reservations = getattr(request, REQUEST_ATTRIBUTE, None) or {}
     key = f"{scope}-ip:{_ip(request)}"
-    window_seconds = reservations.pop(key, None)
-    if window_seconds is not None:
-        security.unhit(key, window_seconds)
+    reserved = reservations.pop(key, None)
+    if reserved is not None:
+        window_seconds, start = reserved
+        security.unhit(key, window_seconds, start)
 
 
 def login_email(request):
