@@ -24,10 +24,10 @@ les liens restent des liens). data-unsaved : la page revient avec des erreurs, l
       {% comment %}Audit ACC-01 : mentions du modèle de déclaration du RGAA 4.1 encore vides dans les réglages enregistrés. Rien n'est bloqué ; la page « Accessibilité » dit ce qui n'est pas encore publié. Liste : SiteSettings.accessibility_missing.{% endcomment %}
       <div class="inline-warning" role="note" id="accessibilite-a-completer">
         <p><strong>La déclaration d'accessibilité est incomplète.</strong> Il manque&nbsp;:</p>
-        <ul>{% for item in accessibility_missing %}<li>{% if item.anchor %}<a href="#{{ item.anchor }}">{{ item.label }}</a>{% else %}{{ item.label }}{% endif %}</li>{% endfor %}</ul>
+        <ul>{% for item in accessibility_missing %}<li>{% if item.anchor and not readonly %}<a href="#{{ item.anchor }}">{{ item.label }}</a>{% else %}{{ item.label }}{% endif %}</li>{% endfor %}</ul>
         <details class="more-help">
           <summary>En savoir plus<span class="sr-only"> sur la déclaration d'accessibilité</span></summary>
-          <p>La loi (article 47 de la loi n° 2005-102 et décret n° 2019-768) demande un audit selon le RGAA, une déclaration qui en donne les résultats, et la publication du schéma pluriannuel de mise en accessibilité de la collectivité et de son plan d'action de l'année. Remplissez ces mentions avec ce que donne le rapport d'audit d'accessibilité et ce que la collectivité a publié&nbsp;; ne les inventez pas.</p>
+          <p>La loi (article 47 de la loi n° 2005-102 et décret n° 2019-768) demande un audit selon le RGAA, une déclaration qui en donne les résultats, et la publication du schéma pluriannuel de mise en accessibilité de la collectivité et de son plan d'action de l'année. {% if not readonly %}Remplissez ces mentions avec ce que donne le rapport d'audit d'accessibilité et ce que la collectivité a publié&nbsp;; ne les inventez pas.{% endif %}</p>
         </details>
       </div>
     {% endif %}

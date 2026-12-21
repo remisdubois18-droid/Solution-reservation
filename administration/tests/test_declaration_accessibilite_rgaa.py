@@ -9,9 +9,11 @@ les valeurs des tests sont fictives (exemple.fr).
 import re
 from html import unescape
 
+from django.template.loader import render_to_string
 from django.urls import reverse
 
-from administration.forms_admin import SUBJECTS_BY_KEY
+from administration import views_settings
+from administration.forms_admin import SUBJECTS_BY_KEY, SiteSettingsForm
 from administration.tests.admin_helpers import AdminTestCase
 from core.models import SecurityEvent, SiteSettings
 
@@ -96,11 +98,12 @@ class ReglagesTests(AdminTestCase):
             "id_accessibility_tools",
             "id_accessibility_pages",
             "id_accessibility_schema_url",
+            "id_accessibility_plan_url",
         ):
             self.assertIn(f'href="#{anchor}"', html, anchor)
         # Liste des sujets : le nombre de mentions à compléter.
         settings_list = text_of(self.client.get(reverse("administration:settings")))
-        self.assertIn("7 mentions à compléter", settings_list)
+        self.assertIn("8 mentions à compléter", settings_list)
 
     def test_rien_a_signaler_quand_tout_est_rempli(self):
         fill()
@@ -116,9 +119,9 @@ class ReglagesTests(AdminTestCase):
         # Totalement conforme : aucune liste de contenus non accessibles à exiger.
         site = fill(accessibility_status="full", accessibility_non_compliant="")
         self.assertEqual(site.accessibility_missing(), [])
-        # Plan d'action vide : il peut être publié sur la page du schéma, rien n'est exigé.
+        # Plan d'action vide : exigé aussi (même adresse que le schéma s'il est publié sur sa page).
         site = fill(accessibility_plan_url="")
-        self.assertEqual(site.accessibility_missing(), [])
+        self.assertEqual([name for name, _ in site.accessibility_missing()], ["accessibility_plan_url"])
 
     def test_envoi_refuse_la_liste_reste_celle_des_reglages_enregistres(self):
         fill()
@@ -150,15 +153,51 @@ class PagePubliqueTests(AdminTestCase):
         self.assertIn("La collectivité n'a pas encore publié de schéma pluriannuel", text)
 
     def test_resultats_sans_liste_des_contenus_non_accessibles(self):
+        """Liste vide : rien n'est affirmé (elle peut être dans les résultats d'une version précédente)."""
         fill(accessibility_non_compliant="", accessibility_auditor="")
         text = text_of(self.client.get(reverse("accessibility")))
-        self.assertIn("La liste des contenus non accessibles n'est pas encore publiée", text)
+        self.assertNotIn("Contenus non accessibles", text)
         self.assertNotIn("L'audit de conformité réalisé par", text)
 
-    def test_schema_qui_porte_aussi_le_plan(self):
+    def test_auditeurs_ou_contenus_sans_resultats(self):
+        fill(accessibility_results="", accessibility_non_compliant="")
+        text = text_of(self.client.get(reverse("accessibility")))
+        self.assertIn("L'audit de conformité a été réalisé par Cabinet Exemple. Ses résultats seront publiés ici.", text)
+        self.assertNotIn("Aucun audit de conformité", text)
+        fill(accessibility_results="", accessibility_auditor="")
+        text = text_of(self.client.get(reverse("accessibility")))
+        self.assertNotIn("Aucun audit de conformité", text)
+        self.assertIn("Contenus non accessibles Non-conformités", text)
+
+    def test_schema_sans_plan_rien_n_est_annonce(self):
         fill(accessibility_plan_url="")
         response = self.client.get(reverse("accessibility"))
-        self.assertIn(
-            "Schéma pluriannuel de mise en accessibilité de la collectivité et plan d'action de l'année", text_of(response)
+        self.assertNotIn("plan d'action de l'année", text_of(response))
+        self.assertContains(response, 'href="https://www.exemple.fr/schema"')
+
+    def test_listes_une_ligne_un_element_echappe(self):
+        fill(accessibility_pages="Accueil\n\n<b>Réserver</b>", accessibility_tools="Outil Exemple")
+        html = self.client.get(reverse("accessibility")).content.decode()
+        self.assertIn("<ul><li>Accueil</li><li>&lt;b&gt;Réserver&lt;/b&gt;</li></ul>", html)
+        self.assertIn("<ul><li>Outil Exemple</li></ul>", html)
+
+
+class LectureSeuleTests(AdminTestCase):
+    def test_consultation_seule_sans_consigne_ni_lien(self):
+        """Consultation seule : la liste reste, sans consigne « Remplissez » ni liens vers des champs désactivés."""
+        form = SiteSettingsForm(instance=SiteSettings.load(), subject="accessibilite")
+        html = render_to_string(
+            "administration/admin_settings_subject.html",
+            {
+                "form": form,
+                "subject": SUBJECTS_BY_KEY["accessibilite"],
+                "readonly": True,
+                "accessibility_missing": views_settings._accessibility_missing(form),
+                "back_url": "/",
+                "site": SiteSettings.load(),
+            },
         )
-        self.assertNotContains(response, "Plan d'action de l'année</a>")
+        self.assertIn('id="accessibilite-a-completer"', html)
+        self.assertIn("les résultats de l&#x27;audit", html)
+        self.assertNotIn('href="#id_accessibility_results"', html)
+        self.assertNotIn("Remplissez ces mentions", html)

@@ -1507,8 +1507,8 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         max_length=500,
         assume_scheme="https",
         help_text=(
-            "Page où est publié le plan d'action de l'année. Laissez vide s'il est publié sur la même page que le "
-            "schéma\u00a0: le lien du schéma le mentionne alors."
+            "Page où est publié le plan d'action de l'année. S'il est publié sur la même page que le schéma, "
+            "indiquez la même adresse. Laissez vide tant qu'il n'est pas publié."
         ),
         widget=forms.URLInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
         error_messages={"invalid": "Saisissez une adresse de page web, par exemple https://www.ville.fr/accessibilite."},
@@ -1585,10 +1585,10 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "réalisé par …\u00a0»)."
         ),
         "accessibility_non_compliant": (
-            "Séparez les parties par une ligne vide. Laissé vide, la page indique que la liste sera publiée après "
-            "l'audit. Inutile pour un site totalement conforme."
+            "Séparez les parties par une ligne vide. Laissé vide, la rubrique n'est pas affichée sur la page "
+            "«\u00a0Accessibilité\u00a0». Inutile pour un site totalement conforme."
         ),
-        "accessibility_pages": (
+        "accessibility_test_environment": (
             "Ces mentions (environnement de test, outils, pages vérifiées) sont demandées par le modèle de "
             "déclaration du RGAA 4.1, dans la partie «\u00a0Établissement de cette déclaration\u00a0»."
         ),

@@ -10,7 +10,7 @@ from django.db import DatabaseError
 from django.middleware.csrf import get_token
 from django.template.defaultfilters import linebreaksbr
 from django.urls import reverse
-from django.utils.html import escape, format_html
+from django.utils.html import escape, format_html, format_html_join
 from django.utils.safestring import mark_safe
 
 from core import francais, site_texts, teacher_colors, timeutils
@@ -122,6 +122,17 @@ def resco_version():
 def tel_href(phone):
     """Numéro utilisable dans un lien « tel: » (chiffres et « + » initial seulement ; "" sans aucun chiffre)."""
     return phone_href(phone)
+
+
+@register.filter
+def lines_list(value):
+    """Texte saisi « un élément par ligne » en liste <ul> (contenu échappé ; lignes vides ignorées ; "" si vide).
+
+    Déclaration d'accessibilité : environnement de test, outils, pages vérifiées (audit ACC-01)."""
+    lines = [line.strip() for line in str(value or "").splitlines() if line.strip()]
+    if not lines:
+        return ""
+    return format_html("<ul>{}</ul>", format_html_join("", "<li>{}</li>", ((line,) for line in lines)))
 
 
 @register.filter

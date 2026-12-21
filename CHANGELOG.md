@@ -29,15 +29,17 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Modifié
 
-- Page « Accessibilité » : un lien vers le schéma pluriannuel sans adresse de plan d'action distincte est présenté
-  comme « Schéma pluriannuel … et plan d'action de l'année » (le plan publié sur la même page) ; « Contenus non
-  accessibles » a sa propre rubrique. Le champ « Résultats de l'audit » ne porte plus la liste des contenus non
-  accessibles, qui a son champ.
+- Page « Accessibilité » : « Contenus non accessibles » a sa propre rubrique ; environnement de test, outils et
+  pages vérifiées s'affichent en listes (une ligne saisie = un élément). Le champ « Résultats de l'audit » ne porte
+  plus la liste des contenus non accessibles, qui a son champ. Aide du plan d'action : s'il est publié sur la page
+  du schéma, indiquer la même adresse.
 
 ### Mise à jour
 
 - **Une migration de structure, réversible** (`core 0039_declaration_accessibilite_mentions_rgaa`, numéro à revoir à
   la réunion des chantiers) : cinq colonnes vides ajoutées aux réglages, rien n'est modifié dans les données.
+- Après la mise à jour, si la liste des contenus non accessibles avait été collée dans « Résultats de l'audit »,
+  la déplacer dans le nouveau champ « Contenus non accessibles » (Réglages → « Déclaration d'accessibilité »).
 
 ## [1.4.2] - 2026-12-18
 

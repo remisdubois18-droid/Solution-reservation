@@ -1499,9 +1499,10 @@ class SiteSettings(models.Model):
 
         Liste de (nom du réglage, libellé). Le modèle de déclaration du RGAA 4.1 attend les résultats de l'audit, les
         contenus non accessibles (sauf site totalement conforme), l'environnement de test, les outils, les pages
-        vérifiées, et le lien vers le schéma pluriannuel de la collectivité (qui peut porter aussi le plan d'action de
-        l'année). Les auteurs de l'audit sont demandés avec les résultats. Rien n'est bloqué : la page du réglage
-        affiche la liste, la page publique dit ce qui n'est pas encore publié.
+        vérifiées, et les liens vers le schéma pluriannuel et le plan d'action de l'année de la collectivité (la même
+        adresse si le plan est publié sur la page du schéma). Les auteurs de l'audit sont demandés avec les
+        résultats. Rien n'est bloqué : la page du réglage affiche la liste ; la page publique n'affiche que ce qui est
+        rempli et n'affirme rien sur le reste.
         """
         missing = []
         if not self.accessibility_results.strip():
@@ -1518,6 +1519,8 @@ class SiteSettings(models.Model):
             missing.append(("accessibility_pages", "les pages vérifiées"))
         if not self.accessibility_schema_url.strip():
             missing.append(("accessibility_schema_url", "l'adresse du schéma pluriannuel"))
+        if not self.accessibility_plan_url.strip():
+            missing.append(("accessibility_plan_url", "l'adresse du plan d'action de l'année"))
         return missing
 
 
