@@ -298,7 +298,7 @@ def availability(request, teacher_id):
     # Une seule passe de calcul pour toute la semaine (trois requêtes SQL en tout). Les créneaux prioritaires déjà
     # réservés avec « Non » et encore remplaçables sont proposés aussi, présentés à part (core/services/priority.py).
     slots_by_day = availability_service.free_slots_by_day(
-        teacher, week_days[0], week_days[-1], settings=site_settings, include_replaceable=True
+        teacher, week_days[0], week_days[-1], settings=site_settings, include_replaceable=True, family=True
     )
     # Hors période réservable (jours passés, au-delà de l'horizon) il n'y a jamais de créneau.
     shown_by_day = {day: slots_by_day[day] if today <= day <= last_day else [] for day in week_days}
@@ -436,7 +436,9 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
     """
     slot = None
     if starts_at is not None:
-        slot = availability_service.find_slot(teacher, starts_at, settings=site_settings, include_replaceable=True)
+        slot = availability_service.find_slot(
+            teacher, starts_at, settings=site_settings, include_replaceable=True, family=True
+        )
         if slot is None:
             lost_start, notice = starts_at, NOTICE_SLOT_TAKEN
     if lost_start is not None and notice is NOTICE_SLOT_TAKEN and _own_recent_booking(request, teacher, lost_start):
@@ -626,7 +628,7 @@ def _submit_booking_form(request, teacher):
 
     # 7. Validation des champs (sur un créneau prioritaire, la question est obligatoire).
     chosen_slot = availability_service.find_slot(
-        teacher, starts_at, settings=site_settings, include_replaceable=True
+        teacher, starts_at, settings=site_settings, include_replaceable=True, family=True
     )
     form = BookingForm(post, priority_slot=chosen_slot)
     if not form.is_valid():
@@ -649,7 +651,7 @@ def _submit_booking_form(request, teacher):
     except PriorityAnswerRequired as error:
         # Le créneau est devenu prioritaire pendant la saisie : la question s'affiche, rien n'est enregistré.
         form = BookingForm(post, priority_slot=availability_service.find_slot(
-            teacher, starts_at, settings=site_settings, include_replaceable=True
+            teacher, starts_at, settings=site_settings, include_replaceable=True, family=True
         ))
         form.is_valid()
         if "priority_answer" not in form.errors:

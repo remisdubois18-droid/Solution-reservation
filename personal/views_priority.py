@@ -60,7 +60,7 @@ CHOSEN_ELSEWHERE_MESSAGE = (
     "Vous avez déjà choisi un autre créneau (référence {reference}). Pour le consulter, utilisez le lien reçu dans son "
     "e-mail de confirmation, ou contactez le conservatoire."
 )
-TAKEN_MESSAGE = "Ce créneau vient d'être pris. Choisissez un autre créneau."
+TAKEN_MESSAGE = "Ce créneau n'est plus disponible. Choisissez un autre créneau."
 PRIORITY_ONLY_MESSAGE = (
     "Ce créneau est déjà réservé : il reste possible seulement pour {someone}. Choisissez un autre créneau."
 )
@@ -140,6 +140,7 @@ def choose(request, link):
             now=now,
             settings=site_settings,
             include_replaceable=True,
+            family=True,
         )
         if chosen is None:
             messages.error(request, TAKEN_MESSAGE)
@@ -159,6 +160,7 @@ def choose(request, link):
         now=now,
         settings=site_settings,
         include_replaceable=True,
+        family=True,
     )
     selected_day = chosen_day
     if selected_day is None:

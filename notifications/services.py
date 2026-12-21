@@ -197,20 +197,58 @@ OUTLOOK_ONLY_REASON = (
 )
 
 
-def skip_reason(email, now):
+class SkipContext:
+    """Ce que skip_reason lit en base, lu une seule fois pour toute une page de messages (audit MET-06 : la page
+    « E-mails » de l'administration refaisait ces requêtes pour chaque ligne).
+
+    Domaines autorisés, professeurs destinataires et leur départ, messages des mêmes rendez-vous (pour « un message
+    plus récent le remplace ») : trois ou quatre requêtes en tout, quel que soit le nombre de lignes. Les messages
+    doivent avoir leur rendez-vous et son professeur déjà joints (select_related("booking__teacher")). Le résultat de
+    skip_reason est le même qu'avec une lecture message par message. L'envoi lui-même n'utilise pas ce contexte : il
+    relit tout juste avant de partir.
+    """
+
+    def __init__(self, emails):
+        unsent = (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED)
+        emails = [email for email in emails if email.status in unsent]
+        self.domains = mail.notification_domains()
+        booking_ids = {email.booking_id for email in emails if email.booking_id}
+        self.siblings = {}
+        if booking_ids:
+            others = OutboundEmail.objects.filter(booking_id__in=booking_ids).only(
+                "pk", "booking_id", "kind", "to_address", "dedupe_key"
+            )
+            for other in others:
+                self.siblings.setdefault(other.booking_id, []).append(other)
+        teacher_ids = {mail.teacher_recipient(email) for email in emails if email.kind in mail.TEACHER_KINDS}
+        teacher_ids.discard(None)
+        self.teachers = Teacher.objects.in_bulk(teacher_ids) if teacher_ids else {}
+        self.left = mail.teachers_who_left(self.teachers) if self.teachers else set()
+
+    def superseded(self, email):
+        return mail.superseded_among(email, self.siblings.get(email.booking_id, ()))
+
+
+def _superseded(email, context):
+    return context.superseded(email) if context is not None else mail.superseded(email)
+
+
+def skip_reason(email, now, context=None):
     """Motif pour lequel un message en attente ne doit PAS partir, ou None s'il peut partir.
 
     Appelée juste avant l'envoi (et par l'administration avant « Renvoyer ») : un message réessayé après une panne
     de messagerie, ou remis dans la file par un administrateur, ne part pas s'il est devenu faux (audit
     bugs-fonctionnels#1 et #5), ni, pour un message à un professeur, vers une adresse hors des domaines autorisés,
     après son départ ou vers une adresse qu'il a changée depuis (rgpd-donnees#1).
+    `context` : SkipContext d'une page de messages (lectures faites une fois pour toute la page) ; None : tout est
+    lu ici.
     """
     if email.to_address.lower().endswith("@" + ANONYMIZED_DOMAIN):
         return "Adresse anonymisée : message non envoyé."
     if email.body_text in mail.ERASED_BODIES:
         return "Texte du message déjà effacé : message non envoyé."
     if email.kind in mail.TEACHER_KINDS:
-        reason = teacher_recipient_reason(email)
+        reason = teacher_recipient_reason(email, context)
         if reason:
             return reason
     if email.kind == mail.TEACHER_EVENT_KIND and email.calendar_text and email.subject.startswith(OUTLOOK_ONLY_SUBJECT):
@@ -226,15 +264,15 @@ def skip_reason(email, now):
             return "Délai de confirmation dépassé : demande de confirmation non envoyée."
         if email.to_address.lower() != booking.email.lower():
             return mail.ADDRESS_CHANGED_REASON
-        if mail.superseded(email):
+        if _superseded(email, context):
             return mail.SUPERSEDED_REASON
         return None
     if email.kind in mail.FAMILY_STATE_KINDS or email.kind in mail.FAMILY_CANCELLATION_KINDS:
-        return _stale_family_reason(email, now)
+        return _stale_family_reason(email, now, context)
     if email.kind == mail.FAMILY_PRIORITY_DEADLINE_KIND:
         # Date limite de remplacement repoussée, ou réponse passée à « Non » par un agent : inutile si le rendez-vous
         # n'est plus remplaçable à l'envoi (réponse corrigée en « Oui », date limite passée…).
-        reason = _stale_family_reason(email, now)
+        reason = _stale_family_reason(email, now, context)
         if reason:
             return reason
         state = priority.priority_of(email.booking, now)
@@ -242,7 +280,7 @@ def skip_reason(email, now):
             return "Rendez-vous qui ne peut plus être remplacé : message périmé, non envoyé."
         return None
     if email.kind == mail.TEACHER_EVENT_KIND:
-        return _stale_teacher_reason(email, now)
+        return _stale_teacher_reason(email, now, context)
     if email.kind != "family_reminder":
         return None
     booking = email.booking
@@ -257,7 +295,7 @@ def skip_reason(email, now):
     return None
 
 
-def _stale_family_reason(email, now):
+def _stale_family_reason(email, now, context=None):
     """Confirmation, déplacement, nouveau lien ou annulation devenus faux depuis leur mise en file (ou None)."""
     booking = email.booking
     if booking is None:
@@ -266,7 +304,7 @@ def _stale_family_reason(email, now):
         return "Rendez-vous effacé : message non envoyé."
     if email.to_address.lower() != booking.email.lower():
         return mail.ADDRESS_CHANGED_REASON
-    if mail.superseded(email):
+    if _superseded(email, context):
         return mail.SUPERSEDED_REASON
     if email.kind not in mail.FAMILY_CANCELLATION_KINDS:
         if booking.status == Booking.Status.CANCELLED:
@@ -286,7 +324,7 @@ TEACHER_ADDRESS_CHANGED_REASON = (
 TEACHER_GONE_REASON = "Professeur supprimé depuis : message non envoyé."
 
 
-def teacher_recipient_reason(email):
+def teacher_recipient_reason(email, context=None):
     """Motif pour lequel un message à un professeur ne doit plus partir à son adresse, ou None.
 
     Relecture de rgpd-donnees#1 : la règle « rien ne part vers une adresse hors des domaines autorisés, ni après le
@@ -298,12 +336,16 @@ def teacher_recipient_reason(email):
     teacher_id = mail.teacher_recipient(email)
     if teacher_id is None:
         return None
-    teacher = Teacher.objects.filter(pk=teacher_id).first()
+    if context is not None:
+        teacher = context.teachers.get(teacher_id)
+    else:
+        teacher = Teacher.objects.filter(pk=teacher_id).first()
     if teacher is None:
         return TEACHER_GONE_REASON
-    if mail.teacher_has_left(teacher):
+    has_left = teacher.pk in context.left if context is not None else mail.teacher_has_left(teacher)
+    if has_left:
         return TEACHER_LEFT_REASON
-    domains = mail.notification_domains()
+    domains = context.domains if context is not None else mail.notification_domains()
     if not mail.domain_allowed(email.to_address, domains):
         return (
             f"Adresse du professeur hors des domaines autorisés ({mail.domains_label(domains)}) : message non envoyé. "
@@ -314,7 +356,7 @@ def teacher_recipient_reason(email):
     return None
 
 
-def _stale_teacher_reason(email, now):
+def _stale_teacher_reason(email, now, context=None):
     """Notification au professeur devenue fausse depuis sa mise en file (ou None).
 
     Relecture de bugs-fonctionnels#1 : une annulation en masse ou une annulation par le professeur lui-même
@@ -328,7 +370,7 @@ def _stale_teacher_reason(email, now):
         return None  # message détaché de tout rendez-vous : rien à comparer
     if booking.anonymized_at:
         return "Rendez-vous effacé : message non envoyé."
-    if mail.superseded(email):
+    if _superseded(email, context):
         return mail.SUPERSEDED_REASON
     event, teacher_id = mail.teacher_event(email)
     if event not in mail.TEACHER_SCHEDULE_EVENTS:

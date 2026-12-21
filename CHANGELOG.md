@@ -20,6 +20,24 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- Réglage « Délai minimal avant un rendez-vous réservé en ligne (heures) » dans Réglages → Réservation et rappels
+  (audit MET-03). **0 par défaut : aucun délai, comportement inchangé.** Au-delà, les créneaux qui commencent dans
+  moins de ce délai ne sont plus proposés aux familles (site public, déplacement et nouveau créneau par le lien
+  personnel), et une réservation ou un déplacement envoyés quand même sur un tel créneau sont refusés. Un agent n'y
+  est pas soumis. Guide administrateur et guide de configuration à jour.
+
+### Modifié
+
+- Moins de requêtes répétées (audit MET-06) : la page « E-mails » lit une fois pour toute la page ce qui dit si un
+  message ne partira plus (professeur destinataire, départ, domaines, messages plus récents) ; le rapport
+  « Remplissage » lit horaires, ouvertures et fermetures, rendez-vous de tous les professeurs en trois requêtes ;
+  la liste des inscrits de « Demandes des familles » est regroupée par la base (une ligne par famille et par élève)
+  au lieu de lire chaque rendez-vous. Mêmes résultats affichés.
+
+### Mise à jour
+
+- **Une migration, réversible** (`core 0039_delai_minimal_reservation_en_ligne`) : une colonne ajoutée aux réglages,
+  0 par défaut.
 
 ## [1.4.2] - 2026-12-18
 

@@ -293,6 +293,8 @@ SETTINGS_FIELDS = [
     "priority_replace_hours",
     # Responsable du traitement, nommé sur la page « Confidentialité ».
     "controller_name",
+    # Délai minimal avant un rendez-vous réservé en ligne (audit MET-03).
+    "booking_min_notice_hours",
     "updated_at",
     # Ancien lien avec Outlook (abonnement d'agenda, invitations, nom de l'élève) : toujours false (RETIRED_SETTINGS).
     "outlook_feed_enabled",

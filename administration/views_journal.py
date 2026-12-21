@@ -616,6 +616,7 @@ FIELD_LABELS = {
     "booking_horizon_days": "Horizon de réservation (jours)",
     "max_active_bookings_per_email": "Rendez-vous à venir par e-mail",
     "family_cutoff_hours": "Délai limite famille (heures)",
+    "booking_min_notice_hours": "Délai minimal avant un rendez-vous réservé en ligne (heures)",
     "reminder_hours": "Rappel (heures)",
     "retention_months": "Conservation des données (mois)",
     "log_retention_months": "Conservation des journaux (mois)",

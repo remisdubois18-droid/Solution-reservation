@@ -292,6 +292,7 @@ def free_slot_for(booking, starts_at, now, site_settings):
         exclude_booking_id=booking.pk,
         settings=site_settings,
         include_replaceable=True,
+        family=True,
     )
 
 
@@ -403,6 +404,7 @@ def move(request, link):
         exclude_booking_id=booking.pk,
         settings=site_settings,
         include_replaceable=True,
+        family=True,
     )
     free_by_day = {
         day: [slot for slot in slots if slot.starts_at != booking.starts_at] for day, slots in free_by_day.items()
@@ -544,7 +546,8 @@ def perform_move(request, link, now):
     except SlotUnavailable:
         messages.error(
             request,
-            "Ce créneau vient d'être pris. Votre rendez-vous n'a pas été modifié\u00a0: choisissez un autre créneau.",
+            "Ce créneau n'est plus disponible. Votre rendez-vous n'a pas été modifié\u00a0: "
+            "choisissez un autre créneau.",
         )
         return redirect(move_url(timeutils.to_local(starts_at).date(), reference=reference))
     except VersionConflict:
