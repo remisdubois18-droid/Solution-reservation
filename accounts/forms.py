@@ -31,7 +31,9 @@ NBSP = " "
 
 PASSWORD_HELP = (
     f"Au moins 12{NBSP}caractères, dont au moins trois types parmi les minuscules, les majuscules, "
-    "les chiffres et les symboles. Évitez votre nom, votre adresse e-mail et les mots de passe courants."
+    f"les chiffres et les symboles. Sont refusés{NBSP}: votre nom ou votre adresse e-mail, le nom de "
+    "l'établissement, les mots de passe courants et les suites de touches (azerty, 123456). Une phrase de plusieurs "
+    "mots sans rapport entre eux est un bon choix."
 )
 
 # Message volontairement unique pour tous les échecs de connexion : il ne doit jamais

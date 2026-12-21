@@ -193,7 +193,13 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
     {"NAME": "accounts.validators.CharacterClassesValidator"},
+    # Listes française et de mots de passe divulgués (hors ligne), mots du site, suites de clavier, nom et adresse de
+    # l'agent contenus dans le mot de passe (constat d'audit AUT-02, accounts/validators.py).
+    {"NAME": "accounts.validators.WeakPasswordValidator"},
 ]
+# Mots interdits en plus dans les mots de passe des agents (accounts/validators.py) : noms propres au site que les
+# réglages ne contiennent pas (quartier, salle, sigle…), séparés par des virgules. Vide par défaut.
+RESCO_PASSWORD_FORBIDDEN_WORDS = env_list("RESCO_PASSWORD_FORBIDDEN_WORDS", "")
 
 LANGUAGE_CODE = "fr-fr"
 TIME_ZONE = "Europe/Paris"
