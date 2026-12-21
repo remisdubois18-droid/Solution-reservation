@@ -598,13 +598,12 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
 
         # Cohérence entre le profil et les autres champs.
         if role == Role.PROFESSOR and not teacher and "teacher" not in self.errors:
-            # Audit UTI-03 : un professeur qui n'existe pas encore n'est pas dans la liste ; le message dit où le créer
-            # (le formulaire ajoute le lien sous le champ).
+            # Audit UTI-03 : un professeur qui n'existe pas encore n'est pas dans la liste. Le gabarit montre, sous le
+            # champ, où le créer (création d'un compte, avec les droits) ; le message reste neutre.
             self.add_error(
                 "teacher",
                 f"Un compte avec le profil «{NBSP}{profile.name}{NBSP}» doit être associé à un professeur\u00a0: "
-                "choisissez son agenda. Nouveau professeur\u00a0? Ajoutez-le dans Professeurs\u00a0: son compte sera "
-                "créé en même temps.",
+                "choisissez son agenda.",
             )
 
         # Les champs qui ne concernent pas le rôle choisi sont remis à leur valeur neutre : ainsi la base

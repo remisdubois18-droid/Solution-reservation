@@ -19,7 +19,7 @@
  * Aucune donnée n'est construite ici : le contenu vient du serveur, qui a déjà vérifié les droits de l'agent et
  * échappé les textes.
  */
-// Téléphone (audit UTI-06) : les boutons d'action de l'agenda passent sous la liste des jours, pour que le premier
+// Téléphone : les boutons d'action de l'agenda passent sous la liste des jours, pour que le premier
 // écran montre des rendez-vous et non des boutons. L'élément est déplacé (pas seulement affiché ailleurs) : l'ordre de
 // lecture et de tabulation suit ce qu'on voit. Retour à leur place d'origine quand la fenêtre s'élargit.
 (function () {

@@ -609,7 +609,7 @@
 }
 /* Pas de soulignement (règle commune des liens d'une liste) : une entrée de menu se reconnaît à son icône, à sa place
    dans le menu et, sans script, à sa bordure ; son nom se souligne au survol. */
-.agenda-toolbar .agenda-edit-entries li a.agenda-edit-link {
+.agenda-actions .agenda-edit-entries li a.agenda-edit-link {
   text-decoration:none;
 }
 .agenda-edit-link:hover {
@@ -1672,8 +1672,8 @@ a.agenda-event.agenda-free-slot:hover {
   margin-top:12px;
 }
 
-/* Fiche d'un rendez-vous (audit DES-10) : sur un écran de 1440 px, chaque valeur était à 1 000 px de son libellé. La
-   liste garde au plus 40 rem (640 px) ; les actions sont sous le titre (booking_detail.html). */
+/* Fiche d'un rendez-vous : sur un écran de 1440 px, chaque valeur était à 1 000 px de son libellé. La
+   liste garde au plus 40 rem (640 px) ; les actions sont sous le titre. */
 .summary-list.booking-summary,
 .button-row.booking-summary {
   max-width:40rem;
@@ -1681,7 +1681,7 @@ a.agenda-event.agenda-free-slot:hover {
 .detail-actions.detail-actions-top {
   margin-top:8px;
 }
-/* Boutons d'action de l'agenda déplacés sous la liste des jours sur téléphone (agenda.js, audit UTI-06). */
+/* Boutons d'action de l'agenda déplacés sous la liste des jours sur téléphone. */
 .agenda-actions-slot:empty {
   display:none;
 }

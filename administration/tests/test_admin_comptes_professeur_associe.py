@@ -32,7 +32,8 @@ class ProfesseurAssocieTests(AdminTestCase):
 
     def test_message_d_erreur_et_lien_vers_ajouter_un_professeur(self):
         response = self.client.post(url("user_create"), account_data(role="professor", teacher=""))
-        self.assertContains(response, "Nouveau professeur\u00a0? Ajoutez-le dans Professeurs\u00a0: son compte sera créé")
+        self.assertContains(response, "doit être associé à un professeur\u00a0: choisissez son agenda.")
+        self.assertNotContains(response, "Nouveau professeur\u00a0?")  # la phrase reste dans la note du gabarit
         self.assertContains(response, 'href="%s">Ajoutez-le dans Professeurs</a>' % url("teacher_create"))
         self.assertFalse(StaffUser.objects.filter(email="nouvel.agent@example.fr").exists())
 

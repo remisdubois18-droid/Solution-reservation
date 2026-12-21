@@ -147,8 +147,10 @@ class AgendaContentTests(StaffTestCase):
 
     def test_jours_sans_rendez_vous_affichent_0_rdv(self):
         response = self.get()
-        self.assertContains(response, "0 rendez-vous", count=6 * 2)  # 6 jours vides, grille + liste
-        self.assertContains(response, "2 rendez-vous", count=2)
+        self.assertContains(response, "<small>0 rendez-vous</small>", count=6)  # 6 jours vides, grille
+        self.assertContains(response, 'class="count-pill">0 rendez-vous<', count=6)  # et liste
+        self.assertContains(response, "<small>2 rendez-vous</small>", count=1)
+        self.assertContains(response, 'class="count-pill">2 rendez-vous<', count=1)
 
     def test_semaine_sans_rendez_vous(self):
         response = self.get(semaine="2035-06-04")

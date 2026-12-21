@@ -140,7 +140,7 @@ ELEMENTS = (
                 "Modification",
                 "En plus\u00a0: créer, modifier, désactiver et supprimer les comptes dont le profil n'a pas plus de "
                 "droits que le sien, et les aider (invitation, mot de passe, double authentification, déblocage). "
-                "Jamais les comptes d'administrateur ou de délégué à la protection des données (DPO), ni le sien.",
+                "Jamais les comptes d'administrateur ou de DPO, ni le sien.",
             ),
         ),
     ),
@@ -195,8 +195,7 @@ ELEMENTS = (
                 True,
                 "Oui",
                 "Tous les droits sur tous les agendas et toute l'administration, plus ce qui n'est qu'à "
-                "l'administrateur\u00a0: profils, comptes d'administrateur et de délégué à la protection des données "
-                "(DPO), textes du site, sécurité des "
+                "l'administrateur\u00a0: profils, comptes d'administrateur et de DPO, textes du site, sécurité des "
                 "connexions, journal de sécurité, «\u00a0Voir comme\u00a0», export complet. Seules les coordonnées des "
                 "familles se choisissent.",
             ),

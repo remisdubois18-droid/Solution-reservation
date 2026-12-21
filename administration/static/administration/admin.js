@@ -38,7 +38,7 @@
         var roles = group.getAttribute('data-visible-for').split(' ');
         group.classList.toggle('hidden', roles.indexOf(roleOf()) === -1);
       });
-      // Audit UTI-03 : « (facultatif) » disparaît quand le profil choisi rend le champ obligatoire.
+      // « (facultatif) » disparaît quand le profil choisi rend le champ obligatoire.
       Array.prototype.forEach.call(optionalMarks, function (mark) {
         mark.hidden = mark.getAttribute('data-optional-unless-role') === roleOf();
       });

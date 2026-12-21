@@ -489,7 +489,7 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 - Aucun accès : L'onglet Comptes de l'administration n'apparaît pas.
 - Lecture : Voir la liste et la fiche des comptes, et la page Profils, sans rien modifier.
-- Modification : En plus : créer, modifier, désactiver et supprimer les comptes dont le profil n'a pas plus de droits que le sien, et les aider (invitation, mot de passe, double authentification, déblocage). Jamais les comptes d'administrateur ou de délégué à la protection des données (DPO), ni le sien.
+- Modification : En plus : créer, modifier, désactiver et supprimer les comptes dont le profil n'a pas plus de droits que le sien, et les aider (invitation, mot de passe, double authentification, déblocage). Jamais les comptes d'administrateur ou de DPO, ni le sien.
 
 **Réglages du site**
 
@@ -505,7 +505,7 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 **Administrateur (tous les droits)**
 
-- Oui : Tous les droits sur tous les agendas et toute l'administration, plus ce qui n'est qu'à l'administrateur : profils, comptes d'administrateur et de délégué à la protection des données (DPO), textes du site, sécurité des connexions, journal de sécurité, « Voir comme », export complet. Seules les coordonnées des familles se choisissent.
+- Oui : Tous les droits sur tous les agendas et toute l'administration, plus ce qui n'est qu'à l'administrateur : profils, comptes d'administrateur et de DPO, textes du site, sécurité des connexions, journal de sécurité, « Voir comme », export complet. Seules les coordonnées des familles se choisissent.
 - Non : L'administration suit les quatre réglages ci-dessus.
 
 **Pour tous les comptes**

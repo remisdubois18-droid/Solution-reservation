@@ -38,7 +38,7 @@ class HeaderStylesheetTests(SimpleTestCase):
         bands = [width for width, body in media_blocks() if re.search(r"\.management-layout \{\s*display:block;", body)]
         self.assertIn(1000, bands)
         body = dict(media_blocks())[1000]
-        self.assertRegex(body, r"\.side-nav \{\s*display:flex;\s*overflow:auto;")
+        self.assertRegex(body, r"\.side-nav \{\s*display:flex;\s*flex-wrap:wrap;\s*overflow:visible;")  # passe à la ligne, ne défile plus
         self.assertRegex(body, r"\.nav-note \{\s*display:none;")
 
 
