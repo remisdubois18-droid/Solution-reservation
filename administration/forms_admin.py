@@ -1877,14 +1877,71 @@ class MailFilterForm(forms.Form):
     state = forms.ChoiceField(label="État", choices=STATES, required=False)
 
 
-class SecurityFilterForm(forms.Form):
-    """Filtre du journal de sécurité par type d'événement (formulaire GET)."""
+# Choix du filtre « Type d'événement » qui regroupe tous les échecs de connexion (core.login_alerts.FAILURE_KINDS).
+LOGIN_FAILURES_CHOICE = "echecs-connexion"
+
+
+class SecurityFilterForm(AccessibleFormMixin, forms.Form):
+    """Filtres du journal de sécurité (formulaire GET ; repris par l'export CSV en POST).
+
+    Enquête après incident (constat d'audit EXP-10) : type d'événement, compte, adresse IP et période. Le compte
+    choisi retient les événements qui le concernent ET ceux qu'il a faits sur d'autres comptes (« by » du détail).
+    Comptes supprimés : leurs événements restent sous le nom recopié (SecurityEvent.user_name) ; valeur du choix :
+    une empreinte courte, pour ne pas mettre l'adresse dans l'adresse de la page (comme le journal des consultations).
+    """
 
     kind = forms.ChoiceField(label="Type d'événement", choices=[("", "Tous les types")], required=False)
+    compte = forms.ChoiceField(
+        label="Compte",
+        required=False,
+        help_text="Événements qui concernent ce compte ou faits par lui.",
+    )
+    ip = forms.GenericIPAddressField(
+        label="Adresse IP",
+        required=False,
+        unpack_ipv4=True,
+        error_messages={"invalid": "Saisissez une adresse IP complète (IPv4 ou IPv6)."},
+    )
+    du = forms.DateField(label="Du", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
+    au = forms.DateField(label="Au", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
 
     def __init__(self, *args, kind_choices=(), **kwargs):
+        from administration.forms_rgpd import deleted_agent_choice, deleted_agent_key  # forms_rgpd importe ce module
+
         super().__init__(*args, **kwargs)
-        self.fields["kind"].choices = [("", "Tous les types")] + list(kind_choices)
+        self.fields["kind"].choices = (
+            [("", "Tous les types"), (LOGIN_FAILURES_CHOICE, "Tous les échecs de connexion")] + list(kind_choices)
+        )
+        agents = StaffUser.objects.order_by("full_name", "pk").values_list("pk", "full_name", "email")
+        self.deleted_accounts = {
+            deleted_agent_key(name, email): (name, email)
+            for name, email in SecurityEvent.objects.filter(user__isnull=True)
+            .exclude(user_name="")
+            .order_by()
+            .values_list("user_name", "user_email")
+            .distinct()
+        }
+        deleted = sorted(self.deleted_accounts.items(), key=lambda item: (item[1][0].lower(), item[1][1]))
+        self.fields["compte"].choices = (
+            [("", "Tous les comptes")]
+            + [(str(pk), f"{name} ({email})") for pk, name, email in agents]
+            + [(key, deleted_agent_choice(name, email)) for key, (name, email) in deleted]
+        )
+
+    def deleted_account(self):
+        """(nom, adresse) du compte supprimé choisi, ou None."""
+        return self.deleted_accounts.get(self.cleaned_data.get("compte") or "")
+
+    def choice_label(self, name):
+        """Libellé du choix retenu dans un champ à liste (pour le journal de l'export), "" si aucun."""
+        value = self.cleaned_data.get(name) or ""
+        return dict(self.fields[name].choices).get(value, "") if value else ""
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("du") and cleaned.get("au") and cleaned["du"] > cleaned["au"]:
+            self.add_error("au", "La date de fin doit être après la date de début.")
+        return cleaned
 
 
 def security_kinds():

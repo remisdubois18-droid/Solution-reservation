@@ -130,6 +130,11 @@ def log_event(kind, request=None, user=None, **detail):
         user = None
     SecurityEvent.objects.create(kind=kind[:40], user=user, ip=ip, detail=detail)
     logger.info("security %s user=%s ip=%s %s", kind, getattr(user, "pk", None), ip, system_log_detail(user, detail))
+    from core import login_alerts  # import ici : login_alerts importe core.models
+
+    if kind in login_alerts.FAILURE_KINDS:
+        # Échecs de connexion inhabituels : alerte de l'onglet « À traiter » (constat d'audit EXP-10).
+        login_alerts.check()
 
 
 # Clés du détail d'un événement qui portent un numéro de rendez-vous : « booking » (le rendez-vous concerné),

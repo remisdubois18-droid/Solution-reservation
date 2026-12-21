@@ -1558,6 +1558,33 @@ class SecurityEvent(models.Model):
         return self.user.email if self.user is not None else self.user_email
 
 
+class LoginFailureAlert(models.Model):
+    """Alerte « échecs de connexion inhabituels » (constat d'audit EXP-10), montrée aux administrateurs (« À traiter »).
+
+    Ouverte par core.login_alerts quand le nombre d'échecs de connexion sur 24 heures atteint le seuil
+    (RESCO_LOGIN_ALERT_FAILURES) ; elle reste affichée, même après ces 24 heures, jusqu'à ce qu'un administrateur la
+    marque comme vue (`seen_at`, et l'événement « login_alert_seen » du journal de sécurité, qui dit qui l'a vue).
+    Une seule alerte ouverte à la fois (contrainte). Ne contient aucune donnée personnelle : seulement des dates ; les
+    nombres de comptes et d'adresses IP sont recalculés depuis le journal de sécurité. Purgée avec ce journal.
+    """
+
+    opened_at = models.DateTimeField("ouverte le", default=timezone.now)
+    window_start = models.DateTimeField("échecs comptés depuis")
+    seen_at = models.DateTimeField("marquée comme vue le", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-opened_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["seen_at"],
+                condition=Q(seen_at__isnull=True),
+                nulls_distinct=False,
+                name="loginalert_one_open",
+            )
+        ]
+        verbose_name = "alerte d'échecs de connexion"
+
+
 class RateLimitBucket(models.Model):
     """Compteur de limitation de débit (fenêtre fixe)."""
 

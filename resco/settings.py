@@ -227,6 +227,14 @@ RESCO_LINK_KEY = env("RESCO_LINK_KEY", "")
 RESCO_TOTP_KEY = env("RESCO_TOTP_KEY", "")
 RESCO_TOTP_OLD_KEYS = env_list("RESCO_TOTP_OLD_KEYS", "")
 
+# Alerte « échecs de connexion inhabituels » de l'onglet « À traiter » (core/login_alerts.py, constat EXP-10) : nombre
+# d'échecs de connexion (mot de passe, code de double authentification, tous comptes confondus) sur 24 heures qui ouvre
+# l'alerte. 0 : pas d'alerte. À ajuster avec la DSI selon le nombre d'agents (docs/exploitation/configuration.md).
+try:
+    RESCO_LOGIN_ALERT_FAILURES = max(int(env("RESCO_LOGIN_ALERT_FAILURES", "20")), 0)
+except ValueError as error:
+    raise ImproperlyConfigured("RESCO_LOGIN_ALERT_FAILURES doit être un nombre entier (exemple : 20).") from error
+
 # --- Sessions et cookies -------------------------------------------------
 SESSION_COOKIE_NAME = "resco_session"
 SESSION_COOKIE_HTTPONLY = True
