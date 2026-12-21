@@ -148,6 +148,22 @@ def _more_line(kind, hidden, singular, plural, url, label):
     )
 
 
+def watched_points(request):
+    """Ce que « À traiter » surveille pour cet agent, d'après ses droits (audit DES-04) : l'état vide ne promet plus
+    « régler le site, ajouter un professeur ou aider un agent » à qui ne le peut pas (DPO, profil personnalisé)."""
+    access = _access(request)
+    points = []
+    if access["settings_admin_write"]:
+        points.append("le contact du conservatoire et les e-mails en échec ou en retard")
+    if _sees_family_requests(request):
+        points.append("les demandes des familles sur leurs données personnelles")
+    if access["accounts_admin_write"]:
+        points.append("les comptes bloqués et les invitations dont le lien n'est plus valable")
+    if access["teachers_admin_write"]:
+        points.append("les professeurs sans horaire et les adresses de notification refusées")
+    return points
+
+
 def todo_items(request):
     """Les lignes de la page « À traiter », dans l'ordre : ce qui bloque les familles d'abord."""
     now = timeutils.now()

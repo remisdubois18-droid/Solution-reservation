@@ -234,12 +234,18 @@ def home(request):
     L'adresse ne change pas (/gestion/administration/) : favoris, guides et liens des e-mails aux agents y mènent.
     Les dix tuiles qui recopiaient les onglets ont disparu ; « Que voulez-vous faire ? » a sa propre page."""
     items = todo.todo_items(request)
+    watched = todo.watched_points(request) if not items else []
     return page(
         request,
         "administration/admin_home.html",
         "home",
         "À traiter",
         items=items,
+        # État vide (audit DES-04) : ce que la page surveille pour cet agent, et « Que voulez-vous faire ? » seulement
+        # s'il y trouve au moins une tâche.
+        watched=watched,
+        has_tasks=not items
+        and any(task_allowed(request, task.need) for _title, tasks in task_groups(request) for task in tasks),
         todo_count=sum(item.points for item in items),  # même nombre que todo.todo_count, sans le recalculer
     )
 

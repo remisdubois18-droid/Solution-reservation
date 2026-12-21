@@ -25,7 +25,9 @@ revérifie les droits et revient ici (champ « next »). Rien n'y révèle les c
   {% else %}
     <div class="panel empty-state todo-empty">
       <h2>Rien à traiter pour le moment.</h2>
-      <p>Pour régler le site, ajouter un professeur ou aider un agent&nbsp;: <a href="{% url 'administration:tasks' %}">Que voulez-vous faire&nbsp;?</a></p>
+      {# Audit DES-04 : ce que la page surveille dépend des droits du profil (administration/todo.py, watched_points). #}
+      {% if watched %}<p>Cette page vous signale {% for point in watched %}{% if not forloop.first %}{% if forloop.last %} et {% else %}, {% endif %}{% endif %}{{ point }}{% endfor %}.</p>{% endif %}
+      {% if has_tasks %}<p>Pour le reste&nbsp;: <a href="{% url 'administration:tasks' %}">Que voulez-vous faire&nbsp;?</a></p>{% endif %}
     </div>
   {% endif %}
 {% endblock %}

@@ -258,6 +258,70 @@ def staff_menu_rights(request):
     }
 
 
+# Noms des éléments de l'administration dans la note du menu (staff_menu_note).
+_ADMIN_NOTE_NAMES = {
+    "teachers_admin": "les fiches des professeurs",
+    "accounts_admin": "les comptes des agents",
+    "settings_admin": "les réglages du site",
+    "privacy_admin": "les données personnelles des familles",
+}
+
+
+def _join_fr(parts):
+    """« a », « a et b », « a, b et c »."""
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} et {parts[-1]}"
+
+
+@register.simple_tag
+def staff_menu_note(request):
+    """Note sous le menu de l'espace agents, construite à partir des droits du PROFIL du compte (audit DES-04) et non
+    plus de son rôle recopié : un DPO (rôle recopié « Lecteur », aucun agenda) ou un profil personnalisé lit ce qu'il
+    peut vraiment faire. Les phrases des profils de départ Lecteur, Professeur et Gestionnaire ne changent pas. Chaque
+    page revérifie elle-même les droits."""
+    from core import permissions  # import local : core.permissions importe les modèles
+
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        return ""
+    profile = permissions.profile_of(user)
+    if permissions.is_admin(user):
+        return "Vous avez tous les droits : tous les agendas et toute l'administration."
+    level = profile.Level
+    sentences = []
+    if not permissions.sees_agendas(user):
+        sentences.append("Vous n'avez accès ni aux agendas ni aux rendez-vous.")
+    elif profile.bookings == level.WRITE and profile.agendas == profile.Agendas.OWN:
+        if sees_only_own_agendas(user):
+            sentences.append("Vous voyez et gérez votre agenda.")
+        else:
+            sentences.append(
+                "Vous gérez votre agenda. Dans ceux de vos collègues, vous pouvez consulter et enregistrer un "
+                "rendez-vous sur un créneau libre."
+            )
+    elif profile.bookings == level.WRITE:
+        sentences.append("Vous pouvez intervenir sur les agendas qui vous sont confiés.")
+    else:
+        sentences.append(
+            "Consultation, et saisie d'un rendez-vous sur un créneau libre. Les données affichées correspondent à "
+            "vos droits."
+        )
+        if profile.availability == level.WRITE:
+            sentences.append(
+                "Vous modifiez aussi les disponibilités de votre agenda."
+                if profile.agendas == profile.Agendas.OWN
+                else "Vous modifiez aussi les disponibilités des agendas qui vous sont confiés."
+            )
+    levels = {element: permissions.admin_level(user, element) for element in _ADMIN_NOTE_NAMES}
+    written = [_ADMIN_NOTE_NAMES[element] for element, value in levels.items() if value == level.WRITE]
+    read = [_ADMIN_NOTE_NAMES[element] for element, value in levels.items() if value == level.READ]
+    if written:
+        sentences.append(f"Dans l'administration, vous gérez {_join_fr(written)}.")
+    if read:
+        sentences.append(f"Vous consultez {_join_fr(read)}." if written else
+                         f"Dans l'administration, vous consultez {_join_fr(read)}.")
+    return " ".join(sentences)
+
+
 @register.simple_tag
 def sees_only_own_agendas(user):
     """Vrai si l'agent ne voit que les agendas qu'il gère (professeur limité à son agenda, réglage par défaut depuis

@@ -26,7 +26,12 @@ RESERVED_CODES = {"nouveau"}
 
 def _choices(field):
     """Choix d'un réglage : libellé court et phrase d'explication, pris dans administration/roles.py."""
-    return [(value, f"{short}{NBSP}: {text}") for value, short, text in ELEMENTS_BY_FIELD[field].meanings]
+    choices = [(value, f"{short}{NBSP}: {text}") for value, short, text in ELEMENTS_BY_FIELD[field].meanings]
+    if field == "availability":
+        # « Aucun accès » n'a de libellé que pour le tableau des profils : il découle de « Rendez-vous des familles »
+        # en Aucun accès (Profile.normalize) et ne se choisit pas à part.
+        choices = [choice for choice in choices if choice[0] != Level.NONE]
+    return choices
 
 
 class ProfileForm(AccessibleFormMixin, forms.ModelForm):

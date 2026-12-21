@@ -102,6 +102,34 @@ class GuideTests(TestCase):
             self.assertIn(f"- {text}".replace("\u00a0", " "), guide)
 
 
+class EveryValueHasALabelTests(TestCase):
+    """Audit DES-03 : chaque valeur possible d'un réglage a son libellé ; le tableau des profils n'affiche jamais une
+    valeur brute (« none » pour les Disponibilités du DPO avant la correction)."""
+
+    def test_chaque_valeur_possible_a_un_libelle(self):
+        for element in roles.ELEMENTS:
+            field = Profile._meta.get_field(element.field)
+            values = [value for value, _label in field.choices] if field.choices else [True, False]
+            for value in values:
+                with self.subTest(element=element.field, value=value):
+                    self.assertIn(value, [key for key, _short, _text in element.meanings])
+                    self.assertNotEqual(element.label(value), value)
+
+    def test_tableau_du_dpo_sans_valeur_brute(self):
+        dpo = Profile.objects.get(code="dpo")
+        self.assertEqual(dpo.availability, Profile.Level.NONE)
+        self.assertEqual(roles.ELEMENTS_BY_FIELD["availability"].label(dpo.availability), "Aucun accès")
+        admin = make_user(role=Role.ADMIN, contacts="all")
+        page = login(Client(), admin).get(url("roles")).content.decode()
+        self.assertNotRegex(page, r">\s*(none|read|write|seen|own|all)\s*<")
+
+    def test_aucun_acces_ne_se_choisit_pas_pour_les_disponibilites(self):
+        from administration.forms_profiles import ProfileForm
+
+        values = [value for value, _label in ProfileForm().fields["availability"].choices]
+        self.assertNotIn(Profile.Level.NONE, values)
+
+
 class TableMatchesRulesTests(TestCase):
     """Le tableau décrit les règles ; ces essais vérifient qu'il dit vrai."""
 

@@ -21,6 +21,8 @@ class Element:
     meanings: tuple  # ((valeur, libellé court, phrase), ...)
 
     def label(self, value):
+        """Libellé court d'une valeur. Toute valeur possible a son libellé (audit DES-03 : « none » s'affichait tel
+        quel) : administration/tests/test_admin_droits_roles.py le vérifie pour chaque réglage."""
         return next((short for key, short, _text in self.meanings if key == value), value)
 
 
@@ -52,6 +54,12 @@ ELEMENTS = (
         "availability",
         "Disponibilités",
         (
+            (
+                "none",
+                "Aucun accès",
+                "Ni créneaux, ni fermetures, ni créneaux personnels : ce réglage suit « Rendez-vous des "
+                "familles » en Aucun accès (on ne le choisit pas à part).",
+            ),
             ("read", "Lecture", "Voir les créneaux libres, les fermetures et les créneaux personnels dans l'agenda."),
             (
                 "write",

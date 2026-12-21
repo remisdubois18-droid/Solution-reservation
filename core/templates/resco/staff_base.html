@@ -72,11 +72,8 @@ rappels (balise reminders_bell) est dans l'en-tête de toutes les pages de l'esp
           <a href="{% url 'administration:home' %}" class="{% if nav_section == 'admin' %}active{% endif %}"{% if nav_section == 'admin' %} aria-current="page"{% endif %}>{% icon "settings" %}Administration</a>
         {% endif %}
         {% block nav_extra %}{% endblock %}
-        <div class="nav-note">
-          {% if request.user.role == "reader" %}Consultation, et saisie d'un rendez-vous sur un créneau libre. Les données affichées correspondent à vos droits.
-          {% elif request.user.role == "professor" %}{% sees_only_own_agendas request.user as own_only %}{% if own_only %}Vous voyez et gérez votre agenda.{% else %}Vous gérez votre agenda. Dans ceux de vos collègues, vous pouvez consulter et enregistrer un rendez-vous sur un créneau libre.{% endif %}
-          {% else %}Vous pouvez intervenir sur les agendas qui vous sont confiés.{% endif %}
-        </div>
+        {# Audit DES-04 : la note suit les droits du profil (core/templatetags/resco.py, staff_menu_note), pas le rôle. #}
+        <div class="nav-note">{% staff_menu_note request %}</div>
       </nav>
       <div id="management-content">
         {% include "accounts/_pending_recovery_codes.html" %}

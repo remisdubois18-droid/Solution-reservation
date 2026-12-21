@@ -453,6 +453,7 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 **Disponibilités**
 
+- Aucun accès : Ni créneaux, ni fermetures, ni créneaux personnels : ce réglage suit « Rendez-vous des familles » en Aucun accès (on ne le choisit pas à part).
 - Lecture : Voir les créneaux libres, les fermetures et les créneaux personnels dans l'agenda.
 - Modification : En plus : ajouter, modifier, supprimer les horaires habituels, les créneaux ponctuels ou prioritaires, les fermetures, la durée des rendez-vous et les créneaux personnels.
 
