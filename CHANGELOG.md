@@ -21,6 +21,36 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
 
+### Modifié
+
+- **Export complet réellement complet** (constat EXP-07 de l'audit du 21/12/2026) : **`format_version` passe à 3**.
+  Cinq listes ajoutées à la fin du JSON et cinq fichiers CSV : profils de droits (`profiles`,
+  `profils-de-droits.csv`), textes du site modifiés (`site_texts`, `textes-du-site.csv`), adresses et domaines
+  bloqués (`blocked_emails`, `adresses-bloquees.csv` : adresses e-mail), demandes des familles en attente ou traitées
+  (`family_requests`, `demandes-des-familles.csv`) et demandes RGPD traitées (`privacy_requests`,
+  `demandes-rgpd-traitees.csv`) ; profil de chaque compte (`profile_id`, dernière colonne de `comptes-agents.csv`).
+  Rien n'est renommé ni retiré. Les tables jamais exportées sont nommées une à une, avec leur raison, dans
+  `reports/EXPORT.md` (dont le journal des consultations et les annulations en masse) ; un test échoue pour toute
+  table ajoutée sans être rangée (`reports/tests/test_export_complet.py`). La page « Export complet » le dit ; le
+  journal des consultations note en plus le nombre d'adresses bloquées exportées (comme la page de la liste de
+  blocage). Un outil qui lit l'export et vérifie `format_version == 2` est à adapter. **À faire valider par le DPO**
+  avant publication : l'export contient désormais les adresses bloquées et les précisions écrites par les familles
+  (registre des activités de traitement non modifié ici).
+- **Désinstallation : les sauvegardes du serveur sont gardées par défaut** (constat EXP-11) :
+  `deploy/desinstaller.sh` ne supprime plus `/var/backups/resco` sans l'option **`--supprimer-sauvegardes`** et une
+  seconde confirmation (taper `SUPPRIMER LES SAUVEGARDES` ; toute autre réponse annule tout). Avec cette option, il
+  rappelle la date de la dernière copie hors du serveur et propose d'en faire d'abord une copie chiffrée
+  (`resco-copie-hors-serveur --pour root`). Sauvegardes gardées : annoncées avant et après, avec la date à laquelle
+  la plus ancienne atteint la durée de conservation annoncée aux familles ; relancé, le script les signale et les
+  supprime sur demande. `--garder-sauvegardes` reste accepté (sans effet : c'est le défaut). La réinstallation
+  (`deploy/install.sh`) rend les sauvegardes gardées à l'utilisateur `resco`, pour que la sauvegarde horaire, la
+  purge par âge et la restauration les reprennent (restaurer l'une d'elles demande aussi les clés de la copie hors du
+  serveur). Guides : `docs/exploitation/desinstallation.md`, `repartir-de-zero.md`, `dossier-exploitation.md` (B1,
+  B7). **À faire valider par le DPO** avant publication : sans réinstallation, plus rien ne purge les sauvegardes
+  gardées (le script donne la date limite, mais la suppression est à faire à la main), alors que la page
+  « Confidentialité » annonce leur effacement au bout de 35 jours au plus et que le registre (§8) dit que la
+  désinstallation les efface. Une archive de 0.7.0-rc5 à 1.4.2 les supprime encore par défaut.
+
 ## [1.4.2] - 2026-12-18
 
 > Choix du propriétaire : le DPO n'a pas besoin de l'agenda, des réservations, des rapports ni du journal de

@@ -17,9 +17,10 @@
       <li>Les professeurs, la liste des instruments, l'ancienne liste des classes (la classe n'est plus demandée), les horaires habituels, les créneaux ponctuels et prioritaires, les fermetures.</li>
       <li>Tous les rendez-vous, <strong>avec les noms des élèves et les coordonnées</strong>, et leur historique.</li>
       <li>Les réglages du service et les rapports enregistrés.</li>
-      <li>Les comptes des agents (nom, e-mail, rôle, droits), <strong>sans mot de passe ni secret de double authentification</strong>.</li>
+      <li>Les comptes des agents (nom, e-mail, rôle, droits), <strong>sans mot de passe ni secret de double authentification</strong>, et les profils de droits.</li>
+      <li>Les textes du site modifiés, les <strong>adresses e-mail et domaines bloqués</strong>, les demandes des familles sur leurs données (<strong>avec les précisions qu'elles ont écrites</strong>, tant que la demande n'est pas traitée) et les reçus des demandes RGPD traitées.</li>
     </ul>
-    <p class="subtle">Ne sont pas exportés&nbsp;: les liens personnels des familles, la file d'e-mails et le journal de sécurité.</p>
+    <p class="subtle">Ne sont pas exportés&nbsp;: les liens personnels des familles, les codes de secours, les sessions, la file d'e-mails, le journal de sécurité, le journal des consultations, la trace des annulations en masse et les préférences d'affichage de chaque agent.</p>
   </section>
 
   <form method="post" action="{% url 'reports:export_all' %}" class="panel panel-padded export-form" aria-labelledby="download-title">

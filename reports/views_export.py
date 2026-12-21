@@ -23,7 +23,7 @@ from django.views.decorators.http import require_http_methods
 
 from accounts import recent_proof
 from core import access_log, security
-from core.models import DataAccessLog
+from core.models import BlockedEmail, DataAccessLog
 from reports import csvutil, fulldump
 from reports.access import can_export, export_required, page, too_many_requests
 from reports.forms import ExportForm
@@ -83,6 +83,7 @@ def _download(request, export_format):
     try:
         with fulldump.snapshot():
             references, total = fulldump.exported_references(DataAccessLog.MAX_REFERENCES)
+            blocked = BlockedEmail.objects.count()
             if export_format == "json":
                 author = f"{request.user.full_name} <{request.user.email}>"
                 fulldump.write_json_export(handle, author)
@@ -94,6 +95,9 @@ def _download(request, export_format):
         raise
     # Journal des consultations : les rendez-vous exportés (au-delà de 500, leur nombre seulement).
     access_log.record(request, access_log.Kind.EXPORT, references, count=total)
+    # Adresses bloquées, en clair dans l'export (format_version 3, constat EXP-07) : leur nombre, comme sur la page de
+    # la liste de blocage (administration/views_blocklist.py).
+    access_log.record(request, access_log.Kind.BLOCKLIST, count=blocked)
     if export_format == "json":
         name = csvutil.file_name("rendevo-export-complet", stamp, extension="json")
         return _file_response(handle, name, "application/json; charset=utf-8")
