@@ -263,6 +263,8 @@
     function place() {
       list.style.left = '';
       list.style.right = '';
+      list.style.top = '';
+      list.style.bottom = '';
       list.style.maxHeight = '';
       var width = list.offsetWidth;
       var screenWidth = document.documentElement.clientWidth;
@@ -271,6 +273,18 @@
       left = Math.max(left, MARGIN);
       list.style.right = 'auto';
       list.style.left = Math.round(left - holder.getBoundingClientRect().left) + 'px';
+      // Menus placés sous la liste sur téléphone (audit UTI-06), souvent en bas de page : la liste s'ouvre au-dessus
+      // du bouton quand la place manque en dessous et qu'il y en a plus au-dessus.
+      if (holder.closest('.agenda-phone-actions')) {
+        var below = Math.floor(window.innerHeight - list.getBoundingClientRect().top - MARGIN);
+        var above = Math.floor(toggle.getBoundingClientRect().top - 6 - MARGIN);
+        if (below < list.scrollHeight && above > below) {
+          list.style.top = 'auto';
+          list.style.bottom = 'calc(100% + 6px)';
+          if (above >= MIN_HEIGHT && above < list.scrollHeight) list.style.maxHeight = above + 'px';
+          return;
+        }
+      }
       var room = Math.floor(window.innerHeight - list.getBoundingClientRect().top - MARGIN);
       if (room >= MIN_HEIGHT && room < list.scrollHeight) list.style.maxHeight = room + 'px';
     }
@@ -345,6 +359,34 @@
   }
 
   Array.prototype.forEach.call(document.querySelectorAll('[data-more-actions]'), setUp);
+})();
+
+/* Téléphone (audit UTI-06) : le premier écran de l'agenda montrait seulement des boutons. En largeur téléphone, les
+   boutons d'action (« Nouveau rendez-vous », « Ajouter ou modifier », « Plus d'actions ») passent sous la liste de la
+   semaine, dans une zone titrée ; ils reprennent leur place dans la barre si l'écran s'élargit (rotation). Le bloc est
+   déplacé dans la page, pas seulement à l'écran : l'ordre de la touche Tab suit ce que l'on voit. Sans script, rien ne
+   change. */
+(function () {
+  var actions = document.querySelector('.agenda-toolbar .agenda-actions');
+  var surface = document.querySelector('.agenda-surface');
+  if (!actions || !surface || typeof window.matchMedia !== 'function') return;
+  var home = actions.parentNode;
+  var homeNext = actions.nextSibling;
+  var phone = window.matchMedia('(max-width: 520px)');
+  var zone = document.createElement('section');
+  zone.className = 'panel agenda-phone-actions';
+  zone.setAttribute('aria-label', "Actions de l'agenda");
+  var place = function () {
+    if (phone.matches && actions.parentNode !== zone) {
+      surface.parentNode.insertBefore(zone, surface.nextSibling);
+      zone.appendChild(actions);
+    } else if (!phone.matches && actions.parentNode === zone) {
+      home.insertBefore(actions, homeNext);
+      zone.remove();
+    }
+  };
+  place();
+  if (typeof phone.addEventListener === 'function') phone.addEventListener('change', place);
 })();
 
 /* Cadre de la grille à la hauteur de l'écran (tablette 10 pouces).

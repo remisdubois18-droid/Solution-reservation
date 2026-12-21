@@ -1890,12 +1890,13 @@ a[href^="tel:"] {
     display:block;
   }
   .side-nav {
+    /* Audit UTI-06 : les rubriques passent à la ligne au lieu de défiler de côté sans signe visible (téléphone :
+       « Rapports » coupé, « Mes notifications » caché). */
     display:flex;
-    overflow:auto;
+    flex-wrap:wrap;
     gap:4px;
     margin:0 0 24px;
     padding:0 0 5px;
-    scrollbar-width:thin;
   }
   .side-nav button,
 .side-nav a {
@@ -1998,12 +1999,13 @@ a[href^="tel:"] {
     display:block;
   }
   .side-nav {
+    /* Audit UTI-06 : les rubriques passent à la ligne au lieu de défiler de côté sans signe visible (téléphone :
+       « Rapports » coupé, « Mes notifications » caché). */
     display:flex;
-    overflow:auto;
+    flex-wrap:wrap;
     gap:4px;
     margin:0 0 24px;
     padding:0 0 5px;
-    scrollbar-width:thin;
   }
   .side-nav button,
 .side-nav a {

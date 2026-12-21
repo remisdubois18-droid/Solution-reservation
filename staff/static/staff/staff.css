@@ -1700,3 +1700,14 @@ a.agenda-event.agenda-free-slot:hover {
 .repeat-fields {
   margin-top:12px;
 }
+
+/* Audit UTI-06 : zone des actions de l'agenda placée sous la liste sur téléphone (staff/agenda.js). */
+.agenda-phone-actions {
+  margin-top:16px;
+  padding:14px;
+}
+.agenda-phone-actions .agenda-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}

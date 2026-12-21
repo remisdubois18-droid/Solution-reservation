@@ -140,7 +140,8 @@ async function axe(page, where, label) {
   check(where, violations.length === 0, `axe-core sans violation (${label})`, violations);
 }
 
-// Positions des commandes de la barre (null si absente, « caché » si non affichée).
+// Positions des commandes de la barre, ou de la zone d'actions placée sous la liste sur téléphone (null si absente,
+// « caché » si non affichée).
 function toolbarFacts() {
   const rect = (element) => {
     if (!element) return null;
@@ -149,7 +150,10 @@ function toolbarFacts() {
     return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
   };
   const bar = document.querySelector('.agenda-toolbar');
-  const named = (text) => [...bar.querySelectorAll('a, button')].find((e) => e.textContent.replace(/\s+/g, ' ').trim() === text);
+  // Sur téléphone, les boutons d'action passent sous la liste de la semaine (audit UTI-06, staff/agenda.js).
+  const phoneActions = document.querySelector('.agenda-phone-actions');
+  const named = (text) => [...bar.querySelectorAll('a, button'), ...(phoneActions ? phoneActions.querySelectorAll('a, button') : [])]
+    .find((e) => e.textContent.replace(/\s+/g, ' ').trim() === text);
   const grid = document.querySelector('.agenda-scroll');
   const list = document.querySelector('.agenda-day-list');
   return {
@@ -166,6 +170,17 @@ function toolbarFacts() {
     },
     grille: rect(grid),
     liste: rect(list),
+    actions_telephone: rect(phoneActions),
+    // Rubriques du menu de gauche coupées ou cachées (audit UTI-06 : elles défilaient de côté sans signe visible).
+    menu_coupe: (() => {
+      const nav = document.querySelector('.side-nav');
+      if (!nav) return [];
+      const width = document.documentElement.clientWidth;
+      return [...nav.querySelectorAll('a')].filter((link) => {
+        const r = link.getBoundingClientRect();
+        return r.width > 0 && (r.left < 0 || r.right > width || nav.scrollWidth > nav.clientWidth + 1);
+      }).map((link) => link.textContent.trim());
+    })(),
     defile_de_cote: grid ? grid.scrollWidth > grid.clientWidth + 1 : false,
     page_de_cote: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   };
@@ -197,6 +212,10 @@ async function checkToolbar(page, where, device, expect) {
     check(where, count <= 2, `commandes principales sur ${count} ligne(s)`, count);
   } else {
     check(where, commandes.semaine === 'caché' && facts.liste !== 'caché', 'téléphone : la semaine en liste');
+    const below = facts.actions_telephone && facts.liste && typeof facts.liste === 'object'
+      && facts.actions_telephone.y >= facts.liste.y + facts.liste.h;
+    check(where, below, 'téléphone : boutons d\'action sous la liste de la semaine', { actions: facts.actions_telephone, liste: facts.liste });
+    check(where, facts.menu_coupe.length === 0, 'téléphone : rubriques du menu entières, sans défilement de côté', facts.menu_coupe);
   }
   if (device.key === 'paysage' || device.key === 'portrait') {
     check(where, facts.grille && facts.grille !== 'caché', 'tablette : la grille de la semaine (choix Semaine / Liste gardé)');
