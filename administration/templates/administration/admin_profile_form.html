@@ -49,7 +49,7 @@ masque quand la case est cochée (attribut data-hidden-for-admin).
       <p class="form-note">Quels agendas la personne voit&nbsp;: dans la fiche de chaque compte («&nbsp;Agendas&nbsp;»).{% if profile and form.accounts %} Enregistrer change aussitôt les droits des {{ form.accounts }} compte{{ form.accounts|pluralize }} de ce profil.{% endif %}</p>
       <div class="button-row">
         <button class="button" type="submit">{% if profile %}Enregistrer le profil{% else %}Créer le profil{% endif %}</button>
-        <a class="button secondary" href="{% url 'administration:roles' %}">Annuler</a>
+        <a class="button secondary" href="{% url 'administration:roles' %}">Revenir sans enregistrer</a>
       </div>
     </form>
 

@@ -37,7 +37,7 @@ date de plus de 5 minutes.
           </div>
           <div class="button-row">
             <button class="button{% if danger %} danger{% endif %}" type="submit">{{ submit_label }}</button>
-            <a class="button secondary" href="{{ cancel_url }}">Annuler</a>
+            <a class="button secondary" href="{{ cancel_url }}">Revenir sans rien changer</a>
           </div>
         </form>
       {% else %}
@@ -47,7 +47,7 @@ date de plus de 5 minutes.
             {% csrf_token %}
             <button class="button" type="submit">Me déconnecter pour me reconnecter</button>
           </form>
-          <a class="button secondary" href="{{ cancel_url }}">Annuler</a>
+          <a class="button secondary" href="{{ cancel_url }}">Revenir sans rien changer</a>
         </div>
       {% endif %}
     </section>

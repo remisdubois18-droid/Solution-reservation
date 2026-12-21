@@ -256,7 +256,7 @@
   // --- Quitter une page de réglages sans enregistrer ----------------------------------------
   // Formulaire [data-unsaved-guard] : la saisie est comparée à celle du chargement ([data-unsaved] : la page revient
   // avec des erreurs, rien n'est enregistré). S'il y a des modifications, les liens [data-leave-guard] (« Tous les
-  // réglages », « Annuler ») ouvrent une fenêtre : enregistrer, quitter sans enregistrer ou rester ; toute autre
+  // réglages », « Revenir sans enregistrer ») ouvrent une fenêtre : enregistrer, quitter sans enregistrer ou rester ; toute autre
   // sortie de la page (onglets, retour du navigateur) déclenche l'avertissement du navigateur. Sans script, les
   // liens restent de simples liens.
   var guarded = document.querySelector('form[data-unsaved-guard]');

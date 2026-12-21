@@ -9,7 +9,7 @@
       {% csrf_token %}
       <div class="button-row">
         <button class="button danger" type="submit">{% icon "trash" %} Supprimer définitivement</button>
-        <a class="button quiet" href="{% url 'reports:saved_open' saved.pk %}">Annuler</a>
+        <a class="button quiet" href="{% url 'reports:saved_open' saved.pk %}">Revenir sans rien changer</a>
       </div>
     </form>
   </section>

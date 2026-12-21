@@ -166,7 +166,7 @@ def confirmation_page(
     points=(),
     danger=False,
     code_error=None,
-    cancel_label="Annuler",
+    cancel_label="Revenir sans rien changer",
     next_url="",
     section="",
 ):
@@ -174,8 +174,8 @@ def confirmation_page(
 
     `code_error` (chaîne, éventuellement vide) : l'opération demande une double authentification récente
     (accounts/recent_proof.py) ; la page ajoute le champ du code, avec ce message d'erreur s'il y en a un.
-    `cancel_label` : texte du lien pour renoncer (« Annuler » prête à confusion quand l'action est elle-même une
-    annulation). `next_url` : page où revenir après l'action, transmise dans le formulaire (champ « next »).
+    `cancel_label` : texte du lien pour renoncer ; « Annuler » est réservé à l'annulation d'un rendez-vous ou d'un
+    envoi (audit DES-05). `next_url` : page où revenir après l'action, transmise dans le formulaire (champ « next »).
     `section` : rubrique de la page d'où vient l'action (onglet et sous-navigation surlignés)."""
     return page(
         request,

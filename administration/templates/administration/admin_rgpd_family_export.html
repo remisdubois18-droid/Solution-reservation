@@ -34,7 +34,7 @@ Même extrait que depuis l'aperçu d'une recherche par adresse (administration.p
         {% if form.code %}{% include "administration/admin_field.html" with field=form.code %}{% endif %}
         <div class="button-row">
           <button class="button" type="submit">{% icon "download" %} Exporter les données</button>
-          <a class="button secondary" href="{{ family_url }}">Annuler</a>
+          <a class="button secondary" href="{{ family_url }}">Revenir sans enregistrer</a>
         </div>
       </form>
     {% endif %}
