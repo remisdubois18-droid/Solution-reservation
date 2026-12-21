@@ -20,6 +20,41 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- Fiche d'un rendez-vous : bouton direct **« Envoyer un nouveau lien à la famille »** (l'ancien lien est désactivé,
+  le nouveau envoyé), pour la famille qui a perdu son e-mail ; **« Désactiver le lien sans en envoyer »** reste en
+  action secondaire. Mêmes contrôles de droits et de limite d'actions que la page du lien (audit UTI-02).
+
+### Modifié
+
+- Mots de l'espace agents (audit UTI-04) : « Honoré » devient **« Venu »** (présence, filtres, rapports), « RDV »
+  devient « rendez-vous », « Révoquer » devient **« Désactiver »**, le profil « DPO » s'appelle **« Délégué à la
+  protection des données »** ; « anonymiser » et « domaine » sont expliqués. Pages des familles « Ce lien n'est plus
+  utilisable » et « Ouvrez votre lien personnel » : rouvrir le lien de l'e-mail, puis joindre le conservatoire.
+- « Annuler » est réservé à l'annulation (rendez-vous, envoi) : pour quitter, **« Revenir sans enregistrer »**
+  (« Revenir sans rien changer » sur une page de confirmation, « Fermer » dans une fenêtre) (audit DES-05).
+- Un seul titre de résumé d'erreurs dans les deux espaces : **« Le formulaire contient N erreur(s) »** ; titre de la
+  page égal au nom de la rubrique (Agenda ; plus de second titre « Les réservations ») ; le lien « Réserver » de
+  l'en-tête des agents devient **« Voir le site public »** (audit DES-07).
+- Fiche d'un rendez-vous : actions sous le titre, libellés et valeurs côte à côte sur 640 px au plus, historique en
+  dernier (audit DES-10).
+- Note sous le menu de l'espace agents construite à partir des droits du profil (et non plus du rôle) ; « À traiter »
+  vide dit ce que la page surveille pour cet agent (audit DES-04).
+- Téléphone : les rubriques du menu passent à la ligne ; dans l'agenda, les boutons d'action passent sous la liste de
+  la semaine (audit UTI-06). Le scénario `e2e/agenda-tablette.cjs` le vérifie.
+
+### Corrigé
+
+- Page Profils : « Aucun accès » au lieu de « none » pour les Disponibilités du DPO ; un test échoue si une valeur
+  possible d'un réglage n'a pas de libellé (audit DES-03).
+- Filtres de la page Réservations : listes d'au moins 13 em, libellés entiers ; tri « Plus ancien d'abord » /
+  « Plus récent d'abord » (audit DES-06).
+- Créer depuis « Comptes » le compte d'un professeur absent de la liste : plus de « (facultatif) » avec le profil
+  Professeur, et le chemin « Nouveau professeur ? Ajoutez-le dans Professeurs » (audit UTI-03).
+
+### Mise à jour
+
+- **Une migration, réversible** (`core`, « libelles_agents_venu_desactivation », à renuméroter à la réunion des
+  chantiers) : libellés seuls, et nom du profil « DPO » remplacé s'il n'a pas été renommé.
 
 ## [1.4.2] - 2026-12-18
 

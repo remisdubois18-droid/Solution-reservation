@@ -32,12 +32,12 @@ Le profil **Gestionnaire** ouvre aussi le menu **Administration** :
 - **Professeurs** : ajouter un professeur (son compte est créé en même temps), modifier sa fiche, changer l'ordre, le
   retirer de la réservation ou le supprimer ;
 - **Comptes** : créer un compte, aider un agent (téléphone perdu, mot de passe oublié, compte bloqué), désactiver le
-  compte d'une personne qui part. Les comptes d'**administrateur** et de **DPO** s'affichent en consultation seule :
+  compte d'une personne qui part. Les comptes d'**administrateur** et de **délégué à la protection des données** s'affichent en consultation seule :
   vous ne pouvez ni les modifier, ni les désactiver, ni leur donner un profil. Vous ne donnez jamais un profil qui a
   plus de droits que le vôtre, ni un agenda que vous ne voyez pas, et vous ne modifiez pas votre propre compte ;
 - **E-mails** et **Réglages** : les réglages du site, le formulaire de réservation, les adresses bloquées. Les
   **textes du site**, la **sécurité des connexions**, les **profils** et les **demandes des familles sur leurs
-  données** restent à l'administrateur (et au DPO pour les demandes des familles).
+  données** restent à l'administrateur (et au délégué à la protection des données pour les demandes des familles).
 
 Une page que votre profil permet de voir sans la modifier affiche « Consultation seule » : rien ne peut y être
 enregistré.
@@ -119,18 +119,20 @@ compté dans « Non annulés ». Pour **empêcher ces adresses de réserver à n
 
 ### Noter la présence
 
-Après le rendez-vous, ouvrez-le et choisissez **« Honoré »** ou **« Absent »**. Les rendez-vous passés non renseignés
+Après le rendez-vous, ouvrez-le et choisissez **« Venu »** ou **« Absent »**. Les rendez-vous passés non renseignés
 apparaissent avec le statut **« À renseigner »** : parcourez-les régulièrement (filtre « Statut » de la liste) pour
 garder des taux de présence fiables dans les rapports.
 
-### Une famille a perdu son lien, ou l'a transmis à quelqu'un d'autre
+### Une famille a perdu son e-mail ou son lien, ou l'a transmis à quelqu'un d'autre
 
 Ouvrez le rendez-vous, rubrique **« Lien personnel de la famille »** :
 
-- **« Révoquer le lien personnel »** : l'ancien lien (dans l'e-mail de confirmation) ne fonctionne plus. Cochez
-  l'option d'envoi pour que la famille reçoive **un nouveau lien** par e-mail.
-- Si le lien est déjà révoqué : **« Envoyer un nouveau lien »**.
-- Un lien révoqué **sans** nouvel envoi le reste : un déplacement ou une annulation ne le recrée pas. La famille est
+- **« Envoyer un nouveau lien à la famille »** (un seul clic) : l'ancien lien (dans l'e-mail déjà reçu) est
+  désactivé et la famille reçoit **un nouveau lien** par e-mail. C'est le bon choix quand la famille a perdu son
+  e-mail ou ne le retrouve plus.
+- **« Désactiver le lien sans en envoyer »** (action secondaire, sur une page de confirmation) : la famille ne peut
+  plus agir en ligne et ne reçoit rien. À réserver au lien transmis à une mauvaise personne.
+- Un lien désactivé **sans** nouvel envoi le reste : un déplacement ou une annulation ne le recrée pas. La famille est
   prévenue sans lien (l'e-mail l'invite à contacter le conservatoire) ; une réservation en attente de confirmation ne
   reçoit rien. Envoyez un nouveau lien quand la situation est réglée.
 
@@ -309,7 +311,7 @@ C'est la situation la plus délicate, car elle touche des familles réelles. Ava
 
    **Chacun de ces deux boutons enregistre la fermeture tout de suite** : il n'y a pas d'autre étape. « Fermer ET
    annuler… » annule aussitôt les rendez-vous et envoie les e-mails aux familles. Pour revenir en arrière avant de
-   choisir : **« Modifier la période ou le motif »**, ou **« Annuler, ne rien enregistrer »**. Si aucun rendez-vous
+   choisir : **« Modifier la période ou le motif »**, ou **« Revenir sans enregistrer »**. Si aucun rendez-vous
    n'est concerné, un seul bouton s'affiche : **« Enregistrer la fermeture »**.
 
 Si la liste a changé entre-temps (une famille a réservé ou annulé), le site vous le dit et n'enregistre rien tant que

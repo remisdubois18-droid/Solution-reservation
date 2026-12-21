@@ -397,15 +397,15 @@ modifié (bouton **« Modifier »**) ou servir de modèle à un nouveau (bouton 
 Cinq profils existent au départ (version 1.4.0). Depuis cette version, l'administration se règle aussi élément par
 élément : fiches des professeurs, comptes des agents, réglages du site, données personnelles (§2.2 bis). La mise à
 jour 1.4.0 passe les gestionnaires existants sur le nouveau profil Gestionnaire (qui a toutes les coordonnées) et crée
-le profil DPO (aucun compte ne l'a au départ) :
+le profil « Délégué à la protection des données » (DPO ; aucun compte ne l'a au départ) :
 
 | Profil | En bref |
 |---|---|
-| **Administrateur** | Tous les droits, y compris ce qui n'est qu'à lui : profils, comptes d'administrateur et de DPO, textes du site, sécurité des connexions, « Voir comme », export complet. |
-| **Gestionnaire** | Tous les agendas (rendez-vous, disponibilités, rapports), les professeurs (ajouter, modifier, retirer, supprimer), les comptes des agents (créer, modifier, désactiver, supprimer, aider) et les réglages du site, e-mails et adresses bloquées. Il voit les comptes d'administrateur et de DPO sans pouvoir y toucher, ne touche pas à son propre compte et ne donne jamais un profil qui a plus de droits que le sien. Ni textes du site, ni profils, ni données personnelles. |
+| **Administrateur** | Tous les droits, y compris ce qui n'est qu'à lui : profils, comptes d'administrateur et de délégué à la protection des données, textes du site, sécurité des connexions, « Voir comme », export complet. |
+| **Gestionnaire** | Tous les agendas (rendez-vous, disponibilités, rapports), les professeurs (ajouter, modifier, retirer, supprimer), les comptes des agents (créer, modifier, désactiver, supprimer, aider) et les réglages du site, e-mails et adresses bloquées. Il voit les comptes d'administrateur et de délégué à la protection des données sans pouvoir y toucher, ne touche pas à son propre compte et ne donne jamais un profil qui a plus de droits que le sien. Ni textes du site, ni profils, ni données personnelles. |
 | **Professeur** | Modifie son agenda ; consulte ceux de ses collègues, tous ou ceux choisis dans son compte, et peut y réserver un créneau libre. |
 | **Lecteur** | Consulte tout en lecture (agendas, statistiques, fiches des professeurs) et peut réserver un créneau libre. |
-| **DPO** | Délégué à la protection des données : demandes des familles (copie, effacement), fiche d'un inscrit, anonymisation, conservation des données, informations aux familles, journal des consultations. Ni agenda, ni réservations, ni rapports, ni journal de sécurité ; toutes les coordonnées. Seul un administrateur crée ou modifie un compte DPO. |
+| **Délégué à la protection des données** | Demandes des familles (copie, effacement), fiche d'un inscrit, anonymisation, conservation des données, informations aux familles, journal des consultations. Ni agenda, ni réservations, ni rapports, ni journal de sécurité ; toutes les coordonnées. Seul un administrateur crée ou modifie un compte de délégué à la protection des données. |
 
 Vous pouvez renommer ces profils, changer leurs réglages ou en créer d'autres (par exemple « Accueil » : rendez-vous
 en modification, disponibilités en lecture). **Changer un profil change les droits de tous les comptes qui l'ont** :
@@ -435,7 +435,9 @@ rendez-vous reste à qui modifie les rendez-vous de l'agenda. L'historique du re
 - **Modifier les textes du site** (administrateurs seulement, décoché au départ) : ouvre Réglages → Textes du site
   (§1.2 bis). Ne le donnez qu'aux personnes chargées des textes que voient les familles.
 - **Professeur associé** : obligatoire pour un profil qui modifie « Le sien » (c'est l'agenda sur lequel la personne
-  arrive). Facultatif pour les autres profils : cet agenda est alors proposé en premier sur la page des
+  arrive) ; le formulaire n'affiche alors plus « (facultatif) ». Un professeur qui n'est pas encore dans la liste
+  s'ajoute par **Professeurs → « Ajouter un professeur »**, qui crée son compte en même temps (lien « Nouveau
+  professeur ? » sous le champ). Facultatif pour les autres profils : cet agenda est alors proposé en premier sur la page des
   disponibilités, et le professeur reste prévenu par e-mail des changements faits par ce compte. Exception : un compte
   qui utilise la même adresse que l'adresse de notification du professeur (par exemple une directrice qui enseigne,
   avec un seul compte) est la même personne : elle ne reçoit pas d'e-mail pour ses propres actions.

@@ -301,7 +301,7 @@ Chaque professeur a sa couleur (vous pouvez choisir à la place une couleur par 
 de votre agenda », plus bas). Deux rendez-vous à la même heure chez deux professeurs s'affichent côte à côte :
 aucun ne cache l'autre. Le nom du professeur n'est écrit dans les cases qu'en vue **« Tous les professeurs »** (quand
 plusieurs agendas sont affichés ensemble) ; dans l'agenda d'un seul professeur, il serait répété partout. Le statut de chaque rendez-vous est écrit en toutes lettres (pas seulement par la couleur) :
-à venir, annulé, honoré, absent, ou **« À renseigner »** quand un rendez-vous est passé et que la présence n'est pas
+à venir, annulé, venu, absent, ou **« À renseigner »** quand un rendez-vous est passé et que la présence n'est pas
 notée.
 
 Dans la vue **« Semaine »**, la première ligne d'un rendez-vous donne l'heure de début et le statut. L'heure de fin
@@ -506,7 +506,7 @@ Ce qui reste toujours vrai, quels que soient vos choix :
 - **Le texte reste lisible** : il s'écrit de lui-même en blanc ou en foncé selon la couleur choisie.
 - **La couleur n'est jamais le seul repère** : les mots « Libre », « Fermé », « Bloqué », « Note », les bordures en
   tirets ou en pointillés et les motifs restent. Si vous masquez le statut, une petite icône le remplace dans chaque
-  case (horloge : à venir ; enveloppe : en attente ; point d'interrogation : à renseigner ; coche : honoré ; croix :
+  case (horloge : à venir ; enveloppe : en attente ; point d'interrogation : à renseigner ; coche : venu ; croix :
   absent ; calendrier barré d'une croix : annulé), expliquée sous la grille. Chacune ne sert qu'à ce statut : le
   crayon reste celui d'une « Note », le cercle barré celui de « Fermé ».
 - **Rien n'est caché** : une information que vous ne faites pas écrire dans la case reste dans le détail (cliquez sur
@@ -676,13 +676,14 @@ L'annulation est **définitive** : pour rétablir le rendez-vous, il faut en sai
 
 ### Noter la présence
 
-Une fois le rendez-vous commencé, le détail propose **« Honoré »** ou **« Absent »**. Vous pouvez revenir en arrière
+Une fois le rendez-vous commencé, le détail propose **« Venu »** ou **« Absent »**. Vous pouvez revenir en arrière
 avec **« Remettre à renseigner »**. Ces données alimentent les taux de présence des rapports.
 
 ### Le lien personnel de la famille
 
-Dans le détail, la rubrique **« Lien personnel de la famille »** permet de **révoquer** le lien (si une famille l'a
-transmis à une mauvaise personne) et d'**envoyer un nouveau lien** par e-mail.
+Dans le détail, la rubrique **« Lien personnel de la famille »** propose **« Envoyer un nouveau lien à la famille »**
+(la famille a perdu son e-mail : l'ancien lien est désactivé, le nouveau lui est envoyé). **« Désactiver le lien sans
+en envoyer »** reste possible si le lien a été transmis à une mauvaise personne.
 
 ### Si le site dit « Ce rendez-vous a été modifié entre-temps »
 
@@ -852,7 +853,7 @@ lecteurs ne voient que « Fermé »).
 
 **Chacun de ces deux boutons enregistre la fermeture tout de suite** : il n'y a pas d'autre étape. « Fermer ET
 annuler… » annule aussitôt les rendez-vous et prévient les familles par e-mail ; choisissez-le seulement quand vous
-êtes sûr. Pour revenir en arrière avant de choisir : **« Modifier la période ou le motif »**, ou **« Annuler, ne rien
+êtes sûr. Pour revenir en arrière avant de choisir : **« Modifier la période ou le motif »**, ou **« Revenir sans
 enregistrer »**. Si aucun rendez-vous n'est concerné, un seul bouton s'affiche : **« Enregistrer la fermeture »**.
 
 L'**aperçu**, replié en bas de la page, montre les **créneaux libres des 4 prochaines semaines** : c'est ce que
