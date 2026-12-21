@@ -55,6 +55,7 @@ EVENT_LABELS = {
     "account_locked": "Compte bloqué (trop d'essais)",
     "account_unlocked": "Compte débloqué",
     "rate_limited": "Limite de débit atteinte",
+    "password_enrollment_opened": "Période «\u00a0mot de passe seul\u00a0» ouverte par une commande du serveur",
     "ip_limit_reached": "Adresse IP\u00a0: limite des échecs de connexion atteinte",
     "admin_created": "Premier administrateur créé",
     "public_booking_created": "Réservation en ligne",

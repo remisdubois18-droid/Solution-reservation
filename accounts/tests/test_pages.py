@@ -11,7 +11,7 @@ from django.test import Client
 from django.urls import reverse
 
 from accounts import services
-from accounts.authentication import FIRST_ADMIN_ENROLLMENT_DAYS, open_password_enrollment
+from accounts.authentication import FIRST_ADMIN_ENROLLMENT_HOURS, open_password_enrollment
 from accounts.tests.helpers import NEW_PASSWORD, AccountsTestCase, last_email_link, make_agent, make_invited_user
 
 MODULE_DIR = Path(__file__).resolve().parent.parent
@@ -81,7 +81,7 @@ class PagesTestCase(AccountsTestCase):
         pages["code"] = verify.get(reverse("accounts:mfa_verify"))
         pages["code (erreur)"] = verify.post(reverse("accounts:mfa_verify"), {"code": "12"})
         newcomer = make_agent(with_mfa=False)
-        open_password_enrollment(newcomer, FIRST_ADMIN_ENROLLMENT_DAYS)  # compte préparé sur le serveur
+        open_password_enrollment(newcomer, FIRST_ADMIN_ENROLLMENT_HOURS)  # compte préparé sur le serveur
         setup = Client()
         self.post_password(email=newcomer.email, client=setup)
         pages["activation"] = setup.get(reverse("accounts:mfa_setup"))

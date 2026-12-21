@@ -8,7 +8,7 @@
 #     resco-manage createadmin --email prenom.nom@exemple.fr --nom "Prénom Nom"
 #     resco-manage resetmfa --email prenom.nom@exemple.fr
 #         (un e-mail d'activation part ; si les e-mails ne partent pas, ajouter --mot-de-passe-suffit :
-#          pendant 3 jours, le mot de passe seul suffit pour enregistrer le nouveau téléphone)
+#          pendant 24 heures, le mot de passe seul suffit pour enregistrer le nouveau téléphone)
 #     resco-manage purge_data --dry-run
 #     resco-manage showmigrations
 #

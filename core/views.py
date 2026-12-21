@@ -15,7 +15,7 @@ from django.views.decorators.http import require_GET, require_safe
 
 from core import antirobot, retention, security, teacher_colors
 from core import third_party as third_party_list
-from core.models import OutboundEmail, SecurityEvent
+from core.models import OutboundEmail, SecurityEvent, StaffUser
 
 
 @never_cache
@@ -56,6 +56,11 @@ def health(request):
         .distinct()
         .count()
     )
+    # Comptes préparés sur le serveur (createadmin, resetmfa --mot-de-passe-suffit) pour lesquels le mot de passe seul
+    # suffit encore à enregistrer un téléphone (constat d'audit AUT-10) : information, sans changer « status ».
+    checks["password_only_enrollment_open"] = StaffUser.objects.filter(
+        is_active=True, auth_source=StaffUser.AuthSource.LOCAL, password_enrollment_until__gt=timezone.now()
+    ).count()
     if settings.RESCO_LDAP_URI:
         # Ne change PAS « status » : une panne de l'annuaire ne doit pas déclencher l'alerte « site en panne »
         # (les comptes locaux et le site public fonctionnent toujours). Clé absente si la fonction est désactivée.

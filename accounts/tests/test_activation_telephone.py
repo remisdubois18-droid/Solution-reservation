@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts import services, totp, views
-from accounts.authentication import FIRST_ADMIN_ENROLLMENT_DAYS, RESET_ENROLLMENT_DAYS, open_password_enrollment
+from accounts.authentication import FIRST_ADMIN_ENROLLMENT_HOURS, RESET_ENROLLMENT_HOURS, open_password_enrollment
 from accounts.tests.helpers import (
     NEW_PASSWORD,
     PASSWORD,
@@ -411,7 +411,7 @@ class PreparedOnServerTests(AccountsTestCase):
             call_command("createadmin", "--email", "premier@example.fr", "--nom", "Camille Durand", stdout=out)
         admin = StaffUser.objects.get(email="premier@example.fr")
         self.assertIsNotNone(admin.password_enrollment_until)
-        self.assertIn(f"dans les {FIRST_ADMIN_ENROLLMENT_DAYS} jours", out.getvalue())
+        self.assertIn(f"dans les {FIRST_ADMIN_ENROLLMENT_HOURS} heures", out.getvalue())
         self.post_password(email=admin.email, password="Orgue-Violon-Harpe-2026")
         self.assertContains(self.client.get(SETUP), "qr-code")
         with clock_at():
@@ -444,13 +444,13 @@ class PreparedOnServerTests(AccountsTestCase):
         out = StringIO()
         call_command("resetmfa", "--email", user.email, "--mot-de-passe-suffit", stdout=out)
         user.refresh_from_db()
-        self.assertGreater(user.password_enrollment_until, timezone.now() + dt.timedelta(days=RESET_ENROLLMENT_DAYS - 1))
+        self.assertGreater(user.password_enrollment_until, timezone.now() + dt.timedelta(hours=RESET_ENROLLMENT_HOURS - 1))
         self.post_password(email=user.email)
         self.assertContains(self.client.get(SETUP), "qr-code")
 
     def test_reinitialisation_depuis_l_administration_retire_l_autorisation(self):
         user = make_agent(with_mfa=False)
-        open_password_enrollment(user, FIRST_ADMIN_ENROLLMENT_DAYS)
+        open_password_enrollment(user, FIRST_ADMIN_ENROLLMENT_HOURS)
         services.reset_mfa(user)
         user.refresh_from_db()
         self.assertIsNone(user.password_enrollment_until)

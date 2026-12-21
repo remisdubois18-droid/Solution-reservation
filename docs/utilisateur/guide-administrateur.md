@@ -59,7 +59,7 @@ Avant d'ouvrir le service au public, faites ces huit étapes **dans cet ordre**.
 La DSI crée votre compte. Allez sur **[adresse du site]/gestion/**, saisissez votre e-mail et votre mot de passe,
 puis **activez la double authentification** : installez une application d'authentification sur votre téléphone
 (par exemple FreeOTP ou Aegis), scannez le code QR affiché, saisissez le code à six chiffres. Le compte créé par la
-DSI sur le serveur permet cette première activation avec le seul mot de passe pendant 7 jours ; au-delà, la page vous
+DSI sur le serveur permet cette première activation avec le seul mot de passe pendant 24 heures ; au-delà, la page vous
 envoie un lien d'activation par e-mail. La page suivante affiche **vos 10 codes de secours**, une seule fois :
 imprimez-les (bouton « Imprimer les codes » : l'impression ne contient que les codes) ou recopiez-les, et rangez-les à
 part de votre téléphone (pour un administrateur, idéalement au coffre convenu avec la DSI). Chacun vous connecte une fois sans
