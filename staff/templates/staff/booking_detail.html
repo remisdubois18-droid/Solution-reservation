@@ -6,9 +6,10 @@
   <p><a class="button quiet small-button" href="{{ back_url }}">{% icon "left" %} {{ back_label }}</a></p>
   <section class="panel panel-padded detail-panel" aria-labelledby="detail-title">
     <h2 id="detail-title">Rendez-vous {{ row.student_name|de }}</h2>
-    {% include "staff/_booking_detail.html" %}
-    <div class="button-row end detail-actions">
+    {# Audit DES-10 : les actions sous le titre, avant la fiche ; l'historique, qui s'allonge, reste en dernier. #}
+    <div class="button-row detail-actions">
       {% include "staff/_booking_actions.html" %}
     </div>
+    {% include "staff/_booking_detail.html" %}
   </section>
 {% endblock %}

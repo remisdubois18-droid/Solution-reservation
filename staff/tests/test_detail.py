@@ -408,3 +408,30 @@ class DetailHistoriqueTests(StaffTestCase):
             BookingEvent.objects.create(booking=b, actor_type="system", action="attendance", changes=changes)
         self.login(self.reader)
         self.assertEqual(self.client.get(self.url("staff:booking_detail", b.pk)).status_code, 200)
+
+
+class DetailOrdreTests(StaffTestCase):
+    """Audit DES-10 : sur la page d'un rendez-vous, les actions sont sous le titre, avant la fiche ; l'historique est
+    en dernier ; libellés et valeurs restent proches (liste limitée à 640 px, staff/static/staff/staff.css)."""
+
+    def test_actions_en_haut_historique_en_dernier(self):
+        booking = self.future_booking(self.alice)
+        self.login(self.admin)
+        page = self.client.get(self.url("staff:booking_detail", booking.pk)).content.decode()
+        title = page.index('id="detail-title"')
+        actions = page.index('class="button-row detail-actions"')
+        summary = page.index('class="summary-list"')
+        history = page.index("<h3>Historique</h3>")
+        self.assertLess(title, actions)
+        self.assertLess(actions, summary)
+        self.assertLess(summary, history)
+        self.assertLess(page.index("Annuler le rendez-vous"), summary)
+        self.assertNotIn("<h3>", page[history + 1 : page.index("</section>", history)].split("</ol>")[0])
+
+    def test_liste_limitee_en_largeur(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        css = (Path(settings.BASE_DIR) / "staff" / "static" / "staff" / "staff.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"\.detail-panel \.summary-list,\s*#app-dialog \.summary-list \{\s*max-width:640px;")

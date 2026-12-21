@@ -134,8 +134,28 @@
 .message-page {
   max-width:640px;
 }
+/* Audit DES-10 : actions en haut de la fiche, sous le titre ; libellés et valeurs côte à côte, sur 640 px au plus
+   (avant : la valeur collée à droite, à 1 000 px de son libellé sur un écran large). */
 .detail-actions {
-  margin-top:24px;
+  margin:0 0 18px;
+}
+.detail-panel .summary-list,
+#app-dialog .summary-list {
+  max-width:640px;
+}
+.detail-panel .summary-list > div,
+#app-dialog .summary-list > div {
+  display:grid;
+  grid-template-columns:minmax(8rem, 13rem) minmax(0, 1fr);
+  justify-content:start;
+}
+.detail-panel .summary-list dt,
+#app-dialog .summary-list dt {
+  max-width:none;
+}
+.detail-panel .summary-list dd,
+#app-dialog .summary-list dd {
+  text-align:left;
 }
 
 /* --- Agenda : rendez-vous sous forme de liens ---------------------------------------------- */
