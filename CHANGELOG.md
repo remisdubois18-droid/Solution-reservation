@@ -20,6 +20,48 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- Commande `reissue_links` (`resco-manage reissue_links`, audit AUT-04) : après une fuite de `resco.env` avec la
+  base, révoque le lien de chaque rendez-vous à venir et envoie le nouveau à la famille (e-mail « nouveau lien », ou
+  nouvelle demande de confirmation pour une réservation en attente), comme « Révoquer le lien » sur la fiche ;
+  `--essai` compte sans rien modifier ni envoyer ; `--revoquer-les-autres` révoque aussi, sans envoi, les liens encore
+  actifs des rendez-vous passés ou annulés. Les liens révoqués par un agent restent révoqués. Événement
+  `personal_links_reissued` au journal de sécurité (comptes seulement).
+- Réglage `RESCO_SECRET_KEY_FALLBACKS` (vide par défaut, comportement inchangé) : anciennes clés secrètes acceptées
+  pour vérifier, le temps d'un changement de clé par prudence. Jamais la clé qui a fuité.
+
+### Sécurité
+
+- **Fiche d'incident** (`docs/exploitation/incident.md`, §6.3) : la ligne « Fuite de la clé secrète » dit d'abord que
+  cette clé suffit à elle seule à lire les réservations en ligne et à détourner l'adresse d'une réservation non
+  confirmée (page « merci » de la version intégrée) : la changer tout de suite, examiner les événements
+  `public_email_corrected`, ne jamais la mettre dans `RESCO_SECRET_KEY_FALLBACKS` ; liste complète des effets du
+  changement (AUT-06). Nouvelle ligne « Fuite de `/etc/resco/resco.env` » : changer `RESCO_LINK_KEY`, puis révoquer
+  et réémettre les liens (`reissue_links`) ; changer la clé sans révoquer ne coupe aucun lien déjà calculé (AUT-04).
+- **Copies hors du serveur** (`resco-copie-hors-serveur`, audit AUT-13 et EXP-12) : deux phrases de passe
+  différentes, l'une pour les clés, l'autre pour la sauvegarde de la base, à garder par deux personnes différentes
+  (deux phrases identiques sont refusées) ; chiffrement avec contrôle d'intégrité (`gpg`, AES-256 : un fichier modifié
+  ou tronqué est refusé à l'ouverture, rien n'est extrait). Les copies de l'ancien format (openssl) s'ouvrent encore,
+  avec un avertissement. Rangement proposé : coffre de la mairie et un second site de la collectivité, à faire valider
+  par le délégué à la protection des données (au lieu du domicile du responsable). Pour un script :
+  `RESCO_COPIE_PHRASE_CLES` et `RESCO_COPIE_PHRASE_BASE` (`RESCO_COPIE_PHRASE` ne sert plus qu'à `--ouvrir`).
+
+### Corrigé
+
+- Documentation de `RESCO_LINK_KEY` (`configuration.md`, `reprise-developpeur.md`, `mesures.md`, audit AUT-05) : la
+  changer ne coupe pas les liens déjà envoyés (un lien est reconnu par l'empreinte gardée en base) ; elle casse les
+  liens des e-mails suivants tant qu'ils ne sont pas réémis. Pour couper un lien : « Révoquer le lien », ou
+  réémettre (`tokens.issue_link`, commande `reissue_links`).
+- Changer `RESCO_SECRET_KEY` ne casse pas les liens des futurs e-mails quand `RESCO_LINK_KEY` est renseignée (toute
+  installation par `install.sh`) : fiche d'incident, `configuration.md` et commentaires d'`install.sh` corrigés
+  (AUT-12).
+- `installation.md` §11 et `sauvegarde-restauration.md` §4 : `/etc/resco` va vers un stockage distinct de celui des
+  sauvegardes de la base (AUT-13).
+
+### Mise à jour
+
+- Paquet Debian `gpg` ajouté à ceux qu'installent `install.sh` et l'assistant (chiffrement des copies hors du
+  serveur). Sur un serveur déjà installé qui utilise `resco-copie-hors-serveur` : `apt-get install gpg` (la commande
+  le dit si `gpg` manque). Aucune migration.
 
 ## [1.4.2] - 2026-12-18
 

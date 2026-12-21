@@ -4,11 +4,14 @@
 #
 # Une sauvegarde qui reste sur le disque du serveur disparaît avec lui (panne, vol, effacement). Et sans les clés de
 # /etc/resco/resco.env, une sauvegarde retrouvée ne suffit pas : les liens envoyés aux familles ne marchent plus et
-# chaque agent doit réactiver sa double authentification. Ce programme prépare donc deux fichiers CHIFFRÉS (phrase de
-# passe choisie à l'écran), à copier sur deux supports différents (clés USB), rangés à deux endroits différents :
-#   rendevo-cles-<date>.chiffre        les clés et réglages (dossier /etc/resco) ;
-#   rendevo-sauvegarde-<date>.chiffre  une sauvegarde de la base, faite à l'instant.
-# Les deux sont séparés exprès : une sauvegarde volée sans les clés ne permet pas de fabriquer les codes des agents.
+# chaque agent doit réactiver sa double authentification. Ce programme prépare donc deux fichiers CHIFFRÉS, chacun
+# avec SA phrase de passe (deux phrases différentes, choisies à l'écran), à copier sur deux supports différents (clés
+# USB), rangés à deux endroits différents :
+#   rendevo-cles-<date>.chiffre        les clés et réglages (dossier /etc/resco), phrase « des clés » ;
+#   rendevo-sauvegarde-<date>.chiffre  une sauvegarde de la base, faite à l'instant, phrase « de la sauvegarde ».
+# Les deux sont séparés exprès : une sauvegarde volée sans les clés ne permet pas de fabriquer les codes des agents ni
+# les liens des familles. Deux phrases, gardées par deux personnes différentes : quelqu'un qui obtient les deux clés
+# USB et UNE phrase n'ouvre qu'un des deux fichiers.
 #
 # À lancer en root (raccourci : resco-copie-hors-serveur) :
 #     resco-copie-hors-serveur --pour root         prépare les deux fichiers dans /root/rendevo-a-copier/ (avec le
@@ -22,9 +25,14 @@
 #     resco-copie-hors-serveur --ouvrir FICHIER    déchiffre une copie (reconstruction du serveur, exercice annuel)
 #     resco-copie-hors-serveur --aide              cette aide
 #
-# La phrase de passe (12 caractères au moins) est demandée deux fois à l'écran ; pour un script, variable
-# RESCO_COPIE_PHRASE. Notez-la sur papier, rangée à l'abri : sans elle, les copies sont illisibles. Chiffrement :
-# openssl (AES-256, clé dérivée de la phrase par PBKDF2), déjà installé sur le serveur.
+# Chaque phrase de passe (12 caractères au moins) est demandée deux fois à l'écran ; les deux doivent être
+# différentes. Pour un script : RESCO_COPIE_PHRASE_CLES et RESCO_COPIE_PHRASE_BASE (préparation), RESCO_COPIE_PHRASE
+# (--ouvrir, la phrase du fichier ouvert). Notez chaque phrase sur papier, rangée à l'abri par une personne différente :
+# sans elle, la copie correspondante est illisible. Chiffrement avec contrôle d'intégrité : gpg (paquet Debian « gpg »,
+# installé par install.sh ; sur un serveur plus ancien : apt-get install gpg), AES-256, clé dérivée de la phrase
+# (S2K itéré, SHA-512), paquet chiffré avec code de détection des modifications (MDC) : un fichier abîmé ou modifié
+# est refusé à l'ouverture. Les copies faites avant cette version (openssl, une seule phrase, sans contrôle
+# d'intégrité) s'ouvrent encore avec --ouvrir, avec un avertissement.
 #
 # La date de la dernière copie est notée dans /var/backups/resco/derniere-copie-hors-serveur : l'assistant
 # d'installation l'affiche dans ses vérifications (✗ si la dernière copie a plus de 8 jours).
@@ -42,20 +50,30 @@ usage() {
 }
 
 COPY_DIR_NAME="rendevo-a-copier"
-CIPHER=(-aes-256-cbc -pbkdf2 -iter 600000 -md sha256)
+# Chiffrement des nouvelles copies (gpg, chiffrement symétrique avec contrôle d'intégrité). Sans agent ni trousseau
+# de root : un dossier gpg temporaire, réservé à root, est créé pour chaque opération puis effacé.
+GPG_CIPHER=(--symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712)
+# Ancien format (copies faites avant la version qui a introduit gpg) : seulement pour les ouvrir.
+LEGACY_CIPHER=(-aes-256-cbc -pbkdf2 -iter 600000 -md sha256)
 PENDING="$RESCO_BACKUP_DIR/.copie-hors-serveur-en-attente"
 
-# phrase_de_passe CONFIRMER : la phrase (sortie standard), lue à l'écran (deux fois si CONFIRMER=1) ou dans
-# RESCO_COPIE_PHRASE.
+# phrase_de_passe CONFIRMER LIBELLÉ VARIABLE [INVITE] : la phrase (sortie standard), lue dans la variable
+# d'environnement VARIABLE si elle est renseignée, sinon à l'écran (deux fois si CONFIRMER=1). LIBELLÉ dit de quelle
+# phrase il s'agit ; INVITE, le texte affiché (écrit en entier par l'appelant : le dossier d'exploitation le cite).
 phrase_de_passe() {
-    local confirmer="$1" phrase seconde essai
-    if [[ -n "${RESCO_COPIE_PHRASE:-}" ]]; then
-        printf '%s' "$RESCO_COPIE_PHRASE"
+    local confirmer="$1" libelle="$2" variable="$3" invite="${4:-}" phrase seconde essai
+    if [[ -z "$invite" ]]; then invite="Phrase de passe $libelle (12 caractères au moins, rien ne s'affiche) : "; fi
+    phrase="${!variable:-}"
+    if [[ -n "$phrase" ]]; then
+        if [[ "$confirmer" == "1" && ${#phrase} -lt 12 ]]; then
+            die "$variable : phrase trop courte (${#phrase} caractères) : 12 au moins. Rien n'a été préparé."
+        fi
+        printf '%s' "$phrase"
         return 0
     fi
-    [[ -r /dev/tty ]] || die "Aucun terminal pour taper la phrase de passe (ou variable RESCO_COPIE_PHRASE)."
+    [[ -r /dev/tty ]] || die "Aucun terminal pour taper la phrase de passe $libelle (ou variable $variable)."
     for essai in 1 2 3; do
-        read -r -s -p "Phrase de passe des copies (12 caractères au moins, rien ne s'affiche) : " phrase </dev/tty || phrase=""
+        read -r -s -p "$invite" phrase </dev/tty || phrase=""
         printf '\n' >&2
         if [[ "$confirmer" != "1" ]]; then
             printf '%s' "$phrase"
@@ -76,25 +94,55 @@ phrase_de_passe() {
     die "Phrase de passe non confirmée : rien n'a été préparé. Relancez la commande."
 }
 
-# chiffrer SORTIE PHRASE : chiffre l'entrée standard dans SORTIE (la phrase passe par un descripteur, jamais par la
-# ligne de commande, visible des autres processus).
-chiffrer() {
-    openssl enc -e "${CIPHER[@]}" -salt -pass fd:3 -out "$1" 3<<<"$2"
+# gpg_cmd DOSSIER_GPG ARGUMENTS… : gpg sans agent, sans trousseau de root, sans mémoire des phrases ; la phrase est
+# lue sur le descripteur 3 (jamais sur la ligne de commande, visible des autres processus).
+gpg_cmd() {
+    local home="$1"
+    shift
+    gpg --homedir "$home" --batch --quiet --no-tty --no-autostart --no-symkey-cache --no-options --yes \
+        --passphrase-fd 3 --pinentry-mode loopback "$@"
 }
 
+# chiffrer DOSSIER_GPG SORTIE PHRASE : chiffre l'entrée standard dans SORTIE.
+chiffrer() {
+    gpg_cmd "$1" "${GPG_CIPHER[@]}" --output "$2" 3<<<"$3"
+}
+
+# ancien_format FICHIER : 0 si FICHIER a été chiffré par une version précédente (openssl enc, en-tête « Salted__ »).
+ancien_format() {
+    [[ "$(head -c 8 -- "$1" 2>/dev/null)" == "Salted__" ]]
+}
+
+# dechiffrer DOSSIER_GPG FICHIER PHRASE : écrit le contenu déchiffré sur la sortie standard. Code de sortie non nul
+# si la phrase est fausse ou si le fichier a été abîmé ou modifié (gpg ne le dit qu'À LA FIN : ne rien utiliser de ce
+# qui est sorti avant d'avoir vérifié le code de sortie).
 dechiffrer() {
-    openssl enc -d "${CIPHER[@]}" -pass fd:3 -in "$1" 3<<<"$2"
+    if ancien_format "$2"; then
+        require_command openssl
+        openssl enc -d "${LEGACY_CIPHER[@]}" -pass fd:3 -in "$2" 3<<<"$3"
+    else
+        gpg_cmd "$1" --decrypt -- "$2" 3<<<"$3"
+    fi
 }
 
 preparer() {
-    local user="$1" home home_id dir stamp phrase backup group gid f rc
+    local user="$1" home home_id dir stamp phrase_cles phrase_base backup group gid rc
     home="$(getent passwd "$user" | cut -d: -f6)" || die "Compte « $user » inconnu sur ce serveur : indiquez root, ou votre identifiant sur le serveur : --pour root."
     # RESCO_COPIE_DESTINATION : autre dossier parent que le dossier personnel (essais automatiques).
     home="${RESCO_COPIE_DESTINATION:-$home}"
     [[ -n "$home" && -d "$home" ]] || die "Le compte « $user » n'a pas de dossier personnel : indiquez un autre compte."
     group="$(id -gn "$user")"
     gid="$(id -g "$user")"
-    phrase="$(phrase_de_passe 1)"
+    if [[ -n "${RESCO_COPIE_PHRASE:-}" && -z "${RESCO_COPIE_PHRASE_CLES:-}${RESCO_COPIE_PHRASE_BASE:-}" ]]; then
+        log_warn "RESCO_COPIE_PHRASE ne sert plus qu'à --ouvrir : la préparation demande deux phrases différentes (RESCO_COPIE_PHRASE_CLES et RESCO_COPIE_PHRASE_BASE)."
+    fi
+    log_info "Deux phrases de passe DIFFÉRENTES vont être demandées : celle des clés, puis celle de la sauvegarde. Chacune sera gardée par une personne différente."
+    phrase_cles="$(phrase_de_passe 1 "des CLÉS" RESCO_COPIE_PHRASE_CLES \
+        "Phrase de passe des CLÉS, fichier rendevo-cles (12 caractères au moins, rien ne s'affiche) : ")"
+    phrase_base="$(phrase_de_passe 1 "de la SAUVEGARDE" RESCO_COPIE_PHRASE_BASE \
+        "Phrase de passe de la SAUVEGARDE, fichier rendevo-sauvegarde (12 caractères au moins, rien ne s'affiche) : ")"
+    [[ "$phrase_cles" != "$phrase_base" ]] ||
+        die "Les deux phrases de passe sont identiques : choisissez-en deux différentes, gardées par deux personnes différentes. Rien n'a été préparé."
 
     step "Sauvegarde de la base, à l'instant"
     if ! backup="$(run_as_resco "$SCRIPT_DIR/backup.sh" --type manuelle | tail -n 1)" || [[ ! -f "$backup" ]]; then
@@ -119,14 +167,18 @@ preparer() {
     PREPARE_TMP="$(mktemp -d "${RESCO_COPIE_TMP:-/var/tmp}/rendevo-copie.XXXXXXXX")" ||
         die "Impossible de créer un dossier de travail dans ${RESCO_COPIE_TMP:-/var/tmp} (disque plein ?) : rien n'a été préparé."
     trap 'rm -rf -- "$PREPARE_TMP"' EXIT
+    install -d -m 0700 "$PREPARE_TMP/gpg"
     stamp="$(date +%Y%m%d-%H%M)"
-    tar -C / -cf - "${RESCO_ETC#/}" | chiffrer "$PREPARE_TMP/rendevo-cles-$stamp.chiffre" "$phrase"
+    tar -C / -cf - "${RESCO_ETC#/}" | chiffrer "$PREPARE_TMP/gpg" "$PREPARE_TMP/rendevo-cles-$stamp.chiffre" "$phrase_cles" ||
+        die "Chiffrement des clés impossible (raison ci-dessus) : rien n'a été préparé."
     tar -C "$(dirname "$backup")" -cf - "$(basename "$backup")" "$(basename "$backup").sha256" |
-        chiffrer "$PREPARE_TMP/rendevo-sauvegarde-$stamp.chiffre" "$phrase"
-    # Relecture : chaque fichier se déchiffre avec la phrase donnée (sinon rien n'est laissé).
-    for f in "$PREPARE_TMP"/*.chiffre; do
-        dechiffrer "$f" "$phrase" | tar -tf - >/dev/null || die "Relecture impossible de $(basename "$f") : rien n'a été préparé. Relancez la commande."
-    done
+        chiffrer "$PREPARE_TMP/gpg" "$PREPARE_TMP/rendevo-sauvegarde-$stamp.chiffre" "$phrase_base" ||
+        die "Chiffrement de la sauvegarde impossible (raison ci-dessus) : rien n'a été préparé."
+    # Relecture : chaque fichier se déchiffre avec SA phrase, intégrité vérifiée (sinon rien n'est laissé).
+    dechiffrer "$PREPARE_TMP/gpg" "$PREPARE_TMP/rendevo-cles-$stamp.chiffre" "$phrase_cles" | tar -tf - >/dev/null ||
+        die "Relecture impossible de rendevo-cles-$stamp.chiffre : rien n'a été préparé. Relancez la commande."
+    dechiffrer "$PREPARE_TMP/gpg" "$PREPARE_TMP/rendevo-sauvegarde-$stamp.chiffre" "$phrase_base" | tar -tf - >/dev/null ||
+        die "Relecture impossible de rendevo-sauvegarde-$stamp.chiffre : rien n'a été préparé. Relancez la commande."
     chown "$user:$group" "$PREPARE_TMP"/*.chiffre
     chmod 0400 "$PREPARE_TMP"/*.chiffre
 
@@ -167,13 +219,15 @@ preparer() {
     cat >&2 <<EOF
 
 Deux fichiers chiffrés sont prêts dans $dir :
-  rendevo-cles-$stamp.chiffre        → sur la clé USB n° 1 (les clés)
-  rendevo-sauvegarde-$stamp.chiffre  → sur la clé USB n° 2 (les données)
+  rendevo-cles-$stamp.chiffre        → sur la clé USB n° 1 (les clés, phrase des clés)
+  rendevo-sauvegarde-$stamp.chiffre  → sur la clé USB n° 2 (les données, phrase de la sauvegarde)
 1. Avec l'outil de copie habituel (connexion avec le compte « $user »), ouvrez le dossier $dir
    et copiez chaque fichier sur sa clé USB. Sur chaque clé, gardez les copies des 4 dernières semaines et supprimez
    les plus anciennes (les données des familles ne doivent pas être gardées plus de 5 semaines).
-2. Rangez les deux clés à deux endroits différents, hors du bâtiment si possible (par exemple : coffre de la mairie,
-   domicile du responsable). Gardez la phrase de passe sur papier, à l'abri, ailleurs que les clés.
+2. Rangez les deux clés à deux endroits différents, dans des locaux de la collectivité (par exemple : coffre de la
+   mairie, et un second site de la collectivité ; lieux à faire valider par le délégué à la protection des données).
+   Chaque phrase de passe est notée sur papier et gardée par une personne différente (l'une celle des clés, l'autre
+   celle de la sauvegarde), ailleurs que les clés USB.
 3. Puis tapez ici :  resco-copie-hors-serveur --fait
 EOF
 }
@@ -191,15 +245,25 @@ fait() {
 }
 
 ouvrir() {
-    local file="$1" phrase dir
+    local file="$1" phrase dir libelle="de cette copie"
     [[ -f "$file" && -r "$file" ]] || die "Fichier introuvable : $file"
-    phrase="$(phrase_de_passe 0)"
-    dir="/root/rendevo-copie-ouverte-$(date +%Y%m%d-%H%M%S)"
-    install -d -m 0700 "$dir"
-    if ! dechiffrer "$file" "$phrase" | tar -C "$dir" --no-same-owner -xf -; then
-        rm -rf -- "$dir"
-        die "Impossible d'ouvrir $file : phrase de passe différente de celle de la copie, ou fichier abîmé. Rien n'a été modifié."
+    case "$(basename -- "$file")" in
+        rendevo-cles-*) libelle="des CLÉS" ;;
+        rendevo-sauvegarde-*) libelle="de la SAUVEGARDE" ;;
+    esac
+    if ancien_format "$file"; then
+        log_warn "Copie de l'ancien format (avant gpg) : une seule phrase pour les deux fichiers, et aucun contrôle d'intégrité. Après la reconstruction, refaites une copie : resco-copie-hors-serveur --pour <identifiant>."
     fi
+    phrase="$(phrase_de_passe 0 "$libelle" RESCO_COPIE_PHRASE)"
+    dir="/root/rendevo-copie-ouverte-$(date +%Y%m%d-%H%M%S)"
+    install -d -m 0700 "$dir" "$dir/.gpg"
+    # Déchiffré d'abord dans un fichier : gpg ne signale un fichier modifié qu'à la fin. Rien n'est extrait avant que
+    # le déchiffrement complet, intégrité comprise, ait réussi.
+    if ! dechiffrer "$dir/.gpg" "$file" "$phrase" >"$dir/.copie.tar" || ! tar -C "$dir" --no-same-owner -xf "$dir/.copie.tar"; then
+        rm -rf -- "$dir"
+        die "Impossible d'ouvrir $file : phrase de passe différente de celle de la copie, ou fichier abîmé ou modifié. Rien n'a été modifié."
+    fi
+    rm -rf -- "$dir/.copie.tar" "$dir/.gpg"
     log_info "Copie ouverte dans $dir :"
     (cd "$dir" && find . -type f | sed 's#^\./#  #' | sort) >&2
     if compgen -G "$dir/resco-*.dump" >/dev/null; then
@@ -251,7 +315,11 @@ done
     exit 1
 }
 require_root
-require_command openssl tar sha256sum
+require_command tar sha256sum
+if [[ "$ACTION" == preparer || ("$ACTION" == ouvrir && -f "$TARGET" && ! "$(head -c 8 -- "$TARGET" 2>/dev/null)" == "Salted__") ]] &&
+    ! command -v gpg >/dev/null 2>&1; then
+    die "La commande « gpg » est introuvable (chiffrement des copies). Installez-la : apt-get install gpg"
+fi
 case "$ACTION" in
     preparer) preparer "$TARGET" ;;
     fait) fait ;;

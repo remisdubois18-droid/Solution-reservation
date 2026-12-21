@@ -149,7 +149,8 @@ step "2/9 Paquets Debian"
 if [[ "${RESCO_SKIP_APT:-0}" != "1" ]]; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
-    apt-get install -y -qq --no-install-recommends python3 python3-venv postgresql nginx curl openssl ca-certificates
+    # gpg : chiffrement des copies hors du serveur (scripts/copie_hors_serveur.sh).
+    apt-get install -y -qq --no-install-recommends python3 python3-venv postgresql nginx curl openssl ca-certificates gpg
 fi
 python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 1)' ||
     die "Python 3.13 est exigé (les bibliothèques de l'archive sont compilées pour lui). Trouvé : $(python3 --version 2>&1)."
@@ -193,17 +194,18 @@ else
         *) log_warn "Fichier de configuration existant conservé tel quel (sa remise en ordre n'a pas pu être contrôlée ; il fonctionne) : $RESCO_ENV_FILE" ;;
     esac
 fi
-# La clé secrète signe les sessions, les liens de réinitialisation et les défis anti-robot, et sert à
-# recalculer les liens personnels des familles. Elle n'est générée qu'une fois : la changer déconnecte
-# tout le monde et casse les liens personnels des e-mails envoyés ensuite.
+# La clé secrète signe les sessions, les liens de réinitialisation et les défis anti-robot. Elle ne sert aux liens
+# personnels des familles que si RESCO_LINK_KEY est vide (cette dernière est générée juste après). Elle n'est générée
+# qu'une fois : la changer déconnecte tout le monde (docs/exploitation/incident.md, §6.3).
 SECRET_LINE="$(grep -E '^RESCO_SECRET_KEY=' "$RESCO_ENV_FILE" | head -n 1 || true)"
 if [[ -z "${SECRET_LINE#RESCO_SECRET_KEY=}" ]]; then
     set_env_value RESCO_SECRET_KEY "$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"
     log_info "Clé secrète générée (stockée uniquement dans $RESCO_ENV_FILE)."
 fi
 # Clé des liens personnels : DISTINCTE de la clé secrète, pour pouvoir changer la clé secrète (rotation après un
-# incident) sans rendre inutilisables les liens des e-mails déjà envoyés. À sauvegarder avec la configuration :
-# sans elle, les liens personnels existants ne fonctionnent plus (docs/exploitation/sauvegarde-restauration.md).
+# incident) sans toucher aux liens des familles. À sauvegarder avec la configuration : sans elle, les liens des
+# e-mails envoyés ensuite ne fonctionnent plus (docs/exploitation/sauvegarde-restauration.md). La changer ne coupe
+# pas les liens déjà envoyés : seule leur révocation le fait (commande reissue_links, docs/exploitation/incident.md).
 LINK_LINE="$(grep -E '^RESCO_LINK_KEY=' "$RESCO_ENV_FILE" | head -n 1 || true)"
 if [[ -z "${LINK_LINE#RESCO_LINK_KEY=}" ]]; then
     set_env_value RESCO_LINK_KEY "$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"

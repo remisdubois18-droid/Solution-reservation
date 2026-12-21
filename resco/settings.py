@@ -50,6 +50,10 @@ if not SECRET_KEY:
             "(en développement, définissez RESCO_ENV=dev)."
         )
     SECRET_KEY = "dev-seulement-cle-non-secrete-a-ne-jamais-utiliser-en-production"
+# Anciennes clés encore acceptées pour VÉRIFIER (jamais pour signer) sessions, liens de réinitialisation et jetons
+# signés, le temps d'un changement de clé par prudence (docs/exploitation/configuration.md, RESCO_SECRET_KEY_FALLBACKS).
+# Vide par défaut. Après une FUITE, ne jamais y mettre la clé qui a fuité : elle resterait utilisable par un tiers.
+SECRET_KEY_FALLBACKS = env_list("RESCO_SECRET_KEY_FALLBACKS", "")
 
 ALLOWED_HOSTS = env_list("RESCO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1],testserver")
 

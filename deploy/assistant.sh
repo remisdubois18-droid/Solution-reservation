@@ -1823,7 +1823,7 @@ partie_ouverture() {
 # --- Système seul (système d'exploitation, paquets, Python, base de données, heure, mises à jour) ---
 
 # PAQUETS_SYSTEME : paquets Debian indispensables au site (installés par deploy/install.sh et l'assistant).
-PAQUETS_SYSTEME=(python3 python3-venv postgresql nginx curl openssl ca-certificates nftables iproute2)
+PAQUETS_SYSTEME=(python3 python3-venv postgresql nginx curl openssl ca-certificates nftables iproute2 gpg)
 
 # paquet_installe NOM : 0 si le paquet Debian est installé.
 paquet_installe() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }

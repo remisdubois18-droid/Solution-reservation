@@ -141,6 +141,8 @@ EVENT_LABELS = {
     "public_confirmation_resent": "Demande de confirmation renvoyée",
     "booking_confirmation_expired": "Réservations non confirmées annulées",
     "booking_confirmation_extended": "Réservations en attente : nouvelle échéance après une restauration",
+    # Commande reissue_links (core/services/links_reissue.py), après une fuite des clés
+    "personal_links_reissued": "Liens personnels des familles révoqués et réémis (après une fuite des clés)",
     # Parcours des familles : page « merci » et lien personnel
     "public_email_corrected": "Adresse e-mail corrigée par la famille (page de réservation)",
     "personal_rebook": "Réservation refaite par la famille après le délai de confirmation",
@@ -245,6 +247,14 @@ EVENT_DETAIL_LABELS = {
         "personal_slots": "Créneaux personnels de l'agenda supprimés",
     },
     "mail_queue_neutralized": {"count": "E-mails annulés"},
+    "personal_links_reissued": {
+        "new_link_emails": "Rendez-vous confirmés : nouveau lien envoyé",
+        "confirmation_requests": "Réservations en attente : nouvelle demande de confirmation",
+        "without_email": "Liens réémis sans adresse e-mail (rien envoyé)",
+        "revoked_by_staff": "Rendez-vous au lien révoqué par un agent (laissés tels quels)",
+        "other_links_revoked": "Rendez-vous passés ou annulés : lien révoqué sans envoi",
+        "failed": "Rendez-vous en échec",
+    },
     # « Retirer de la réservation » / « Remettre dans la réservation » (nom 11) ; « Retirer du formulaire » (nom 13).
     "admin_teacher_activation": {"active": "Réservation ouverte"},
     "admin_list_item_activation": {"active": "Proposé dans le formulaire"},
