@@ -1010,7 +1010,7 @@ jamais perdre une réservation**, les messages partent dès que le service est r
 Administration → **Données et sécurité** → **Journal de sécurité**. Il liste, du plus récent au plus ancien, les connexions et leurs échecs,
 les changements de droits, les créations de comptes, les téléchargements d'export, etc. : date et heure, événement,
 compte concerné, adresse IP, détails, 200 événements par page. Filtrez par type d'événement (dont « Tous les échecs
-de connexion »), par compte (les événements qui le concernent et ceux qu'il a faits), par adresse IP et par période.
+de connexion (hors pannes) », les mêmes que ceux de l'alerte ci-dessous), par compte (les événements qui le concernent et ceux qu'il a faits), par adresse IP et par période.
 **Exporter ces événements (CSV)** télécharge les événements filtrés (au plus 50 000 : filtrez sur une période plus
 courte au besoin). Le fichier contient des données personnelles (adresses IP, noms et adresses e-mail des agents,
 numéros de rendez-vous) : ne le transmettez qu'aux personnes chargées de l'enquête et supprimez-le quand il ne sert

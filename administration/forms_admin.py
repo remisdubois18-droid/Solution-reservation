@@ -1919,7 +1919,8 @@ class SecurityFilterForm(AccessibleFormMixin, forms.Form):
 
         super().__init__(*args, **kwargs)
         self.fields["kind"].choices = (
-            [("", "Tous les types"), (LOGIN_FAILURES_CHOICE, "Tous les échecs de connexion")] + list(kind_choices)
+            [("", "Tous les types"), (LOGIN_FAILURES_CHOICE, "Tous les échecs de connexion (hors pannes)")]
+            + list(kind_choices)
         )
         kind = self.data.get("kind") if self.is_bound else ""
         if kind and kind not in dict(self.fields["kind"].choices):
@@ -1952,7 +1953,12 @@ class SecurityFilterForm(AccessibleFormMixin, forms.Form):
 
     def clean_ip(self):
         value = self.cleaned_data.get("ip") or ""
-        return security.normalize_ip(value) if value else ""
+        if not value:
+            return ""
+        normalized = security.normalize_ip(value)
+        if not normalized:
+            raise ValidationError("Saisissez une adresse IP complète (IPv4 ou IPv6).")
+        return normalized
 
     def clean(self):
         cleaned = super().clean()

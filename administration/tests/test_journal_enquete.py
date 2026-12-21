@@ -77,6 +77,7 @@ class SecurityLogFilterTests(AdminTestCase):
         self.assertEqual(shown, {self.other.pk, self.mfa.pk, self.by_admin.pk})
 
     def test_filtre_tous_les_echecs_de_connexion(self):
+        event("login_failed", user=self.agent, reason="ldap_unavailable", source="ldap")  # panne : hors du filtre
         shown, _ = self.shown(kind="echecs-connexion")
         self.assertEqual(shown, {self.old.pk, self.recent.pk, self.mfa.pk})
 

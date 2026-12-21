@@ -824,7 +824,8 @@ def filtered_events(form):
         return events.none()
     data = form.cleaned_data
     if data["kind"] == LOGIN_FAILURES_CHOICE:
-        events = events.filter(kind__in=login_alerts.FAILURE_KINDS)
+        # Les mêmes échecs que ceux de l'alerte de « À traiter » (sans les pannes : core.login_alerts.SYSTEM_REASONS).
+        events = events.filter(pk__in=login_alerts.failures().values("pk"))
     elif data["kind"]:
         events = events.filter(kind=data["kind"])
     deleted = form.deleted_account()
