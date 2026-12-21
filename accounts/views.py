@@ -104,7 +104,12 @@ from accounts.forms import (
     ldap_attempt_message,
     ldap_suspended_message,
 )
-from accounts.tokens import cancel_token_generator, link_token_generator
+from accounts.tokens import (
+    cancel_token_generator,
+    invitation_token_generator,
+    phone_token_generator,
+    reset_token_generator,
+)
 from core import security, timeutils
 from core.models import SecurityEvent, SiteSettings, StaffUser
 
@@ -732,12 +737,13 @@ def password_reset_sent(request):
     return render(request, "accounts/password_reset_sent.html")
 
 
-def user_from_link(uidb64, token, source=StaffUser.AuthSource.LOCAL):
+def user_from_link(uidb64, token, source=StaffUser.AuthSource.LOCAL, generators=(invitation_token_generator,)):
     """Agent actif désigné par un lien reçu par e-mail encore valable, sinon None.
 
-    Le jeton (django.contrib.auth.tokens) est lié au mot de passe actuel, à la dernière connexion
-    et à l'heure : il cesse de fonctionner dès qu'il a servi, qu'une connexion a eu lieu ou
-    après 3 jours (PASSWORD_RESET_TIMEOUT).
+    Le jeton (accounts/tokens.py) est lié au mot de passe actuel, à la dernière connexion et à l'heure : il cesse de
+    fonctionner dès qu'il a servi, qu'une connexion a eu lieu, ou après sa durée de validité (3 jours pour une
+    invitation, 1 heure pour une réinitialisation, 24 heures pour l'activation du téléphone).
+    `generators` : sortes de liens acceptées par la page (par défaut, l'invitation ; chaque sorte a son propre sel).
     `source` : seuls les comptes de ce mode de connexion sont acceptés. Par défaut, les comptes LOCAUX
     (réinitialisation, invitation) : un lien de mot de passe forgé pour un compte de l'annuaire est un
     lien invalide. La page d'activation de l'annuaire demande source="ldap".
@@ -749,8 +755,25 @@ def user_from_link(uidb64, token, source=StaffUser.AuthSource.LOCAL):
     if not 0 < pk < 2**62:
         return None
     user = StaffUser.objects.filter(pk=pk, is_active=True, auth_source=source).first()
-    if user is None or not link_token_generator.check_token(user, token):
+    if user is None or not any(generator.check_token(user, token) for generator in generators):
         return None
+    return user
+
+
+def _password_link_user(uidb64, token, invitation):
+    """Compte d'un lien qui permet de choisir un mot de passe : invitation (3 jours), ou réinitialisation (1 heure).
+
+    La page de réinitialisation accepte aussi le lien d'activation du téléphone (24 heures) d'un compte qui n'a pas
+    encore de double authentification : cette page-là propose « Mot de passe oublié ? Choisissez-en un nouveau » avec
+    le même jeton. Ce lien ne donne alors rien de plus : sans téléphone enregistré, il permet déjà d'activer le compte.
+    """
+    if invitation:
+        return user_from_link(uidb64, token, generators=(invitation_token_generator,))
+    user = user_from_link(uidb64, token, generators=(reset_token_generator,))
+    if user is None:
+        user = user_from_link(uidb64, token, generators=(phone_token_generator,))
+        if user is not None and user.has_mfa:
+            return None
     return user
 
 
@@ -797,7 +820,7 @@ def _choose_password(request, uidb64, token, invitation):
     « Mot de passe oublié », ou double authentification réinitialisée) enchaîne sur son activation : le lien prouve
     la boîte e-mail, comme une invitation (mark_pre_mfa_activation).
     """
-    user = user_from_link(uidb64, token)
+    user = _password_link_user(uidb64, token, invitation)
     if user is None:
         return _invalid_link(request, "invitation" if invitation else "reset", invitation)
 
@@ -894,7 +917,9 @@ def password_reset_cancel(request, uidb64, token):
     """
     user, issued = _cancel_link_user(uidb64, token)
     if user is None:
-        user = user_from_link(uidb64, token)  # lien envoyé avant la mise à jour (3 jours au plus)
+        # Lien envoyé avant la mise à jour (jeton de réinitialisation suivi de « annuler/ », 3 jours au plus), ou lien
+        # de réinitialisation actuel suivi de « annuler/ » : il ne permet que d'annuler, comme le lien d'annulation.
+        user = user_from_link(uidb64, token, generators=(invitation_token_generator, reset_token_generator))
     if user is None:
         if not security.allow(f"link-invalid:{_ip(request)}", INVALID_LINK_LIMIT, RATE_WINDOW_SECONDS):
             return _too_many(request, "accounts/too_many.html", {}, "link")
@@ -930,9 +955,9 @@ def mfa_activation(request, uidb64, token):
 
     Le lien prouve la boîte e-mail, le mot de passe prouve la personne. Ouvert dans le navigateur où le mot de passe
     vient d'être vérifié (même compte, étape en cours), il mène directement au code QR. Le lien meurt à la première
-    connexion complète, après 3 jours, ou si le mot de passe ou l'adresse changent (accounts/tokens.py).
+    connexion complète, après 24 heures, ou si le mot de passe ou l'adresse changent (accounts/tokens.py).
     """
-    user = user_from_link(uidb64, token)
+    user = user_from_link(uidb64, token, generators=(phone_token_generator,))
     if user is None or user.has_mfa:
         return _invalid_link(request, "mfa_activation", invitation=False)
     pending, _expired = pre_mfa_state(request)

@@ -9,7 +9,7 @@
     </div>
     <section class="panel panel-padded" aria-labelledby="invalid-title">
       <h2 id="invalid-title" class="sr-only">Que faire&nbsp;?</h2>
-      <p>Il a peut-être déjà été utilisé, ou il a expiré (les liens sont valables 3&nbsp;jours).</p>
+      <p>Il a peut-être déjà été utilisé, ou il a expiré ({% if invitation or ldap_activation or oidc_activation %}une invitation est valable 3&nbsp;jours{% elif mfa_activation %}ce lien est valable 24&nbsp;heures{% else %}ce lien est valable 1&nbsp;heure{% endif %}).</p>
       {% if invitation or ldap_activation or oidc_activation or mfa_activation %}
       {# Un nouvel envoi (invitation, activation) remplace le lien d'avant : cas le plus courant, deux e-mails reçus. #}
       <p><strong>Vous avez reçu plusieurs e-mails&nbsp;?</strong> Seul le plus récent fonctionne&nbsp;: ouvrez-le.</p>

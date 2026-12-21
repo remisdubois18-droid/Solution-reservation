@@ -46,7 +46,12 @@ from django.utils.http import urlsafe_base64_encode
 
 from accounts import directory, oidc, recovery
 from accounts.authentication import LDAP_LEASE_SECONDS, SESSION_USER
-from accounts.tokens import cancel_token_generator, link_token_generator
+from accounts.tokens import (
+    cancel_token_generator,
+    invitation_token_generator,
+    phone_token_generator,
+    reset_token_generator,
+)
 from core import security, timeutils
 from core.models import (
     DELETED_ACCOUNT_TEXT,
@@ -115,15 +120,26 @@ def last_local_admin(account, lock=False):
     return not any(source == local for pk, source in rows if pk != account.pk)
 
 
+# Générateur de jetons de chaque sorte de lien (accounts/tokens.py) : sa durée de validité et son sel.
+LINK_GENERATORS = {
+    "invitation": invitation_token_generator,  # 3 jours
+    "ldap_activation": invitation_token_generator,  # 3 jours (invitation d'un compte de l'annuaire)
+    "oidc_activation": invitation_token_generator,  # 3 jours (invitation d'un compte Microsoft)
+    "password_reset_confirm": reset_token_generator,  # 1 heure
+    "mfa_activation": phone_token_generator,  # 24 heures
+}
+
+
 def _link(route, user):
     """Lien signé envoyé par e-mail. `route` : invitation, password_reset_confirm, mfa_activation, ldap_activation
     ou oidc_activation.
 
-    Le jeton (accounts/tokens.py, 3 jours) dépend du mot de passe, de la dernière connexion, de l'adresse e-mail et
-    de la date d'annulation des liens par l'agent : il meurt dès que l'un d'eux change.
+    Le jeton (accounts/tokens.py : 3 jours pour une invitation, 1 heure pour la réinitialisation, 24 heures pour
+    l'activation du téléphone) dépend du mot de passe, de la dernière connexion, de l'adresse e-mail et de la date
+    d'annulation des liens par l'agent : il meurt dès que l'un d'eux change.
     """
     uid = urlsafe_base64_encode(force_bytes(user.pk))
-    token = link_token_generator.make_token(user)
+    token = LINK_GENERATORS[route].make_token(user)
     return settings.RESCO_SITE_URL + reverse(f"accounts:{route}", kwargs={"uidb64": uid, "token": token})
 
 
@@ -142,7 +158,7 @@ def send_invitation(user, request=None):
     n'a pas de lien et indique la page de connexion commune, où l'agent se connecte tout de suite.
     Lève ValueError pour un compte annuaire si la fonction est désactivée (le lien mènerait à une page absente).
     Un nouvel envoi REMPLACE les liens envoyés avant (revoke_links) : une invitation renvoyée parce que la première
-    s'est perdue (boîte partagée, message transféré) ne laisse pas l'ancien lien valable 3 jours de plus.
+    s'est perdue (boîte partagée, message transféré) ne laisse pas l'ancien lien valable plus longtemps.
     """
     if user.is_local or activation_possible(user):
         revoke_links(user)
@@ -172,7 +188,7 @@ def send_password_reset(user, request=None):
     if not user.is_local:
         raise ValueError(NO_LOCAL_PASSWORD)
     link = _link("password_reset_confirm", user)
-    # Second lien : « je ne suis pas à l'origine de cette demande » annule le lien sans attendre 3 jours. Il a son
+    # Second lien : « je ne suis pas à l'origine de cette demande » annule le lien sans attendre une heure. Il a son
     # propre jeton (accounts/tokens.py) : retirer « annuler/ » ne donne pas le lien qui permet de choisir un mot de
     # passe, si l'agent le recopie dans un message pour signaler la demande.
     uid = urlsafe_base64_encode(force_bytes(user.pk))

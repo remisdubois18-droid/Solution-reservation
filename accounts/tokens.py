@@ -1,10 +1,18 @@
-"""Jetons des liens envoyés aux agents par e-mail (réinitialisation, invitation, activation annuaire ou Microsoft).
+"""Jetons des liens envoyés aux agents par e-mail (réinitialisation, invitation, activation annuaire ou Microsoft,
+activation du téléphone).
 
-Même calcul que le générateur de Django (mot de passe, dernière connexion, adresse e-mail, heure ; valable
-PASSWORD_RESET_TIMEOUT, 3 jours), plus la date d'annulation des liens par l'agent (StaffUser.links_revoked_at,
-« je ne suis pas à l'origine de cette demande ») : l'annulation rend inutilisables tous les liens déjà envoyés.
-Tant qu'aucune annulation n'a eu lieu, les jetons sont identiques à ceux de Django : les liens envoyés avant la
-mise à jour qui a ajouté ce module restent valables.
+Même calcul que le générateur de Django (mot de passe, dernière connexion, adresse e-mail, heure), plus la date
+d'annulation des liens par l'agent (StaffUser.links_revoked_at, « je ne suis pas à l'origine de cette demande ») :
+l'annulation rend inutilisables tous les liens déjà envoyés.
+
+Durée de validité propre à chaque lien (constat d'audit AUT-09 : un seul délai de 3 jours servait à tout) :
+- invitation, et activation d'un compte de l'annuaire ou Microsoft (invitation_token_generator) : 3 jours
+  (PASSWORD_RESET_TIMEOUT de Django). Même sel que le générateur de Django : tant qu'aucune annulation n'a eu lieu, ces
+  jetons sont identiques à ceux de Django, et les invitations envoyées avant une mise à jour restent valables ;
+- réinitialisation du mot de passe (reset_token_generator) : RESET_LINK_SECONDS, 1 heure ;
+- activation du téléphone d'un compte local (phone_token_generator) : PHONE_LINK_SECONDS, 24 heures.
+Chaque sorte de lien a son PROPRE sel : un jeton de réinitialisation ne vaut pas sur l'adresse d'une invitation, et
+inversement (accounts.views.user_from_link dit quelles sortes chaque page accepte).
 
 Le second lien de l'e-mail de réinitialisation (« je ne suis pas à l'origine de cette demande ») a son PROPRE jeton
 (cancel_token_generator) : effacer « annuler/ » de ce lien ne donne plus le lien qui permet de choisir un mot de passe.
@@ -16,8 +24,15 @@ from django.contrib.auth.tokens import PasswordResetTokenGenerator, default_toke
 from django.utils import timezone
 from django.utils.http import base36_to_int
 
+# Durées de validité (secondes). Plus courtes que PASSWORD_RESET_TIMEOUT (3 jours), qui reste la borne de Django.
+RESET_LINK_SECONDS = 3600
+PHONE_LINK_SECONDS = 24 * 3600
+
 
 class LinkTokenGenerator(PasswordResetTokenGenerator):
+    # Durée de validité propre (secondes) ; None : PASSWORD_RESET_TIMEOUT de Django (3 jours).
+    timeout = None
+
     def _make_hash_value(self, user, timestamp):
         value = super()._make_hash_value(user, timestamp)
         revoked = getattr(user, "links_revoked_at", None)
@@ -28,6 +43,32 @@ class LinkTokenGenerator(PasswordResetTokenGenerator):
     def _now(self):
         # L'heure vient du générateur de Django : les tests qui la simulent (expiration des liens) s'appliquent ici.
         return default_token_generator._now()
+
+    def check_token(self, user, token):
+        """Jeton de Django valable (signature, 3 jours au plus) ET plus récent que la durée propre de ce lien."""
+        if not super().check_token(user, token):
+            return False
+        if self.timeout is None:
+            return True
+        try:
+            issued = base36_to_int(token.split("-")[0])
+        except (ValueError, IndexError, AttributeError):
+            return False
+        return self._num_seconds(self._now()) - issued <= self.timeout
+
+
+class ResetTokenGenerator(LinkTokenGenerator):
+    """Lien « Choisir un nouveau mot de passe » (« Mot de passe oublié », ou envoyé par un administrateur) : 1 heure."""
+
+    key_salt = "resco.accounts.tokens.ResetTokenGenerator"
+    timeout = RESET_LINK_SECONDS
+
+
+class PhoneTokenGenerator(LinkTokenGenerator):
+    """Lien d'activation du téléphone d'un compte local (mot de passe exigé en plus sur la page) : 24 heures."""
+
+    key_salt = "resco.accounts.tokens.PhoneTokenGenerator"
+    timeout = PHONE_LINK_SECONDS
 
 
 class CancelTokenGenerator(PasswordResetTokenGenerator):
@@ -62,5 +103,9 @@ class CancelTokenGenerator(PasswordResetTokenGenerator):
         return timezone.make_aware(naive, timezone.get_default_timezone())
 
 
-link_token_generator = LinkTokenGenerator()
+invitation_token_generator = LinkTokenGenerator()
+reset_token_generator = ResetTokenGenerator()
+phone_token_generator = PhoneTokenGenerator()
+# Ancien nom (jetons de 3 jours, sel de Django) : celui des invitations.
+link_token_generator = invitation_token_generator
 cancel_token_generator = CancelTokenGenerator()

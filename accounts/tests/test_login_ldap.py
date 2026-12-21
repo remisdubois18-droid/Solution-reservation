@@ -73,6 +73,7 @@ from accounts.tests.test_directory_banc import (
     entry_attributes,
 )
 from accounts.tests.test_pages import inline_code_problems
+from accounts.tokens import reset_token_generator
 from core import timeutils
 from core.models import OutboundEmail, RateLimitBucket, SecurityEvent, StaffUser
 
@@ -660,7 +661,7 @@ class LocalPasswordGuardsTests(LdapLoginTestCase):
         local = make_agent()
         url = reverse(
             "accounts:password_reset_confirm",
-            args=[urlsafe_base64_encode(force_bytes(local.pk)), default_token_generator.make_token(local)],
+            args=[urlsafe_base64_encode(force_bytes(local.pk)), reset_token_generator.make_token(local)],
         )
         self.assertContains(Client().get(url), 'name="new_password1"')
 

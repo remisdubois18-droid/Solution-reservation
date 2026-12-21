@@ -66,4 +66,3 @@ def login_email(request):
     formulaire : le compteur s'applique aussi à un formulaire incomplet)."""
     value = request.POST.get("email", "")
     return value if isinstance(value, str) and len(value) <= 254 else ""
-
