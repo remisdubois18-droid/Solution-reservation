@@ -162,6 +162,7 @@ def send_invitation(user, request=None):
     """
     if user.is_local or activation_possible(user):
         revoke_links(user)
+    watch_email_change(user, "invitation", request)
     if user.is_local:
         _send("staff_invitation", user, _link("invitation", user))
         security.log_event("invitation_sent", request, user=user)
@@ -187,6 +188,7 @@ def send_password_reset(user, request=None):
     envoyé pour rien)."""
     if not user.is_local:
         raise ValueError(NO_LOCAL_PASSWORD)
+    watch_email_change(user, "password_link", request)
     link = _link("password_reset_confirm", user)
     # Second lien : « je ne suis pas à l'origine de cette demande » annule le lien sans attendre une heure. Il a son
     # propre jeton (accounts/tokens.py) : retirer « annuler/ » ne donne pas le lien qui permet de choisir un mot de
@@ -231,6 +233,7 @@ def send_mfa_activation(user, request=None, origin="agent"):
     if origin not in MFA_ACTIVATION_ORIGINS:
         raise ValueError(f"Origine inconnue : {origin}")
     revoke_links(user)  # un nouveau lien remplace l'ancien
+    watch_email_change(user, "phone_activation", request)
     _send("staff_mfa_activation", user, _link("mfa_activation", user), origin=origin)
     security.log_event("mfa_activation_sent", request, user=user)
 
@@ -248,6 +251,121 @@ def notify_password_changed(user, request=None):
     }
     key = f"staff_password_changed:{user.pk}:{secrets.token_hex(6)}"
     mail.enqueue("staff_password_changed", user.email, context, key)
+
+
+# ---------------------------------------------------------------------------
+# Adresse e-mail d'un compte changée par un tiers (constat d'audit DRO-02)
+# ---------------------------------------------------------------------------
+# Un gestionnaire pouvait changer l'adresse d'un collègue pour une boîte qu'il contrôle, puis faire partir vers elle un
+# lien de mot de passe ou réinitialiser la double authentification, sans que l'ancienne adresse soit prévenue.
+EMAIL_CHANGE_EVENT = "admin_user_updated"
+EMAIL_CHANGE_ALERT_EVENT = "email_change_then_reset"
+EMAIL_CHANGE_ALERT_KIND = "staff_admin_email_change_alert"
+# Une seule alerte par compte et par heure (une réinitialisation envoie aussi un lien : une alerte, pas deux).
+EMAIL_CHANGE_ALERT_WINDOW_SECONDS = 3600
+LINK_ACTIONS = {
+    "password_link": "envoi d'un lien pour choisir un nouveau mot de passe",
+    "phone_activation": "envoi d'un lien d'activation du téléphone",
+    "invitation": "envoi d'une invitation ou d'un e-mail d'activation",
+    "mfa_reset": "réinitialisation de la double authentification",
+}
+LINKS_BLOCKED_MESSAGE = (
+    "L'adresse e-mail de ce compte a été changée il y a moins de {hours} heures par une autre personne que son "
+    "titulaire : pour la sécurité du compte, seul un administrateur peut lui envoyer un lien ou réinitialiser sa "
+    "double authentification pendant ce délai."
+)
+
+
+def mask_email(address):
+    """« camille.durand@exemple.fr » → « c***@exemple.fr » (même forme que l'avis aux familles)."""
+    local, _, domain = (address or "").rpartition("@")
+    return f"{local[:1]}***@{domain}"
+
+
+def notify_email_changed(user, old_email, by=None, request=None):
+    """Avis à l'ANCIENNE adresse d'un compte d'agent : date, auteur, nouvelle adresse masquée, sans aucun lien.
+
+    Si le titulaire n'est pas à l'origine du changement, il l'apprend aussitôt et prévient un administrateur. Rien
+    n'est envoyé pour une simple différence de majuscules."""
+    if not old_email or old_email.strip().lower() == (user.email or "").strip().lower():
+        return None
+    context = {
+        "site": SiteSettings.load(),
+        "site_url": settings.RESCO_SITE_URL,
+        "user": user,
+        "changed_at": timeutils.now(),
+        "changed_by": by.full_name if by is not None and by.pk != user.pk else "",
+        "new_email_masked": mask_email(user.email),
+    }
+    key = f"staff_email_changed:{user.pk}:{secrets.token_hex(6)}"
+    return mail.enqueue("staff_email_changed", old_email, context, key)
+
+
+def third_party_email_change(user, hours):
+    """Dernier changement d'adresse de ce compte fait par une autre personne que son titulaire depuis `hours` heures
+    (événement du journal), ou None."""
+    if hours <= 0 or user is None or not user.pk:
+        return None
+    since = timezone.now() - dt.timedelta(hours=hours)
+    return (
+        SecurityEvent.objects.filter(
+            user=user, kind=EMAIL_CHANGE_EVENT, at__gte=since, detail__changes__has_key="email"
+        )
+        .exclude(detail__by=user.pk)
+        .order_by("-at")
+        .first()
+    )
+
+
+def links_blocked(user, acting_user=None):
+    """Vrai si l'envoi d'un lien à ce compte est refusé : réglage RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS non nul,
+    adresse changée par un tiers dans ce délai, et `acting_user` qui n'est pas administrateur (None : demande faite
+    sans connexion, « Mot de passe oublié »)."""
+    hours = settings.RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS
+    if hours <= 0:
+        return False
+    if acting_user is not None and getattr(acting_user, "role", None) == StaffUser.Role.ADMIN:
+        return False
+    return third_party_email_change(user, hours) is not None
+
+
+def watch_email_change(user, action, request=None):
+    """À chaque lien envoyé à un compte, ou réinitialisation de sa double authentification : si son adresse a été
+    changée par un tiers depuis moins de RESCO_EMAIL_CHANGE_ALERT_HOURS heures, alerte au journal et aux
+    administrateurs actifs (sauf le titulaire et la personne qui agit). Renvoie True si une alerte est partie."""
+    change = third_party_email_change(user, settings.RESCO_EMAIL_CHANGE_ALERT_HOURS)
+    if change is None:
+        return False
+    if not security.allow(f"email-change-alert:{user.pk}", 1, EMAIL_CHANGE_ALERT_WINDOW_SECONDS):
+        return False
+    actor = getattr(request, "user", None) if request is not None else None
+    actor_pk = actor.pk if actor is not None and getattr(actor, "is_authenticated", False) else None
+    changed_by = StaffUser.objects.filter(pk=change.detail.get("by")).first()
+    security.log_event(
+        EMAIL_CHANGE_ALERT_EVENT,
+        request,
+        user=user,
+        action=action,
+        by=actor_pk,
+        email_changed_by=change.detail.get("by"),
+        email_changed_at=change.at.isoformat(timespec="minutes"),
+    )
+    context = {
+        "site": SiteSettings.load(),
+        "site_url": settings.RESCO_SITE_URL,
+        "account": user,
+        "action": LINK_ACTIONS.get(action, action),
+        "acted_by": actor.full_name if actor_pk is not None else "",
+        "changed_at": change.at,
+        "changed_by": changed_by.full_name if changed_by is not None else "",
+        "old_email_masked": mask_email((change.detail.get("changes", {}).get("email") or {}).get("old") or ""),
+        "account_url": settings.RESCO_SITE_URL + reverse("administration:user_edit", kwargs={"pk": user.pk}),
+    }
+    admins = StaffUser.objects.filter(role=StaffUser.Role.ADMIN, is_active=True).exclude(pk__in=[user.pk, actor_pk])
+    for admin in admins:
+        key = f"{EMAIL_CHANGE_ALERT_KIND}:{user.pk}:{admin.pk}:{secrets.token_hex(6)}"
+        mail.enqueue(EMAIL_CHANGE_ALERT_KIND, admin.email, context, key)
+    return True
 
 
 def notify_phone_changed(user, sessions_closed=0):
@@ -303,6 +421,7 @@ def reset_mfa(user, by=None, request=None):
     (False pour un compte désactivé, ou si la connexion par l'annuaire ou par Microsoft est désactivée).
     """
     with transaction.atomic():
+        watch_email_change(user, "mfa_reset", request)
         user.totp_secret = ""
         user.totp_confirmed_at = None
         user.totp_last_step = 0

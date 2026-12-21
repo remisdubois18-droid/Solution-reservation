@@ -87,6 +87,8 @@ MAIL_KIND_LABELS = {
     "staff_ldap_welcome": "Activation d'un compte de l'annuaire",
     "staff_recovery_code_used": "Code de secours utilisé (information de l'agent)",
     "staff_mfa_phone_changed": "Téléphone de double authentification changé (information de l'agent)",
+    "staff_email_changed": "Adresse e-mail d'un agent changée (avis à l'ancienne adresse)",
+    "staff_admin_email_change_alert": "Adresse changée puis lien ou réinitialisation (alerte aux administrateurs)",
     "staff_oidc_welcome": "Activation d'un compte Microsoft",
     "teacher_bulk_cancelled": "Annulation en masse (professeur)",
     "family_confirm_request": "Demande de confirmation (famille)",

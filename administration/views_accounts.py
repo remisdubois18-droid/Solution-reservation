@@ -17,6 +17,7 @@ vues, leurs contrôles et leurs preuves récentes n'ont pas changé.
 """
 
 
+from django.conf import settings
 from django.contrib import messages
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -453,6 +454,8 @@ def user_edit(request, pk):
                     # une activation commencée par le mauvais destinataire s'arrête aussi (preuve de la boîte
                     # e-mail antérieure à cette date : accounts.authentication.activation_proof_current).
                     account_services.revoke_links(saved)
+                    # Avis à l'ancienne adresse : date, auteur, nouvelle adresse masquée (constat d'audit DRO-02).
+                    account_services.notify_email_changed(saved, account.email, by=request.user, request=request)
         except GuardError as error:
             form.add_error("role", str(error))
         except IntegrityError:
@@ -490,6 +493,20 @@ def user_edit(request, pk):
         is_self=account.pk == request.user.pk,
         **account_actions(account, request.user, now),
     )
+
+
+def links_blocked_response(request, account, back):
+    """Envoi de lien ou réinitialisation refusés peu après un changement d'adresse fait par un tiers (réglage
+    RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS, désactivé par défaut ; constat d'audit DRO-02) : redirection avec le
+    message, sinon None. Un administrateur n'est jamais bloqué."""
+    if not account_services.links_blocked(account, request.user):
+        return None
+    log_about(request, "links_blocked_after_email_change", account)
+    messages.error(
+        request,
+        account_services.LINKS_BLOCKED_MESSAGE.format(hours=settings.RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS),
+    )
+    return redirect(return_url(request, back))
 
 
 def check_deactivation(account, acting_user, lock=False):
@@ -601,6 +618,8 @@ def user_invite(request, pk):
     if refused:
         return refused
     back = reverse("administration:user_edit", kwargs={"pk": pk})
+    if blocked := links_blocked_response(request, account, back):
+        return blocked
     if not account_actions(account, request.user, timeutils.now())["can_invite"]:
         if account.is_local:
             messages.error(request, "Ce compte a déjà choisi son mot de passe, ou il est désactivé.")
@@ -643,6 +662,8 @@ def user_phone_activation(request, pk):
     if refused:
         return refused
     back = reverse("administration:user_edit", kwargs={"pk": pk})
+    if blocked := links_blocked_response(request, account, back):
+        return blocked
     if not account_actions(account, request.user, timeutils.now())["can_send_phone_activation"]:
         messages.error(
             request,
@@ -712,6 +733,8 @@ def user_password_link(request, pk):
     if refused:
         return refused
     back = reverse("administration:user_edit", kwargs={"pk": pk})
+    if blocked := links_blocked_response(request, account, back):
+        return blocked
     if not account.is_local:
         messages.error(request, account_services.NO_LOCAL_PASSWORD)
     elif not account_actions(account, request.user, timeutils.now())["can_password_link"]:
@@ -753,6 +776,8 @@ def user_reset_mfa(request, pk):
     if refused:
         return refused
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
+    if blocked := links_blocked_response(request, account, edit_url):
+        return blocked
     if not account_actions(account, request.user, timeutils.now())["can_reset_mfa"]:
         messages.error(
             request,

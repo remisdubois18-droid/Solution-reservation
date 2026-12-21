@@ -200,6 +200,14 @@ AUTH_PASSWORD_VALIDATORS = [
 # Mots interdits en plus dans les mots de passe des agents (accounts/validators.py) : noms propres au site que les
 # réglages ne contiennent pas (quartier, salle, sigle…), séparés par des virgules. Vide par défaut.
 RESCO_PASSWORD_FORBIDDEN_WORDS = env_list("RESCO_PASSWORD_FORBIDDEN_WORDS", "")
+# Adresse e-mail d'un compte d'agent changée par un tiers (constat d'audit DRO-02, accounts/services.py) :
+# - RESCO_EMAIL_CHANGE_ALERT_HOURS : pendant ce nombre d'heures après le changement, tout lien de mot de passe,
+#   d'invitation ou d'activation du téléphone envoyé à ce compte, et toute réinitialisation de sa double
+#   authentification, sont signalés aux administrateurs (journal et e-mail). 0 : pas d'alerte ;
+# - RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS : pendant ce nombre d'heures, ces envois sont refusés à tout autre qu'un
+#   administrateur (et « Mot de passe oublié » n'envoie rien). 0 (par défaut) : pas de blocage, fonctionnement inchangé.
+RESCO_EMAIL_CHANGE_ALERT_HOURS = int(env("RESCO_EMAIL_CHANGE_ALERT_HOURS", "24"))
+RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS = int(env("RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS", "0"))
 
 LANGUAGE_CODE = "fr-fr"
 TIME_ZONE = "Europe/Paris"

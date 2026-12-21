@@ -1,0 +1,9 @@
+Bonjour {{ user.full_name }},
+
+L'adresse e-mail de votre compte de l'espace agents du service « {{ site.service_name }} » a été remplacée par {{ new_email_masked }}, le {{ changed_at|local_day }} à {{ changed_at|local_time }} (heure de Paris){% if changed_by %}, par {{ changed_by }}{% endif %}. Les messages de l'espace agents (liens de mot de passe, d'activation) partiront désormais à cette nouvelle adresse ; ce message est le dernier envoyé à celle-ci.
+
+Si ce changement était prévu, vous n'avez rien à faire.
+
+Si vous n'êtes pas au courant, prévenez tout de suite l'administrateur de l'espace agents : il peut désactiver votre compte le temps de vérifier, puis remettre votre adresse.
+
+{% include "emails/_footer.txt" %}

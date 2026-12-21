@@ -1,0 +1,10 @@
+Bonjour,
+
+Le compte de l'espace agents de {{ account.full_name }} a changé d'adresse e-mail le {{ changed_at|local_day }} à {{ changed_at|local_time }} (heure de Paris){% if changed_by %}, par {{ changed_by }}{% endif %} (ancienne adresse : {{ old_email_masked }}). Peu après a eu lieu : {{ action }}{% if acted_by %}, par {{ acted_by }}{% endif %}.
+
+Cet enchaînement permet de prendre un compte : le lien part vers la nouvelle adresse. Si ces changements n'ont pas été demandés par {{ account.full_name }}, vérifiez avec la personne (par téléphone, pas par e-mail), désactivez le compte au besoin et remettez son adresse :
+{{ account_url }}
+
+Le journal de sécurité garde le détail (événement « Adresse e-mail changée par un tiers, puis lien ou réinitialisation »).
+
+{% include "emails/_footer.txt" %}

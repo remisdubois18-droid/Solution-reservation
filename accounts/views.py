@@ -716,7 +716,11 @@ def password_reset_request(request):
         security.log_event("password_reset_requested", request, email_fp=fingerprint)
         # Compte de l'annuaire : son mot de passe se change auprès de la DSI. Aucun e-mail, et la même réponse
         # et le même journal que pour une adresse inconnue (section 11.2).
-        if user is not None and user.is_active and user.is_local:
+        if user is not None and user.is_active and user.is_local and services.links_blocked(user):
+            # Adresse changée par un tiers il y a peu, blocage réglé (constat d'audit DRO-02) : rien n'est envoyé,
+            # sans le dire (même réponse qu'une adresse inconnue).
+            security.log_event("links_blocked_after_email_change", request, user=user)
+        elif user is not None and user.is_active and user.is_local:
             services.send_password_reset(user, request)
     _pad_response(started, RESET_RESPONSE_SECONDS)
     return redirect("accounts:password_reset_sent")
