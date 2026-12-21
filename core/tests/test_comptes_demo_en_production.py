@@ -16,10 +16,12 @@ import subprocess
 import tempfile
 from io import StringIO
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import SystemCheckError
+from django.db import DatabaseError
 from django.test import TestCase, override_settings
 
 from core.models import StaffUser
@@ -81,6 +83,22 @@ class ComptesDeDemonstrationEnProductionTests(TestCase):
         call_command("seed_demo", "--retirer-comptes", stdout=StringIO())
         self.assertNotIn("resco.E203", deploy_check_error())
 
+    def test_migrate_et_check_sans_deploy_jamais_bloques(self):
+        # Contrôle de mise en production seulement : ni migrate ni le démarrage du service (check sans --deploy).
+        make_user(role=StaffUser.Role.ADMIN, email="admin@demo.invalid")
+        self.assertNotIn("resco.E203", run_check("--database", "default"))
+        call_command("migrate", verbosity=0, stdout=StringIO())
+
+    def test_comptes_illisibles_refus_sauf_base_neuve(self):
+        failing = mock.patch.object(StaffUser.objects, "filter", side_effect=DatabaseError("colonne inconnue"))
+        with failing:
+            message = deploy_check_error()
+        self.assertIn("(resco.E204)", message)
+        self.assertNotIn("resco.E203", message)
+        # Base pas encore migrée (table absente) : rien à vérifier, le contrôle passe.
+        with failing, mock.patch("core.checks._table_exists", return_value=False):
+            self.assertEqual(deploy_check_error(), "")
+
     def test_sans_base_demandee_rien_n_est_lu(self):
         # « check » sans --database : lancé par migrate et au démarrage du service, qu'il ne doit jamais bloquer.
         make_user(role=StaffUser.Role.ADMIN, email="admin@demo.invalid")
@@ -119,7 +137,7 @@ class LanceParInstallEtUpgradeTests(TestCase):
         self.assertLess(text.index('install_release "$SRC_DIR"'), check.start())
         self.assertLess(check.start(), text.index("trap - ERR\n\n# --- À partir d'ici, le service est touché"))
 
-    def run_helper(self, check_rc, check_output):
+    def run_helper(self, check_rc, check_output, path=None):
         """Lance check_demo_accounts avec un faux manage_in qui note ses arguments et répond check_rc."""
         lib = REPO / "scripts" / "lib"
         code = (
@@ -129,6 +147,8 @@ class LanceParInstallEtUpgradeTests(TestCase):
         )
         log = Path(self.tmp_dir()) / "appels"
         env = {**os.environ, "LIB": str(lib), "LOG": str(log), "RC": str(check_rc), "OUTPUT": check_output}
+        if path:
+            env["PATH"] = path
         result = subprocess.run(  # noqa: S603 (bash du système, code fixe du test)
             [BASH, "-c", code], capture_output=True, text=True, env=env, check=False
         )
@@ -140,11 +160,29 @@ class LanceParInstallEtUpgradeTests(TestCase):
         return directory
 
     def test_aide_shell_echoue_et_explique(self):
-        result, calls = self.run_helper(1, "?: (resco.E203) Comptes de démonstration actifs : admin@demo.invalid")
+        # resco-manage installé (cas d'une mise à jour) : c'est lui que la consigne cite.
+        bin_dir = Path(self.tmp_dir())
+        (bin_dir / "resco-manage").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        (bin_dir / "resco-manage").chmod(0o755)
+        result, calls = self.run_helper(
+            1, "?: (resco.E203) Comptes de démonstration actifs : admin@demo.invalid", path=f"{bin_dir}:/usr/bin:/bin"
+        )
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(calls.strip(), "check --deploy --database default --tag database --fail-level ERROR")
         self.assertIn("admin@demo.invalid", result.stderr)
         self.assertIn("resco-manage seed_demo --retirer-comptes", result.stderr)
+
+    def test_aide_shell_autre_erreur_sans_conseil_trompeur(self):
+        result, _calls = self.run_helper(1, "django.core.exceptions.ImproperlyConfigured: RESCO_SECRET_KEY manque")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ImproperlyConfigured", result.stderr)
+        self.assertNotIn("seed_demo", result.stderr)
+
+    def test_aide_shell_sans_resco_manage_donne_la_commande_complete(self):
+        # Installation neuve sur une base existante : resco-manage n'est pas encore installé.
+        result, _calls = self.run_helper(1, "?: (resco.E203) Comptes de démonstration actifs", path="/usr/bin:/bin")
+        self.assertIn("cd /opt/resco/releases/x && runuser -u", result.stderr)
+        self.assertIn("manage.py seed_demo --retirer-comptes", result.stderr)
 
     def test_aide_shell_silencieuse_si_tout_va_bien(self):
         result, _calls = self.run_helper(0, "System check identified some issues: (resco.W201)")

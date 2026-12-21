@@ -25,7 +25,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `/etc/nginx/snippets/resco-security.txt`, fichier du site jamais remplacé par les mises à jour. L'assistant (et
   `deploy/regler-ouverture.sh`) demande l'adresse et sa date de validité (questions `SIGNALEMENT_CONTACT` et
   `SIGNALEMENT_EXPIRATION`, sans valeur proposée) ; tant qu'aucune adresse n'a été donnée, rien n'est publié (404).
-  Le bilan signale une adresse absente, valable moins de 30 jours ou périmée.
+  Le bilan signale une adresse absente, valable moins de 30 jours ou périmée, ou un fichier que nginx ne sert pas
+  (`resco-locations.inc` adapté à la main). « aucun » à l'écran retire une adresse déjà publiée.
 
 ### Sécurité
 
@@ -33,6 +34,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `check --deploy --database default`, une erreur en production pour tout compte actif en `@demo.invalid` (identifiants
   peut-être publics). `deploy/install.sh` et `deploy/upgrade.sh` le lancent avant de basculer vers la nouvelle version
   et s'arrêtent, l'ancienne version restant en service, avec la commande `resco-manage seed_demo --retirer-comptes`.
+  Comptes illisibles alors que la table existe : erreur `resco.E204` (refus plutôt que passage sans contrôle). Le bilan
+  de l'assistant signale aussi `resco.E203`.
 - **Chaîne de construction** (CHA-09) : actions GitHub épinglées par empreinte de commit et images de conteneur par
   empreinte `sha256` (relevées à la source officielle) ; outils de développement générés par pip-compile avec leurs
   empreintes (`requirements-dev.in` → `requirements-dev.txt`, à installer avec `--require-hashes`). Les workflows

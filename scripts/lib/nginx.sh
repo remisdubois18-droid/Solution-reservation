@@ -44,13 +44,20 @@ security_txt_ecrire() {
     local contact="$1" expires tmp
     if [[ "$contact" != *://* && "$contact" != mailto:* ]]; then contact="mailto:$contact"; fi
     expires="$(date -d "$2 23:59:59" '+%Y-%m-%dT%H:%M:%S%:z')" || return 1
-    install -d -m 0755 "$(dirname "$RESCO_SECURITY_TXT")"
-    tmp="$(mktemp "$RESCO_SECURITY_TXT.XXXXXX")"
-    printf '# Signalement des failles de sécurité de ce site (RFC 9116), écrit par deploy/assistant.sh le %s.\n' \
-        "$(date '+%d/%m/%Y')" >"$tmp"
-    printf 'Contact: %s\nExpires: %s\nPreferred-Languages: fr\n' "$contact" "$expires" >>"$tmp"
-    chmod 0644 "$tmp"
-    mv -f -- "$tmp" "$RESCO_SECURITY_TXT"
+    install -d -m 0755 "$(dirname "$RESCO_SECURITY_TXT")" || return 1
+    tmp="$(mktemp "$RESCO_SECURITY_TXT.XXXXXX")" || return 1
+    if ! { printf '# Signalement des failles de sécurité de ce site (RFC 9116), écrit par deploy/assistant.sh le %s.\n' \
+        "$(date '+%d/%m/%Y')" && printf 'Contact: %s\nExpires: %s\nPreferred-Languages: fr\n' "$contact" "$expires"; } >"$tmp" ||
+        ! chmod 0644 "$tmp" || ! mv -f -- "$tmp" "$RESCO_SECURITY_TXT"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+}
+
+# security_txt_servi : 0 si le site nginx en place sert security.txt (emplacement de resco-locations.inc ; un fichier
+# adapté à la main et pas encore remplacé ne l'a peut-être pas).
+security_txt_servi() {
+    grep -qF 'location = /.well-known/security.txt' "$RESCO_NGINX_DIR/snippets/resco-locations.inc" 2>/dev/null
 }
 
 # nginx_target NOM : chemin, sur le serveur, d'un fichier livré.

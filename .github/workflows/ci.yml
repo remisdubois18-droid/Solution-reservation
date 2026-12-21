@@ -16,11 +16,12 @@
 #
 # Actions et images épinglées par EMPREINTE, pas par étiquette (constat CHA-09 de l'audit du 21/12/2026) : une
 # étiquette (v4, trixie, 17) peut être déplacée vers un autre contenu, une empreinte non. Relevées le 21/12/2026 à la
-# source officielle : « git ls-remote https://github.com/actions/<nom> refs/tags/<étiquette> » pour les actions (le
-# commentaire # vX.Y.Z donne la version), registre Docker Hub pour les images (index multi-architecture). Pour les
-# rafraîchir (les images reçoivent les correctifs de Debian et de PostgreSQL) : relever les nouvelles empreintes de
-# la même façon (images : « docker buildx imagetools inspect debian:trixie », ligne Digest), ou laisser Dependabot
-# proposer celles des actions.
+# source officielle : « git ls-remote https://github.com/actions/<nom> refs/tags/<étiquette> refs/tags/<étiquette>^{} »
+# pour les actions (pour une étiquette annotée, prendre la ligne ^{}, qui est le commit ; le commentaire # vX.Y.Z donne
+# la version), registre Docker Hub pour les images (index multi-architecture). Pour les rafraîchir (les images
+# reçoivent les correctifs de Debian et de PostgreSQL) : relever les nouvelles empreintes de la même façon (images :
+# « docker buildx imagetools inspect debian:trixie », ligne Digest). Dependabot sait aussi proposer celles des
+# actions, mais ses propositions sont arrêtées pour le moment (open-pull-requests-limit: 0 dans dependabot.yml).
 # =============================================================================
 name: Intégration continue
 

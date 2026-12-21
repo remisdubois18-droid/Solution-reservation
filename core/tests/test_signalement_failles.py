@@ -83,7 +83,12 @@ class AssistantTests(SimpleTestCase):
         self.file = self.dir / "snippets" / "resco-security.txt"
 
     def run_assistant(self, code):
-        return bash(code, RESCO_SECURITY_TXT=str(self.file))
+        # Dossier nginx de test : resco-locations.inc livré (il sert security.txt), comme sur un serveur à jour.
+        (self.dir / "snippets").mkdir(exist_ok=True)
+        locations = self.dir / "snippets" / "resco-locations.inc"
+        if not locations.exists():
+            shutil.copy(REPO / "deploy" / "nginx" / "resco-locations.inc", locations)
+        return bash(code, RESCO_SECURITY_TXT=str(self.file), RESCO_NGINX_DIR=str(self.dir))
 
     def test_controle_des_reponses(self):
         cases = {
@@ -128,7 +133,8 @@ class AssistantTests(SimpleTestCase):
         self.assertEqual(fields[2], "Preferred-Languages: fr")
         self.assertEqual(len(fields), 3)
         self.assertEqual(self.file.stat().st_mode & 0o777, 0o644)  # lu par les processus de nginx
-        self.assertEqual(list(self.file.parent.iterdir()), [self.file])  # aucun fichier temporaire oublié
+        # Aucun fichier temporaire oublié à côté.
+        self.assertEqual(list(self.file.parent.glob("resco-security.txt*")), [self.file])
 
     def test_formulaire_https_garde_tel_quel(self):
         self.run_assistant(
@@ -140,7 +146,7 @@ class AssistantTests(SimpleTestCase):
     def test_sans_adresse_rien_n_est_publie_ni_change(self):
         self.run_assistant("REP[SIGNALEMENT_CONTACT]=''; enregistrer_signalement")
         self.assertFalse(self.file.exists())
-        self.file.parent.mkdir()
+        self.file.parent.mkdir(exist_ok=True)
         self.file.write_text("Contact: mailto:avant@ville.fr\n", encoding="utf-8")
         self.run_assistant("REP[SIGNALEMENT_CONTACT]=''; enregistrer_signalement")
         self.assertEqual(self.file.read_text(encoding="utf-8"), "Contact: mailto:avant@ville.fr\n")
@@ -183,3 +189,34 @@ class AssistantTests(SimpleTestCase):
         self.assertIn(
             "OK=1 KO=0 R=0", self.verification(f"Contact: mailto:a@b.fr\nExpires: {day(200)}T23:59:59+01:00\n")
         )
+
+    def test_bilan_fichier_ecrit_mais_pas_servi(self):
+        # resco-locations.inc adapté à la main, sans l'emplacement security.txt : échec, avec la marche à suivre.
+        self.run_assistant("true")
+        (self.dir / "snippets" / "resco-locations.inc").write_text("# adapté à la main\n", encoding="utf-8")
+        output = self.verification(f"Contact: mailto:a@b.fr\nExpires: {day(200)}T23:59:59+01:00\n")
+        self.assertIn("OK=0 KO=1 R=0", output)
+        self.assertIn("nginx ne sert pas", output)
+
+    def test_aucun_retire_une_adresse_publiee(self):
+        self.file.parent.mkdir(exist_ok=True)
+        self.file.write_text("Contact: mailto:avant@ville.fr\n", encoding="utf-8")
+        # À l'écran, adresse publiée proposée entre crochets, réponse « aucun » : le fichier est retiré.
+        result = self.run_assistant(
+            "INTERACTIF=1; GARDES[SIGNALEMENT_CONTACT]=avant@ville.fr; "
+            "demander_signalement <<<'aucun' 2>/dev/null; enregistrer_signalement"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.file.exists())
+        self.assertIn("retirée", result.stderr)
+
+    def test_entree_garde_l_adresse_publiee(self):
+        self.file.parent.mkdir(exist_ok=True)
+        self.file.write_text("Contact: mailto:avant@ville.fr\n", encoding="utf-8")
+        result = self.run_assistant(
+            f"INTERACTIF=1; GARDES[SIGNALEMENT_CONTACT]=avant@ville.fr; GARDES[SIGNALEMENT_EXPIRATION]={day(100)}; "
+            "printf '\\n\\n' | { demander_signalement; enregistrer_signalement; } 2>&1"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Contact: mailto:avant@ville.fr", self.file.read_text(encoding="utf-8"))
+        self.assertIn(f"Expires: {day(100)}T23:59:59", self.file.read_text(encoding="utf-8"))

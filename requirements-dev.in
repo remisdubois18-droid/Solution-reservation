@@ -13,7 +13,8 @@
 # (contrainte ci-dessous) : installer les outils ne change jamais une bibliothèque de l'application.
 #
 # Tous ces noms existent sur PyPI ; les versions ont été installées ensemble avec Python 3.13
-# (octobre 2026). Dependabot sait régénérer le couple requirements-dev.in / requirements-dev.txt.
+# (octobre 2026). Dependabot sait régénérer le couple requirements-dev.in / requirements-dev.txt (propositions
+# arrêtées pour le moment : open-pull-requests-limit: 0 dans .github/dependabot.yml).
 # =============================================================================
 -c requirements.txt
 

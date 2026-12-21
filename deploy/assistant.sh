@@ -96,6 +96,8 @@ RESULTATS_REMARQUES=0
 SCRIPT_A_RELANCER="./deploy/assistant.sh"
 # Partie à refaire seule (option --partie, utilisée par deploy/regler-*.sh) : vide = installation complète.
 PARTIE=""
+# 1 quand « aucun » a été tapé à la question du signalement alors qu'une adresse était publiée : security.txt est retiré.
+SIGNALEMENT_RETIRER=0
 
 usage() {
     sed -n '3,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | head -n -1
@@ -444,7 +446,7 @@ aide_reponse() {
             printf '%s' " Un nombre entier, fourni par la DSI (0 si l'annuaire ne bloque jamais les comptes). 1 et 2 sont refusés : trop bas pour laisser une marge aux autres appareils de l'agent ; demandez à la DSI d'en appliquer au moins 3 (5 de préférence)." ;;
         ANNUAIRE_FENETRE) printf '%s' " Un nombre entier de minutes, au moins 1, fourni par la DSI." ;;
         SIGNALEMENT_CONTACT)
-            printf '%s' " Une adresse e-mail (par exemple celle du RSSI), ou une adresse https:// complète ; « aucun » = rien de publié." ;;
+            printf '%s' " Une adresse e-mail (par exemple celle du RSSI), ou une adresse https:// complète ; « aucun » = rien de publié (une adresse déjà publiée est retirée)." ;;
         SIGNALEMENT_EXPIRATION)
             printf '%s' " Une date au format AAAA-MM-JJ, après aujourd'hui et à moins d'un an (par exemple $(date -d '+6 months' '+%Y-%m-%d'))." ;;
         *) ;;
@@ -730,20 +732,30 @@ demander_signalement() {
 Signalement des failles de sécurité (https://<site>/.well-known/security.txt, SECURITY.md) : l'adresse où écrire
 quand on découvre une faille dans ce site (adresse e-mail suivie par la DSI ou le RSSI, ou adresse https:// d'un
 formulaire), et la date jusqu'à laquelle elle est valable (moins d'un an ; à repousser avec deploy/regler-ouverture.sh).
-Entrée sans valeur proposée, ou « aucun » : rien de publié pour l'instant.
+Entrée sans valeur proposée : rien de publié pour l'instant. « aucun » : retire l'adresse déjà publiée.
 EOF
     fi
     demander SIGNALEMENT_CONTACT "Adresse pour signaler une faille de sécurité (e-mail ou https://)" "" v_signalement
+    # À l'écran, avec une adresse publiée proposée entre crochets, une réponse vide ne peut venir que de « aucun ».
+    if [[ "$INTERACTIF" == "1" && -z "${REP[SIGNALEMENT_CONTACT]}" && -n "${GARDES[SIGNALEMENT_CONTACT]:-}" ]]; then
+        SIGNALEMENT_RETIRER=1
+    fi
     if [[ -n "${REP[SIGNALEMENT_CONTACT]}" ]]; then
         demander SIGNALEMENT_EXPIRATION "Adresse valable jusqu'au (AAAA-MM-JJ, à moins d'un an)" "" valide_expiration
     fi
 }
 
-# enregistrer_signalement : publie les réponses dans security.txt (scripts/lib/nginx.sh). Sans adresse : rien de changé.
+# enregistrer_signalement : publie les réponses dans security.txt (scripts/lib/nginx.sh). Sans adresse : rien de changé,
+# sauf « aucun » tapé à l'écran à la place d'une adresse publiée (SIGNALEMENT_RETIRER) : le fichier est retiré.
 enregistrer_signalement() {
+    if [[ "$SIGNALEMENT_RETIRER" == "1" ]]; then
+        rm -f -- "$RESCO_SECURITY_TXT"
+        log_info "Adresse de signalement des failles retirée : /.well-known/security.txt répond 404."
+        return 0
+    fi
     [[ -n "${REP[SIGNALEMENT_CONTACT]:-}" ]] || return 0
     if security_txt_ecrire "${REP[SIGNALEMENT_CONTACT]}" "${REP[SIGNALEMENT_EXPIRATION]}"; then
-        log_info "Signalement des failles publié : https://${REP[DOMAINE]}/.well-known/security.txt (valable jusqu'au ${REP[SIGNALEMENT_EXPIRATION]})."
+        log_info "Signalement des failles publié : https://${REP[DOMAINE]:-<site>}/.well-known/security.txt (valable jusqu'au ${REP[SIGNALEMENT_EXPIRATION]})."
     else
         log_warn "Signalement des failles NON publié ($RESCO_SECURITY_TXT) : relancez ./deploy/regler-ouverture.sh."
     fi
@@ -1515,6 +1527,9 @@ reglages_ouverture() {
         resultat 1 "Coordonnées du conservatoire pour les familles : contrôle impossible (resco-manage check --deploy --database default)"
         return 0
     fi
+    if grep -q '(resco\.E203)' <<<"$sortie"; then
+        resultat 1 "Comptes de démonstration ACTIFS dans cette base de production (resco.E203 ; identifiants peut-être connus de tous) : resco-manage seed_demo --retirer-comptes"
+    fi
     if grep -q '(resco\.W201)' <<<"$sortie"; then
         resultat 1 "Coordonnées du conservatoire pour les familles : AUCUNE, à renseigner avant l'ouverture (Administration → Réglages, « Établissement et contact »)"
     else
@@ -1528,6 +1543,10 @@ verifier_signalement() {
     local expires fin maintenant
     if [[ ! -s "$RESCO_SECURITY_TXT" ]]; then
         remarque "Aucune adresse publiée pour signaler une faille de sécurité (/.well-known/security.txt) : une fois choisie par la collectivité, relancez ./deploy/regler-ouverture.sh (SECURITY.md)"
+        return 0
+    fi
+    if ! security_txt_servi; then
+        resultat 1 "Adresse de signalement des failles écrite, mais nginx ne sert pas /.well-known/security.txt : $NGINX_DIR/snippets/resco-locations.inc a été adapté à la main ; reportez-y l'emplacement « security.txt » du modèle ($NGINX_DIR/snippets/resco-locations.inc.nouveau, ou deploy/nginx/resco-locations.inc), puis : nginx -t && systemctl reload nginx"
         return 0
     fi
     expires="$(security_txt_champ Expires)"
