@@ -43,6 +43,22 @@ class RolesPageTests(AdminTestCase):
             self.assertIn(text, page)
         self.assertIn('<col class="roles-col-action">', page)  # mêmes largeurs de colonnes dans tous les tableaux
 
+    def test_regions_nommees_et_actions_assez_grandes(self):
+        """Audit du 21/12/2026 (COD-02, e2e/run.cjs avec axe-core) : la section et le cadre du tableau portaient le même
+        nom (landmark-unique) ; les liens Modifier, Copier, Voir comme ne faisaient que 17 px de haut (target-size)."""
+        page = self.client.get(url("roles")).content.decode()
+        names = re.findall(r'role="region" aria-labelledby="([^"]+)"', page) + re.findall(
+            r'<section class="[^"]*table-panel[^"]*" aria-labelledby="([^"]+)"', page
+        )
+        self.assertEqual(len(names), 2)
+        self.assertEqual(len(set(names)), 2, names)
+        self.assertIn('<caption class="sr-only" id="profiles-table-caption">', page)
+        self.assertIn('<td class="roles-actions">', page)
+        css = (settings.BASE_DIR / "administration" / "static" / "administration" / "admin.css").read_text()
+        rule = re.search(r"\.admin-page main \.roles-actions a,[^{]*\{([^}]*)\}", css)
+        self.assertIsNotNone(rule)
+        self.assertIn("min-height:24px", rule.group(1))
+
     def test_ancienne_adresse_redirigee(self):
         self.assertRedirects(self.client.get("/gestion/administration/comptes/droits-des-roles"), url("roles"))
 

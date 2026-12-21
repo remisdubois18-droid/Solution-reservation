@@ -37,7 +37,8 @@ class HeaderStylesheetTests(SimpleTestCase):
         # en bande au-dessus du contenu, comme en 800 px (e2e/agenda-tablette.cjs : deux lignes au plus à 820 et 900).
         bands = [width for width, body in media_blocks() if re.search(r"\.management-layout \{\s*display:block;", body)]
         self.assertIn(1000, bands)
-        body = dict(media_blocks())[1000]
+        # Plusieurs blocs « jusqu'à 1000 px » peuvent exister dans la feuille (liste de la cloche, plus bas) : tous comptent.
+        body = "\n".join(text for width, text in media_blocks() if width == 1000)
         self.assertRegex(body, r"\.side-nav \{\s*display:flex;\s*overflow:auto;")
         self.assertRegex(body, r"\.nav-note \{\s*display:none;")
 

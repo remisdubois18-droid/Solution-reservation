@@ -18,7 +18,7 @@
 //   flèches, Début / Fin, Échap qui rend le focus, Tab ou un appui à côté qui referme), ou ses liens ne sont pas
 //   visibles sans script ; un menu ouvert sort de l'écran ou a des liens de moins de 44 px ; « Ajouter ou modifier »
 //   n'a pas ses deux groupes (Ajouter : un rendez-vous, des créneaux ponctuels, des créneaux prioritaires, une
-//   fermeture, un créneau personnel, des horaires habituels ; Modifier : les horaires habituels, les créneaux
+//   fermeture, un créneau personnel, des horaires habituels, et un professeur pour qui peut en ajouter ; Modifier : les horaires habituels, les créneaux
 //   ponctuels et prioritaires, les fermetures, la durée, les catégories) pour qui gère l'agenda, ou apparaît pour un
 //   lecteur ; « Plus d'actions » garde autre chose qu'Imprimer la liste, Afficher / Masquer les annulations,
 //   Actualiser, Personnaliser mon agenda ; ouvrir un menu ne referme pas l'autre ;
@@ -52,7 +52,7 @@ const { chromium } = require('playwright');
 const REPO = path.resolve(__dirname, '..');
 const ORIGIN = 'http://resco.test';
 const MODULES = ['core', 'public', 'personal', 'staff', 'accounts', 'administration', 'reports', 'notifications'];
-const AXE = fs.readFileSync(path.join(__dirname, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
+const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const problems = [];
 const bad = (message) => { problems.push(message); console.log('  ÉCHEC  ' + message); };
 const ok = (message) => console.log('  ok  ' + message);
@@ -69,6 +69,15 @@ const EDIT_ENTRIES = {
   Ajouter: ['Un rendez-vous', 'Des créneaux ponctuels', 'Des créneaux prioritaires', 'Une fermeture', 'Un créneau personnel', 'Des horaires habituels'],
   Modifier: ['Les horaires habituels', 'Les créneaux ponctuels et prioritaires', 'Les fermetures (rouvrir)', 'La durée des rendez-vous', 'Les catégories de l\'agenda'],
 };
+// « Un professeur » : à la fin du groupe Ajouter, seulement pour qui peut ajouter un professeur (fiches des professeurs
+// et comptes en Modification : administrateur, et gestionnaire depuis la version 1.4.0). La page rendue le dit
+// (« adds_teacher » dans attendu.json, staff/tests/test_agenda_tablette_js.py).
+function editEntries(target) {
+  return {
+    Ajouter: [...EDIT_ENTRIES.Ajouter, ...(target.adds_teacher ? ['Un professeur'] : [])],
+    Modifier: EDIT_ENTRIES.Modifier,
+  };
+}
 
 const DEVICES = [
   { name: 'tablette paysage 1280×800 (doigt)', key: 'paysage', viewport: { width: 1280, height: 800 }, isMobile: true, hasTouch: true },
@@ -301,7 +310,7 @@ async function checkMenuBox(page, where, device, menu, list) {
       names: [...g.querySelectorAll('.agenda-edit-name')].map((e) => e.textContent.trim()),
       hints: [...g.querySelectorAll('.agenda-edit-hint')].every((e) => e.textContent.trim().length > 0),
     })));
-    const expected = Object.entries(EDIT_ENTRIES).map(([title, names]) => ({ title, names, hints: true }));
+    const expected = Object.entries(menu.entries || EDIT_ENTRIES).map(([title, names]) => ({ title, names, hints: true }));
     check(where, JSON.stringify(groups) === JSON.stringify(expected), `${label} : groupes Ajouter et Modifier, chaque entrée avec sa phrase d'aide`, groups);
   }
 }
@@ -520,7 +529,8 @@ async function checkWithoutScript(browser, target, folder) {
     edit: [...document.querySelectorAll('#agenda-ajouter-modifier a')].filter((a) => a.getBoundingClientRect().height >= 44).length,
     grid: !!document.querySelector('.agenda-scroll') && document.querySelector('.agenda-scroll').getBoundingClientRect().height > 0,
   }));
-  const edits = target.edits ? state.edit === 11 : state.edit === 0;
+  const editCount = Object.values(editEntries(target)).reduce((total, names) => total + names.length, 0);
+  const edits = target.edits ? state.edit === editCount : state.edit === 0;
   check(where, state.toggle === 0 && state.links >= 3 && edits && state.grid, 'actions des deux menus visibles en liens, grille affichée', state);
   await context.close();
 }
@@ -567,7 +577,7 @@ async function checkWithoutScript(browser, target, folder) {
         const editMenus = await page.locator(`#${EDIT.listId}`).count();
         check(where, editMenus === (target.edits ? 1 : 0), `« Ajouter ou modifier » ${target.edits ? 'présent' : 'absent'}`);
         if (target.edits) {
-          await checkMenu(page, where, device, EDIT);
+          await checkMenu(page, where, device, { ...EDIT, entries: editEntries(target) });
           if (!device.hasTouch) await checkOneMenuAtATime(page, where);
         }
         await axe(page, where, 'page');

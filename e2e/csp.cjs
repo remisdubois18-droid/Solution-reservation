@@ -5,7 +5,7 @@
 // Prérequis : comme run.cjs (base resco_e2e avec seed_demo, serveur sur le port 8801).
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
-const AXE = require('fs').readFileSync(__dirname + '/node_modules/axe-core/axe.min.js', 'utf8');
+const AXE = require('fs').readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 const BASE = process.env.E2E_BASE || 'http://127.0.0.1:8801';
 const REPO = require('path').resolve(__dirname, '..');
@@ -111,7 +111,10 @@ const rgb = (hex) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice
         start: +m[1] * 60 + +m[2], end: +m[3] * 60 + +m[4], border: getComputedStyle(e).borderLeftColor };
     });
     const first = document.querySelector('.agenda-hours > span').textContent.trim();
-    return { heads, cols, bodyHeight: body.height, events, first, classes: [...document.querySelectorAll('.agenda-event')].map((e) => e.className) };
+    // Pixels par minute de la hauteur choisie par l'agent (--ag-ppm, classe agenda-scale-<nom> ; 2,4 px par défaut) :
+    // l'échelle « automatique » agrandit les semaines aux créneaux courts.
+    const ppm = parseFloat(getComputedStyle(document.querySelector('.agenda-day-column')).getPropertyValue('--ag-ppm')) || 2.4;
+    return { heads, cols, bodyHeight: body.height, events, first, ppm, classes: [...document.querySelectorAll('.agenda-event')].map((e) => e.className) };
   });
   const aligned = geometry.heads.length === 7 && geometry.heads.every((h, i) => Math.abs(h.left - geometry.cols[i].left) < 1 && Math.abs(h.width - geometry.cols[i].width) < 1);
   if (aligned) ok('agenda : en-têtes des jours alignés sur les colonnes'); else bad('agenda : colonnes et en-têtes non alignés');
@@ -119,7 +122,7 @@ const rgb = (hex) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice
   const gridStart = +geometry.first.slice(0, 2) * 60;
   let placed = 0;
   for (const e of geometry.events) {
-    const top = (e.start - gridStart) * 2.4; const height = (e.end - e.start) * 2.4;
+    const top = (e.start - gridStart) * geometry.ppm; const height = (e.end - e.start) * geometry.ppm;
     if (Math.abs(e.top - top) > 1.5 || Math.abs(e.height - height) > 1.5 || e.left < 1 || e.left + e.width > e.colWidth) bad(`agenda : rendez-vous ${e.start}-${e.end} mal placé (${JSON.stringify(e)})`);
     else placed += 1;
   }
@@ -127,7 +130,8 @@ const rgb = (hex) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice
   if (geometry.events.length && geometry.events.every((e) => e.border !== 'rgb(84, 45, 69)' || teachers.some((t) => rgb(t.color) === e.border))) ok('agenda : bordure de la couleur du professeur');
   const legend = await a.locator('.agenda-legend i').evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
   if (legend.length && legend.every((c) => teachers.some((t) => rgb(t.color) === c))) ok('agenda : légende en couleurs'); else bad(`agenda : légende ${legend}`);
-  if (Math.abs(geometry.bodyHeight - 11 * 144) < 1 || geometry.bodyHeight % 144 < 1) ok('agenda : hauteur de la grille par heure pleine'); else bad(`agenda : hauteur ${geometry.bodyHeight}`);
+  const hour = 60 * geometry.ppm;
+  if (geometry.bodyHeight % hour < 1 || hour - (geometry.bodyHeight % hour) < 1) ok('agenda : hauteur de la grille par heure pleine'); else bad(`agenda : hauteur ${geometry.bodyHeight}`);
 
   await a.goto(BASE + '/gestion/administration/professeurs'); await a.waitForLoadState('networkidle');
   const swatches = await a.locator('.swatch').evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));

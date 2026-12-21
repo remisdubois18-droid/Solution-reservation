@@ -34,9 +34,9 @@ pip-tools==7.6.2
 # « shellcheck » sans paquet système (  shellcheck deploy/*.sh scripts/*.sh scripts/lib/*.sh  ).
 shellcheck-py==0.11.0.1
 
-# Tests de parcours dans un vrai navigateur (réservation, agenda) ; après l'installation,
-# télécharger le navigateur une fois : « playwright install chromium ».
-# Utile uniquement si des tests de bout en bout sont écrits (dossier tests_e2e/, hors dépôt actuel).
+# Version Python de Playwright, sans usage dans le dépôt à ce jour : les tests dans un vrai navigateur sont les
+# scénarios Node du dossier e2e/ (Playwright et axe-core installés par « cd e2e && npm ci », voir e2e/README.md),
+# lancés aussi par les tests Django *_js.py (Chromium : « npx playwright install chromium » dans e2e/).
 playwright==1.64.0
 
 # Contrôles d'accessibilité automatiques (moteur axe-core) pilotés par Playwright ; détecte une

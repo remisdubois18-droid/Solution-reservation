@@ -18,7 +18,7 @@ const BASE = process.env.E2E_BASE || 'http://127.0.0.1:8801';
 const OUT = process.env.E2E_OUT || __dirname + '/shots';
 const REPO = require('path').resolve(__dirname, '..');
 const DB = process.env.E2E_DB || 'resco_e2e';
-const AXE = fs.readFileSync(__dirname + '/node_modules/axe-core/axe.min.js', 'utf8');
+const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 fs.mkdirSync(OUT, { recursive: true });
 
