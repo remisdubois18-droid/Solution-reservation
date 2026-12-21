@@ -432,7 +432,7 @@ class LinkForm(ErrorSummaryMixin, VersionedForm):
     nouveau_lien = forms.BooleanField(
         label="Envoyer un nouveau lien à la famille",
         required=False,
-        help_text="La famille reçoit un e-mail contenant un nouveau lien personnel. L'ancien lien ne fonctionne plus.",
+        help_text="La famille reçoit un e-mail contenant un nouveau lien personnel. L'ancien lien est désactivé.",
     )
 
 

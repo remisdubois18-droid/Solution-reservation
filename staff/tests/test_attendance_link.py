@@ -1,5 +1,8 @@
 """Présence (staff:booking_attendance) et lien personnel (staff:booking_link)."""
 
+import re
+from unittest import mock
+
 from core.models import Booking, BookingEvent, OutboundEmail, PersonalLink
 from core.services import tokens
 from core.services.booking import Actor, set_attendance
@@ -118,9 +121,18 @@ class LinkTests(ActionTestCase):
         before = self.snapshot(self.b)
         response = self.client.get(self.url("staff:booking_link", self.b.pk))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Révoquer le lien personnel")
+        # Audit UTI-02 : action principale « Envoyer un nouveau lien à la famille », le cas « perdu son e-mail » cité,
+        # « Désactiver le lien sans en envoyer » en action secondaire ; plus de case à cocher ni de « Révoquer ».
+        page = self.html(response)
         self.assertContains(response, "Envoyer un nouveau lien à la famille")
-        self.assertNotRegex(self.html(response), r'name="nouveau_lien"[^>]*\bchecked\b')
+        self.assertContains(response, "Désactiver le lien sans en envoyer")
+        self.assertContains(response, "a perdu son e-mail")
+        self.assertNotIn("Révoquer", page)
+        self.assertNotIn('type="checkbox"', page)
+        # La touche Entrée envoie le premier bouton du formulaire : l'envoi d'un nouveau lien, jamais la seule
+        # désactivation.
+        buttons = re.findall(r'<button[^>]*name="nouveau_lien"[^>]*value="([^"]*)"', page)
+        self.assertEqual(buttons, ["on", ""])
         self.assertUnchanged(self.b, before)
         self.assertIsNotNone(tokens.resolve(self.old_token))
 
@@ -131,7 +143,7 @@ class LinkTests(ActionTestCase):
         self.assertFalse(PersonalLink.objects.filter(booking=self.b, revoked_at__isnull=True).exists())
         self.assertFalse(OutboundEmail.objects.filter(booking=self.b, kind="family_new_link").exists())
         self.assertTrue(self.refresh(self.b).events.filter(action=BookingEvent.Action.LINK_REVOKED).exists())
-        self.assertIn("révoqué", self.messages_of(response)[0])
+        self.assertIn("désactivé", self.messages_of(response)[0])
 
     def test_revocation_avec_nouveau_lien_envoye_a_la_famille(self):
         response = self.post("staff:booking_link", self.b, nouveau_lien="on")
@@ -147,6 +159,7 @@ class LinkTests(ActionTestCase):
         tokens.revoke_links(self.b)
         response = self.client.get(self.url("staff:booking_link", self.b.pk))
         self.assertContains(response, "Envoyer un nouveau lien")
+        self.assertNotContains(response, "Désactiver le lien sans en envoyer")
         response = self.post("staff:booking_link", self.b, nouveau_lien="on")
         self.assertEqual(response.status_code, 302)
         self.assertTrue(PersonalLink.objects.filter(booking=self.b, revoked_at__isnull=True).exists())
@@ -185,3 +198,54 @@ class LinkTests(ActionTestCase):
         self.assertEqual(self.client.get(self.url("staff:booking_link", bruno_booking.pk)).status_code, 404)
         self.assertEqual(self.post("staff:booking_link", bruno_booking).status_code, 404)
         self.assertIsNotNone(tokens.resolve(token))
+
+    # --- Audit UTI-02 : bouton direct sur la fiche du rendez-vous ---
+
+    def test_bouton_direct_sur_la_fiche(self):
+        response = self.client.get(self.detail_url(self.b))
+        page = self.html(response)
+        form = re.search(
+            r'<form method="post" action="%s"[^>]*>(.*?)</form>' % re.escape(self.url("staff:booking_link", self.b.pk)),
+            page,
+            re.S,
+        )
+        self.assertIsNotNone(form)
+        self.assertIn('name="csrfmiddlewaretoken"', form.group(1))
+        self.assertIn(f'name="version" value="{self.b.version}"', form.group(1))
+        self.assertRegex(form.group(1), r'name="nouveau_lien" value="on"[^>]*>.*Envoyer un nouveau lien à la famille')
+        self.assertIn("Désactiver le lien sans en envoyer", form.group(1))
+        self.assertNotIn("Révoquer", page)
+
+    def test_bouton_direct_envoie_le_nouveau_lien(self):
+        response = self.post("staff:booking_link", self.b, nouveau_lien="on")
+        self.assertRedirects(response, self.detail_url(self.b), fetch_redirect_response=False)
+        self.assertIsNone(tokens.resolve(self.old_token))
+        self.assertEqual(OutboundEmail.objects.filter(booking=self.b, kind="family_new_link").count(), 1)
+        self.assertIn("nouveau lien a été envoyé", self.messages_of(response)[0])
+
+    def test_pas_de_bouton_sans_droit_de_gerer(self):
+        for user in (self.reader, self.reader_contacts, self.reader_alice, self.prof_bruno):
+            self.login(user)
+            response = self.client.get(self.detail_url(self.b))
+            if response.status_code == 200:
+                self.assertNotIn(self.url("staff:booking_link", self.b.pk), self.html(response), user)
+                self.assertNotContains(response, "Envoyer un nouveau lien à la famille")
+
+    def test_envoi_refuse_sans_droit_et_hors_perimetre(self):
+        before = self.snapshot(self.b)
+        for user in (self.reader, self.reader_contacts, self.reader_alice, self.prof_bruno):
+            self.login(user)
+            self.assertRefused(self.post("staff:booking_link", self.b, nouveau_lien="on"))
+        self.login(self.manager_alice)
+        bruno_booking = self.future_booking(self.bruno)
+        self.assertEqual(self.post("staff:booking_link", bruno_booking, nouveau_lien="on").status_code, 404)
+        self.assertUnchanged(self.b, before)
+        self.assertIsNotNone(tokens.resolve(self.old_token))
+        self.assertFalse(OutboundEmail.objects.filter(kind="family_new_link").exists())
+
+    def test_envoi_soumis_a_la_limite_d_actions(self):
+        with mock.patch.dict("staff.common.LIMITS", {"write": 0}):
+            response = self.post("staff:booking_link", self.b, nouveau_lien="on")
+        self.assertEqual(response.status_code, 429)
+        self.assertIsNotNone(tokens.resolve(self.old_token))
+        self.assertFalse(OutboundEmail.objects.filter(booking=self.b, kind="family_new_link").exists())

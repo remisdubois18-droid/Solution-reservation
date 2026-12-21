@@ -91,10 +91,17 @@ Les coordonnées ne figurent dans row que si l'agent y a droit.
   <hr class="summary-divider">
   <h3>Lien personnel de la famille</h3>
   <p class="subtle">
-    {% if link_active %}La famille peut consulter, déplacer ou annuler ce rendez-vous avec son lien personnel.
+    {% if link_active %}La famille peut consulter, déplacer ou annuler ce rendez-vous avec son lien personnel. Elle a perdu son e-mail&nbsp;? Envoyez-lui un nouveau lien&nbsp;: l'ancien sera désactivé.
     {% else %}Aucun lien personnel n'est actif&nbsp;: la famille ne peut plus agir en ligne sur ce rendez-vous.{% endif %}
   </p>
-  <a class="button quiet small-button" href="{{ links.link }}">{% icon "lock" %} {% if link_active %}Révoquer le lien personnel{% else %}Envoyer un nouveau lien{% endif %}</a>
+  {# Audit UTI-02 : bouton direct ; même adresse, mêmes contrôles de droits et de débit que la page du lien. #}
+  <form method="post" action="{{ links.link }}" class="button-row">
+    {% csrf_token %}
+    <input type="hidden" name="version" value="{{ row.version }}">
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <button class="button secondary small-button" type="submit" name="nouveau_lien" value="on">{% icon "mail" %} Envoyer un nouveau lien à la famille</button>
+    {% if link_active %}<a class="button quiet small-button" href="{{ links.link }}">Désactiver le lien sans en envoyer…</a>{% endif %}
+  </form>
 {% endif %}
 
 <hr class="summary-divider">

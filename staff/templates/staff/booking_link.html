@@ -1,4 +1,9 @@
 {% extends "staff/base.html" %}
+{% comment %}
+Lien personnel de la famille (staff.actions.booking_link). Audit UTI-02 : l'action principale est « Envoyer un nouveau
+lien à la famille » (l'ancien est désactivé, le nouveau envoyé) ; « Désactiver le lien sans en envoyer » reste une action
+secondaire. Un seul formulaire, deux boutons : la touche Entrée choisit le premier dans la page, l'envoi d'un nouveau lien.
+{% endcomment %}
 {% block title %}{% if error_list %}Erreur&nbsp;: {% endif %}Lien personnel de la famille{% endblock %}
 {% block staff_title %}Lien personnel de la famille{% endblock %}
 {% block staff_intro %}<p>Le lien personnel permet à la famille de consulter, déplacer ou annuler ce rendez-vous sans compte.</p>{% endblock %}
@@ -9,22 +14,17 @@
     {% csrf_token %}
     {{ form.version }}
     {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <h2>Envoyer un nouveau lien à la famille</h2>
+    <p>À utiliser si la famille a perdu son e-mail ou ne le retrouve plus, si son lien ne fonctionne plus, ou si le lien a été transmis à une mauvaise personne.</p>
+    <p>{% if link_active %}L'ancien lien (dans l'e-mail déjà reçu) est désactivé&nbsp;; {% else %}Aucun lien n'est actif aujourd'hui&nbsp;: {% endif %}la famille reçoit un e-mail avec un nouveau lien personnel.</p>
     {% if link_active %}
-      <h2>Révoquer le lien personnel</h2>
-      <p>Après la révocation, l'ancien lien (dans l'e-mail de confirmation) ne fonctionne plus. Utilisez cette action si le lien a été transmis à une mauvaise personne.</p>
-      {% include "staff/_checkbox.html" with field=form.nouveau_lien %}
-      <div class="button-row end">
-        <a class="button secondary" href="{{ detail_url }}">Conserver le lien</a>
-        <button class="button danger" type="submit">Révoquer le lien</button>
-      </div>
-    {% else %}
-      <h2>Envoyer un nouveau lien</h2>
-      <p>Le lien précédent a été révoqué. La famille reçoit un e-mail contenant un nouveau lien personnel.</p>
-      <input type="hidden" name="nouveau_lien" value="on">
-      <div class="button-row end">
-        <a class="button secondary" href="{{ detail_url }}">Retour au rendez-vous</a>
-        <button class="button" type="submit">Envoyer un nouveau lien</button>
-      </div>
+      <h3>Couper l'accès en ligne sans envoyer de lien</h3>
+      <p class="subtle">«&nbsp;Désactiver le lien sans en envoyer&nbsp;»&nbsp;: la famille ne peut plus agir en ligne sur ce rendez-vous et ne reçoit rien. Prévenez-la vous-même si besoin&nbsp;; vous pourrez lui envoyer un nouveau lien plus tard.</p>
     {% endif %}
+    <div class="button-row end">
+      <a class="button quiet" href="{{ detail_url }}">Revenir sans rien changer</a>
+      <button class="button" type="submit" name="nouveau_lien" value="on">{% icon "mail" %} Envoyer un nouveau lien à la famille</button>
+      {% if link_active %}<button class="button danger-quiet" type="submit" name="nouveau_lien" value="">Désactiver le lien sans en envoyer</button>{% endif %}
+    </div>
   </form>
 {% endblock %}

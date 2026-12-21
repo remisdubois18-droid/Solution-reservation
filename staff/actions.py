@@ -410,8 +410,8 @@ def moved_page(request, booking, moved, next_url, over_personal=False, family_no
         messages.success(
             request,
             "Le rendez-vous a été déplacé. La famille en est informée par e-mail, sans lien personnel (son "
-            "lien a été révoqué)\u00a0: pour lui en donner un nouveau, utilisez «\u00a0Envoyer un nouveau "
-            "lien\u00a0» sur la fiche du rendez-vous.",
+            "lien a été désactivé)\u00a0: pour lui en donner un nouveau, utilisez «\u00a0Envoyer un nouveau "
+            "lien à la famille\u00a0» sur la fiche du rendez-vous.",
         )
     return finish(request, booking.pk, next_url)
 
@@ -598,7 +598,9 @@ def booking_attendance(request, pk):
 
 @require_http_methods(["GET", "HEAD", "POST"])
 def booking_link(request, pk):
-    """Révocation du lien personnel, avec l'option d'en envoyer un nouveau à la famille."""
+    """Lien personnel de la famille (audit UTI-02) : envoyer un nouveau lien (l'ancien est désactivé), ou désactiver le
+    lien sans en envoyer. Le bouton direct de la fiche du rendez-vous poste ici aussi : mêmes contrôles de droits
+    (refuse_unless_manager) et de débit (too_many_actions) pour les deux actions."""
     booking = get_visible_booking(request, pk)
     next_url = next_url_of(request)
     refused = refuse_unless_manager(request, booking, "link")
@@ -630,13 +632,17 @@ def booking_link(request, pk):
             log_action(request, "staff_link_revoked", booking.pk, new_link_sent=send_new)
             if send_new:
                 messages.success(
-                    request, "Le lien personnel a été remplacé. La famille reçoit un e-mail avec le nouveau lien."
+                    request,
+                    "Un nouveau lien a été envoyé à la famille par e-mail. L'ancien lien ne fonctionne plus.",
                 )
             else:
-                messages.success(request, "Le lien personnel a été révoqué. L'ancien lien ne fonctionne plus.")
+                messages.success(
+                    request,
+                    "Le lien personnel a été désactivé. L'ancien lien ne fonctionne plus et la famille n'a rien reçu.",
+                )
             return finish(request, booking.pk, next_url)
     else:
-        form = LinkForm(initial={"version": booking.version, "nouveau_lien": not link_active})
+        form = LinkForm(initial={"version": booking.version})
 
     context = {
         "nav_section": nav_section_for(next_url),

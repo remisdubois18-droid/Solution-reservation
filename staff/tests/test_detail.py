@@ -118,10 +118,14 @@ class DetailPageTests(StaffTestCase):
             self.assertNotContains(response, f"/gestion/reservations/{cancelled.pk}/{suffix}/")
 
     def test_lien_personnel_actif_ou_non(self):
-        self.assertContains(self.detail(), "Envoyer un nouveau lien")  # pas de lien créé par la fabrique
+        response = self.detail()  # pas de lien créé par la fabrique
+        self.assertContains(response, "Envoyer un nouveau lien à la famille")
+        self.assertNotContains(response, "Désactiver le lien sans en envoyer")
         tokens.issue_link(self.b)
         response = self.detail()
-        self.assertContains(response, "Révoquer le lien personnel")
+        # Audit UTI-02 : « Désactiver » remplace « Révoquer » ; l'envoi d'un nouveau lien reste proposé.
+        self.assertContains(response, "Envoyer un nouveau lien à la famille")
+        self.assertContains(response, "Désactiver le lien sans en envoyer")
         self.assertTrue(response.context["link_active"])
 
     def test_rendez_vous_inexistant(self):
