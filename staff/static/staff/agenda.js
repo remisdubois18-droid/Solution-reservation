@@ -273,7 +273,7 @@
       left = Math.max(left, MARGIN);
       list.style.right = 'auto';
       list.style.left = Math.round(left - holder.getBoundingClientRect().left) + 'px';
-      // Menus placés sous la liste sur téléphone (audit UTI-06), souvent en bas de page : la liste s'ouvre au-dessus
+      // Menus placés sous la liste sur téléphone, souvent en bas de page : la liste s'ouvre au-dessus
       // du bouton quand la place manque en dessous et qu'il y en a plus au-dessus.
       if (holder.closest('.agenda-phone-actions')) {
         var below = Math.floor(window.innerHeight - list.getBoundingClientRect().top - MARGIN);
@@ -361,7 +361,7 @@
   Array.prototype.forEach.call(document.querySelectorAll('[data-more-actions]'), setUp);
 })();
 
-/* Téléphone (audit UTI-06) : le premier écran de l'agenda montrait seulement des boutons. En largeur téléphone, les
+/* Téléphone : le premier écran de l'agenda montrait seulement des boutons. En largeur téléphone, les
    boutons d'action (« Nouveau rendez-vous », « Ajouter ou modifier », « Plus d'actions ») passent sous la liste de la
    semaine, dans une zone titrée ; ils reprennent leur place dans la barre si l'écran s'élargit (rotation). Le bloc est
    déplacé dans la page, pas seulement à l'écran : l'ordre de la touche Tab suit ce que l'on voit. Sans script, rien ne

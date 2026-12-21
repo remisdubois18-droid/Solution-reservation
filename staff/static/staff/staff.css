@@ -134,7 +134,7 @@
 .message-page {
   max-width:640px;
 }
-/* Audit DES-10 : actions en haut de la fiche, sous le titre ; libellés et valeurs côte à côte, sur 640 px au plus
+/* Actions en haut de la fiche, sous le titre ; libellés et valeurs côte à côte, sur 640 px au plus
    (avant : la valeur collée à droite, à 1 000 px de son libellé sur un écran large). */
 .detail-actions {
   margin:0 0 18px;
@@ -358,9 +358,9 @@
 .filter-bar select {
   font-size:.875rem;
 }
-/* Audit DES-06 : listes des filtres assez larges pour leurs libellés (« Tous les professeurs », « Tous les
+/* Listes des filtres assez larges pour leurs libellés (« Tous les professeurs », « Tous les
    rendez-vous », « Plus ancien d'abord ») ; la barre passe à la ligne au lieu de les couper. Sur téléphone, la règle
-   de deux champs par ligne (app.css) reste. */
+   de deux champs par ligne reste. */
 @media (min-width:521px) {
   .internal-page .filter-bar .field:has(> select) {
     flex:1 0 13em;
@@ -1701,7 +1701,7 @@ a.agenda-event.agenda-free-slot:hover {
   margin-top:12px;
 }
 
-/* Audit UTI-06 : zone des actions de l'agenda placée sous la liste sur téléphone (staff/agenda.js). */
+/* Zone des actions de l'agenda placée sous la liste sur téléphone (script de l'agenda). */
 .agenda-phone-actions {
   margin-top:16px;
   padding:14px;

@@ -52,7 +52,7 @@ class MenuNoteTests(AdminTestCase):
 
     def test_administrateur(self):
         response = self.client.get(url("home"))
-        self.assertEqual(note_of(response), "Vous avez tous les droits : tous les agendas et toute l'administration.")
+        self.assertEqual(note_of(response), "Vous gérez tous les agendas et l'administration du site.")
 
     def test_lecteur_inchange_et_fiches_en_lecture(self):
         client = login(Client(), make_user(Role.READER))

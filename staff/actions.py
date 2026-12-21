@@ -630,7 +630,14 @@ def booking_link(request, pk):
                 messages.error(request, error.message)
                 return redirect(detail_url(booking.pk, next_url))
             log_action(request, "staff_link_revoked", booking.pk, new_link_sent=send_new)
-            if send_new:
+            if send_new and booking.status in Booking.AWAITING_STATUSES:
+                # Réservation pas encore confirmée : le nouveau lien part dans une nouvelle demande de confirmation.
+                messages.success(
+                    request,
+                    "Une nouvelle demande de confirmation, avec un nouveau lien, a été envoyée à la famille. L'ancien "
+                    "lien ne fonctionne plus.",
+                )
+            elif send_new:
                 messages.success(
                     request,
                     "Un nouveau lien a été envoyé à la famille par e-mail. L'ancien lien ne fonctionne plus.",

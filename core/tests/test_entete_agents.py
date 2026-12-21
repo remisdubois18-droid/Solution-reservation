@@ -38,7 +38,9 @@ class HeaderStylesheetTests(SimpleTestCase):
         bands = [width for width, body in media_blocks() if re.search(r"\.management-layout \{\s*display:block;", body)]
         self.assertIn(1000, bands)
         body = dict(media_blocks())[1000]
-        self.assertRegex(body, r"\.side-nav \{\s*display:flex;\s*overflow:auto;")
+        # Audit UTI-06 : les rubriques passent à la ligne (avant : défilement de côté sans signe visible).
+        self.assertRegex(body, r"\.side-nav \{\s*display:flex;\s*flex-wrap:wrap;")
+        self.assertNotRegex(body, r"\.side-nav \{[^}]*overflow:auto")
         self.assertRegex(body, r"\.nav-note \{\s*display:none;")
 
 

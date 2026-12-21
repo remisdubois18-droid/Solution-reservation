@@ -1,8 +1,10 @@
 """Présence (staff:booking_attendance) et lien personnel (staff:booking_link)."""
 
+import datetime as dt
 import re
 from unittest import mock
 
+from core import timeutils
 from core.models import Booking, BookingEvent, OutboundEmail, PersonalLink
 from core.services import tokens
 from core.services.booking import Actor, set_attendance
@@ -249,3 +251,12 @@ class LinkTests(ActionTestCase):
         self.assertEqual(response.status_code, 429)
         self.assertIsNotNone(tokens.resolve(self.old_token))
         self.assertFalse(OutboundEmail.objects.filter(booking=self.b, kind="family_new_link").exists())
+
+    def test_reservation_en_attente_le_message_parle_de_la_demande_de_confirmation(self):
+        pending = self.future_booking(
+            self.alice, weeks_ahead=2, status=Booking.Status.PENDING, confirm_by=timeutils.now() + dt.timedelta(days=1)
+        )
+        tokens.issue_link(pending)
+        response = self.post("staff:booking_link", pending, nouveau_lien="on")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("nouvelle demande de confirmation", self.messages_of(response)[0])

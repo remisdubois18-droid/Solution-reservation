@@ -15,13 +15,13 @@ NEW_NAME = "Délégué à la protection des données"
 
 def rename_dpo(apps, schema_editor):
     Profile = apps.get_model("core", "Profile")
-    if not Profile.objects.filter(name=NEW_NAME).exclude(code="dpo").exists():
+    if not Profile.objects.filter(name__iexact=NEW_NAME).exclude(code="dpo").exists():
         Profile.objects.filter(code="dpo", name=OLD_NAME).update(name=NEW_NAME)
 
 
 def restore_dpo(apps, schema_editor):
     Profile = apps.get_model("core", "Profile")
-    if not Profile.objects.filter(name=OLD_NAME).exclude(code="dpo").exists():
+    if not Profile.objects.filter(name__iexact=OLD_NAME).exclude(code="dpo").exists():
         Profile.objects.filter(code="dpo", name=NEW_NAME).update(name=OLD_NAME)
 
 

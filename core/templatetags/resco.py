@@ -306,7 +306,9 @@ def staff_menu_note(request):
         return ""
     profile = permissions.profile_of(user)
     if permissions.is_admin(user):
-        return "Vous avez tous les droits : tous les agendas et toute l'administration."
+        # Pas « tous les droits » : les demandes des familles et l'export complet demandent en plus « Toutes » les
+        # coordonnées, les textes du site une case de la fiche du compte.
+        return "Vous gérez tous les agendas et l'administration du site."
     level = profile.Level
     sentences = []
     if not permissions.sees_agendas(user):

@@ -1889,9 +1889,9 @@ a[href^="tel:"] {
   .management-layout {
     display:block;
   }
+  /* Les rubriques passent à la ligne au lieu de défiler de côté sans signe visible (téléphone : « Rapports » était
+     coupé, « Mes notifications » caché). */
   .side-nav {
-    /* Audit UTI-06 : les rubriques passent à la ligne au lieu de défiler de côté sans signe visible (téléphone :
-       « Rapports » coupé, « Mes notifications » caché). */
     display:flex;
     flex-wrap:wrap;
     gap:4px;
@@ -1998,9 +1998,9 @@ a[href^="tel:"] {
   .management-layout {
     display:block;
   }
+  /* Les rubriques passent à la ligne au lieu de défiler de côté sans signe visible (téléphone : « Rapports » était
+     coupé, « Mes notifications » caché). */
   .side-nav {
-    /* Audit UTI-06 : les rubriques passent à la ligne au lieu de défiler de côté sans signe visible (téléphone :
-       « Rapports » coupé, « Mes notifications » caché). */
     display:flex;
     flex-wrap:wrap;
     gap:4px;
