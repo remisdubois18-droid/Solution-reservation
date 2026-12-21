@@ -20,6 +20,8 @@ cookie dans une iframe), contrôle de l'en-tête « Origin », comme le formulai
 """
 
 import hashlib
+import hmac
+import logging
 import time
 
 from django.conf import settings
@@ -34,6 +36,8 @@ from core.services import blocklist, family_links
 from . import protection
 from .forms import LinksRequestForm
 from .views import HONEYPOT_FIELD, NOTICE_VERIFICATION, is_embed, show_message, too_many_requests, url_for
+
+logger = logging.getLogger(__name__)
 
 LINKS_IP_LIMIT = 10  # demandes par heure et par adresse IP
 LINKS_IP_WINDOW = 60 * 60
@@ -50,10 +54,18 @@ NOTICE_TOO_MANY = (
 )
 
 
+def _fingerprint_key():
+    return hashlib.sha256(("resco-mes-liens:" + settings.SECRET_KEY).encode("utf-8")).digest()
+
+
 def address_fingerprint(address):
-    """Empreinte courte de l'adresse, forme comparée (minuscules, sans « +… ») : clé du compteur et trace au journal."""
+    """Empreinte courte de l'adresse, forme comparée (minuscules, sans « +… ») : clé du compteur et trace au journal.
+
+    HMAC avec une clé tirée de SECRET_KEY : qui lit le journal (base ou journal du système) ne peut pas vérifier si une
+    adresse donnée a fait une demande en calculant l'empreinte de chaque adresse candidate.
+    """
     canonical = blocklist.canonical_address(address) or blocklist.normalize_email(address)
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
+    return hmac.new(_fingerprint_key(), canonical.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
 
 
 def _render(request, form, *, notice=None, status=200):
@@ -101,7 +113,12 @@ def _submit(request):
     address = form.cleaned_data["email"]
     fingerprint = address_fingerprint(address)
     if security.allow(f"public:links:to:{fingerprint}", LINKS_ADDRESS_LIMIT, LINKS_ADDRESS_WINDOW):
-        family_links.send_links(address)
+        try:
+            family_links.send_links(address)
+        except Exception:
+            # Une erreur n'arrive que pour une adresse qui a des rendez-vous : une page d'erreur le révélerait. La
+            # demande finit comme les autres ; l'erreur est journalisée sans l'adresse.
+            logger.exception("Recevoir de nouveau mes liens : envoi impossible (empreinte %s)", fingerprint)
         # Le journal ne dit pas si des e-mails sont partis : l'historique de chaque rendez-vous le garde.
         protection.log_throttled(request, "public_links_requested", email_fp=fingerprint)
     else:

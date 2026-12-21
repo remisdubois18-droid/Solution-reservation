@@ -22,7 +22,7 @@ from django.db import transaction
 from core import timeutils
 from core.models import Booking, BookingEvent
 from core.services import blocklist
-from core.services.booking_common import Actor, lock_booking, queue_family_email, record_event
+from core.services.booking_common import Actor, queue_family_email, record_event
 
 FAMILY_LINKS_KIND = "family_links"
 # Nombre maximal de rendez-vous (donc d'e-mails) pour une seule demande.
@@ -53,15 +53,25 @@ def upcoming_bookings(address, now=None):
 def send_links(address, now=None):
     """Met en file un e-mail de lien personnel par rendez-vous à venir de cette adresse ; renvoie le nombre d'e-mails.
 
-    Chaque rendez-vous est verrouillé et revérifié (il a pu être annulé ou déplacé entre-temps). L'historique du
-    rendez-vous garde la trace de l'envoi (« Envoi d'un nouveau lien personnel », auteur « Site public »).
+    Chaque rendez-vous est verrouillé et revérifié (il a pu être annulé ou déplacé entre-temps) ; s'il est déjà
+    verrouillé par une autre opération, il est sauté (la famille peut redemander). L'historique du rendez-vous garde
+    la trace de l'envoi (« Envoi d'un nouveau lien personnel », auteur « Site public »).
     """
     now = now or timeutils.now()
     sent = 0
     for booking_id in upcoming_bookings(address, now):
         with transaction.atomic():
-            booking = lock_booking(booking_id)
-            if booking.status != Booking.Status.CONFIRMED or booking.starts_at <= now or booking.anonymized_at:
+            # Verrou sans attente (skip_locked) : un rendez-vous qu'un agent modifie à cet instant est sauté. Attendre
+            # le verrou allongerait la réponse pour une adresse connue seulement, au-delà de la durée minimale.
+            booking = (
+                Booking.objects.select_for_update(of=("self",), skip_locked=True)
+                .select_related("teacher")
+                .filter(pk=booking_id)
+                .first()
+            )
+            if booking is None or booking.status != Booking.Status.CONFIRMED or booking.starts_at <= now:
+                continue
+            if booking.anonymized_at:
                 continue
             event = record_event(booking, Actor.system(ACTOR_LABEL), BookingEvent.Action.LINK_SENT)
             if queue_family_email(FAMILY_LINKS_KIND, booking, f"e{event.pk}") is not None:

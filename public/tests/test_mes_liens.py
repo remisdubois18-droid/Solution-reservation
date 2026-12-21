@@ -80,6 +80,35 @@ class NeutralAnswerTests(LinksTestCase):
             self.post(KNOWN)
         self.assertEqual(pad.call_count, views_links.LINKS_ADDRESS_LIMIT + 2)
 
+    def test_erreur_pendant_l_envoi_meme_reponse(self):
+        """Une erreur n'arrive que pour une adresse qui a des rendez-vous : elle ne doit jamais donner une page d'erreur."""
+        with mock.patch.object(family_links, "send_links", side_effect=RuntimeError("panne")):
+            with self.assertLogs("public.views_links", level="ERROR") as logs:
+                response = self.post(KNOWN)
+        self.assertEqual((response.status_code, response["Location"]), (302, self.url("/mes-liens/demande-envoyee/")))
+        self.assertNotIn(KNOWN, "\n".join(logs.output))
+
+    def test_envoi_compris_dans_la_duree_minimale(self):
+        """Le travail qui dépend de l'adresse se fait AVANT la fin de l'attente : la durée totale reste la même."""
+        order = []
+        real_pad = views_links._pad_response
+
+        def pad(started, seconds):
+            order.append("attente")
+            real_pad(started, seconds)
+
+        with mock.patch.object(family_links, "send_links", side_effect=lambda *a, **k: order.append("envoi")), \
+                mock.patch.object(views_links, "_pad_response", side_effect=pad):
+            self.post(KNOWN)
+        self.assertEqual(order, ["envoi", "attente"])
+
+    def test_empreinte_avec_cle(self):
+        import hashlib
+
+        plain = hashlib.sha256(KNOWN.encode()).hexdigest()[:24]
+        self.assertNotEqual(views_links.address_fingerprint(KNOWN), plain)
+        self.assertEqual(views_links.address_fingerprint(KNOWN), views_links.address_fingerprint("Famille.Dupont+1@example.invalid"))
+
     def test_journal_sans_adresse_en_clair(self):
         self.post(KNOWN)
         event = SecurityEvent.objects.get(kind="public_links_requested")
@@ -148,8 +177,30 @@ class SendingTests(LinksTestCase):
             booking_id=self.booking.pk, expected_version=self.booking.version, actor=Actor.system()
         )
         email.refresh_from_db()
-        reason = notification_services.skip_reason(email, timeutils.now())
-        self.assertTrue(email.status == OutboundEmail.Status.CANCELLED or reason)
+        self.assertEqual(email.status, OutboundEmail.Status.CANCELLED)
+        self.assertTrue(notification_services.skip_reason(email, timeutils.now()))
+
+    def test_une_confirmation_en_file_n_est_pas_retiree(self):
+        from core.services import mail
+
+        confirmation = mail.enqueue(
+            "family_confirmation", KNOWN, mail.booking_context(self.booking, link=""), "test-confirmation",
+            booking=self.booking,
+        )
+        self.post(KNOWN)
+        confirmation.refresh_from_db()
+        self.assertEqual(confirmation.status, OutboundEmail.Status.PENDING)
+
+    def test_variante_unicode_envoyee_a_l_adresse_enregistree(self):
+        self.post("famille.dupont@ｅｘａｍｐｌｅ.invalid")  # domaine en lettres pleine chasse
+        self.assertEqual(set(self.links_emails().values_list("to_address", flat=True)), {KNOWN})
+
+    def test_rendez_vous_efface_apres_la_mise_en_file(self):
+        self.post(KNOWN)
+        email = self.links_emails().get(booking=self.booking)
+        Booking.objects.filter(pk=self.booking.pk).update(anonymized_at=timeutils.now())
+        email.refresh_from_db()
+        self.assertTrue(notification_services.skip_reason(email, timeutils.now()))
 
 
 class LimitTests(LinksTestCase):
