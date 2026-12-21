@@ -12,6 +12,8 @@
         cliquez de nouveau sur ce lien.
       </p>
       <p>Vérifiez aussi que votre navigateur accepte les cookies.</p>
+      <p>Vous ne retrouvez pas cet e-mail&nbsp;? Recevez de nouveau le lien de chacun de vos rendez-vous à venir.</p>
+      <p><a class="button" href="{% url 'personal:resend_links' %}">{% icon "mail" %} Recevoir de nouveau mes liens</a></p>
       {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
       <p><a class="button secondary" href="{% url 'public:home' %}">Réserver un rendez-vous</a></p>
     </div>

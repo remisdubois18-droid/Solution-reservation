@@ -63,6 +63,9 @@ EVENT_LABELS = {
     "personal_token_invalid": "Lien personnel inconnu",
     "personal_rate_limited": "Lien personnel\u00a0: limite de débit atteinte",
     "personal_session_refused": "Lien personnel\u00a0: session refusée",
+    # « Recevoir de nouveau mes liens » (personal/views_links.py) : jamais l'adresse e-mail saisie.
+    "personal_links_robot": "Demande de renvoi des liens refusée (robot)",
+    "personal_links_address_limited": "Demande de renvoi des liens\u00a0: limite par adresse e-mail atteinte",
     "admin_access_denied": "Accès refusé à l'administration",
     "admin_user_created": "Compte créé",
     "admin_user_updated": "Compte modifié",

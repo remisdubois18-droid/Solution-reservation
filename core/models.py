@@ -1093,6 +1093,8 @@ class BookingEvent(models.Model):
         CONFIRMED = "confirmed", "Confirmation par la famille"
         EXPIRED = "expired", "Annulation faute de confirmation"
         CONFIRMATION_SENT = "confirm_sent", "Nouvel envoi de l'e-mail de confirmation"
+        # « Recevoir de nouveau mes liens » (core/services/link_resend.py) : le lien actif, inchangé, est renvoyé.
+        LINK_RESENT = "link_resent", "Lien personnel renvoyé à la demande de la famille"
 
     booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="events")
     at = models.DateTimeField(default=timezone.now)
@@ -1567,6 +1569,19 @@ class RateLimitBucket(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["key", "window_start"], name="ratelimit_unique_window")]
+
+
+class LinkResendRequest(models.Model):
+    """Demande « Recevoir de nouveau mes liens » en attente (core/services/link_resend.py).
+
+    La page n'enregistre que cette ligne, de la même façon pour toute adresse : la recherche des rendez-vous et la
+    mise en file des e-mails sont faites par la tâche planifiée (run_scheduled, chaque minute), hors de la requête de
+    la famille. Seule une empreinte (HMAC) de l'adresse est gardée, jamais l'adresse ; la ligne est supprimée dès
+    qu'elle est traitée.
+    """
+
+    address_key = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class UsedChallenge(models.Model):

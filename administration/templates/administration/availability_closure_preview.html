@@ -24,7 +24,8 @@ familles n'est affichée ici : seulement le nom de l'élève, la date et l'heure
     <h2 id="affected-title">Rendez-vous concernés</h2>
     {% if rows %}
       <p class="inline-warning">{% icon "info" %} {{ count }}&nbsp;rendez-vous confirmé{{ count|pluralize }} à venir tomb{{ count|pluralize:"e,ent" }} pendant cette fermeture.</p>
-      <div class="table-scroll">
+      {% comment %}Cadre qui défile : atteignable au clavier et nommé (audit ACC-05).{% endcomment %}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des rendez-vous concernés">
         <table class="availability-table">
           <caption class="sr-only">Rendez-vous confirmés pendant la fermeture</caption>
           <thead>

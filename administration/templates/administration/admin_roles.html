@@ -19,7 +19,8 @@ revérifie elle-même.
           <p>Seul un administrateur crée ou modifie un profil.</p>
         {% endif %}
       </div>
-      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="profiles-title">
+      {% comment %}Nom propre au cadre qui défile (audit ACC-05) : la section porte déjà « Qui peut faire quoi ? ».{% endcomment %}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des réglages de chaque profil">
         <table class="roles-table">
           <caption class="sr-only">Réglages de chaque profil</caption>
           <colgroup><col class="roles-col-action">{% for profile in profiles %}<col class="roles-col-role">{% endfor %}</colgroup>

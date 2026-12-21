@@ -171,8 +171,9 @@ strong {
   letter-spacing:-.045em;
   line-height:1.25;
 }
+/* « Montluçon » : 11 px au moins, à toutes les largeurs. */
 .brand-town {
-  font-size:.625rem;
+  font-size:.6875rem;
   display:block;
   letter-spacing:.23em;
   margin-top:4px;
@@ -877,6 +878,14 @@ input[type=color] {
 }
 .checkbox-row label {
   line-height:1.5;
+}
+/* Étiquette placée après sa case (texte seul, cases des pages des agents) : 24 px de haut au moins, texte centré sur la
+   case (« Personnaliser mon agenda »). Les étiquettes qui contiennent leur case gardent leur mise en
+   page. */
+.checkbox-row > input + label {
+  display:flex;
+  align-items:center;
+  min-height:24px;
 }
 .button {
   display:inline-flex;
@@ -1766,8 +1775,12 @@ dialog::backdrop {
   gap:18px;
   align-items:center;
 }
-/* Liens du pied de page soulignés : voisins d'un texte simple, ils ne se distinguent pas que par la couleur. */
+/* Liens du pied de page soulignés : voisins d'un texte simple, ils ne se distinguent pas que par la couleur. Zone de
+   clic de 44 px de haut sur toutes les pages (les pages du parcours public l'avaient déjà). */
 .footer-links a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
   text-decoration:underline;
   text-underline-offset:2px;
 }
@@ -1929,7 +1942,7 @@ a[href^="tel:"] {
     height:41px;
   }
   .brand-town {
-    font-size:.5625rem;
+    font-size:.6875rem;
   }
   .page {
     padding:28px 20px 36px;
@@ -2065,8 +2078,8 @@ a[href^="tel:"] {
     font-size:.9375rem;
   }
   .brand-town {
-    font-size:.5rem;
-    letter-spacing:.19em;
+    font-size:.6875rem;
+    letter-spacing:.12em;
   }
   .brand-mark {
     width:35px;
@@ -3010,9 +3023,11 @@ a[href^="tel:"] {
   color:var(--red);
 }
 /* Chaque lien du résumé mène au champ en erreur : une cible d'au moins 24 px de haut, espacée de la suivante, même
-   quand les messages sont courts et tiennent sur une ligne (cibles tactiles). */
+   quand les messages sont courts et tiennent sur une ligne (cibles tactiles). « inline-block » avec alignement en
+   haut : la puce reste sur la première ligne d'un message long, au lieu de descendre à la dernière. */
 .error-summary li a {
   display:inline-block;
+  vertical-align:top;
   min-height:24px;
   padding:3px 0;
 }
@@ -3104,7 +3119,12 @@ a[href^="tel:"] {
 .third-party-section {
   margin-top:1.5rem;
 }
-.third-party-section td a {
+/* Liens des licences : zone de clic de 44 px de haut. */
+.third-party-section td a,
+.third-party-back a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
   text-decoration:underline;
   text-underline-offset:2px;
 }

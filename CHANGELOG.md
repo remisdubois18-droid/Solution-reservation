@@ -16,10 +16,48 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Ajouté
 
-- Dossier de projet en Word, selon la charte DSI, dans `docs/projet/` : conception fonctionnelle, architecture
-  technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
-  (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
-  `LISEZMOI.txt`. Aucun changement de l'application.
+- **« Recevoir de nouveau mes liens »** (chantier 24, UTI-05) : une famille qui a perdu l'e-mail de confirmation
+  saisit son adresse sur `/rendez-vous/mes-liens/` (lien depuis la page « Ouvrez votre lien personnel » et la page
+  « Ce lien n'est plus utilisable »). La tâche planifiée (`run_scheduled`, étape « 0 bis ») cherche, dans la minute,
+  les rendez-vous à venir, non anonymisés, dont l'adresse enregistrée est celle saisie (forme normalisée :
+  majuscules, espaces et domaine accentué compris ; jamais une variante « +… »). Pour chacun, un e-mail
+  `family_link_resent` part à cette adresse avec le lien actif (`core.services.tokens.email_token` : aucun nouveau
+  type de jeton, les anciens liens restent valables), et l'historique du rendez-vous le note (« Lien personnel
+  renvoyé à la demande de la famille »). Une réservation en attente reçoit de nouveau sa demande de confirmation,
+  dans la limite des nouveaux envois existante. Rien ne part pour un rendez-vous dont un agent a révoqué les liens.
+  Service : `core/services/link_resend.py` ; vue : `personal/views_links.py`.
+
+### Sécurité
+
+- « Recevoir de nouveau mes liens » (UTI-05) : la page répond toujours la même chose, que l'adresse soit connue ou
+  non, et fait le même travail dans les deux cas : elle n'enregistre qu'une empreinte HMAC de l'adresse dans une
+  file (`LinkResendRequest`), sans lire aucun rendez-vous ; la file est traitée par la tâche planifiée et chaque
+  demande supprimée dès qu'elle est traitée. Anti-robot existant, champ piège, jeton CSRF ; 10 demandes par heure
+  et par adresse IP, 3 par jour et par adresse e-mail (sans changer la réponse), et au plus un renvoi par
+  rendez-vous et par 24 heures (une liste d'adresses ne permet pas d'inonder les familles). L'adresse saisie n'est
+  écrite dans aucun journal. Nouveaux événements du journal de sécurité : `personal_links_robot`,
+  `personal_links_address_limited`.
+
+### Corrigé
+
+- Formulaires des familles (réservation, annulation, demande sur les données, recherche par date du lien
+  personnel) : attribut `novalidate`, toutes les erreurs passent par le résumé du site au lieu des bulles du
+  navigateur ; dans ce résumé, la puce reste sur la première ligne d'un message long (DES-08).
+- Formulaire de réservation : l'encart « Professeur choisi » est remplacé par le lien « Changer de professeur » ;
+  « Votre créneau » en haut et un récapitulatif court près du bouton ; l'instrument de la discipline du professeur
+  est présélectionné quand il figure dans la liste (DES-09).
+- Logo « Montluçon » à 11 px au moins ; liens du pied de page et des licences (« Composants tiers ») avec une zone de
+  clic de 44 px de haut ; étiquettes des cases (« Personnaliser mon agenda ») de 24 px de haut au moins (DES-11).
+- Parcours public : textes d'information à 0,875 rem au moins, consignes et aides des champs à 1 rem ; aides des
+  champs et pied de page des pages du lien personnel aussi (ACC-04).
+- Lecteurs d'écran : phrase de l'astérisque lue correctement ; récapitulatif de la réservation en liste de
+  définitions ; cadre du tableau de la page Profils nommé autrement que sa section ; cadre du tableau de l'aperçu
+  d'une fermeture atteignable au clavier, nommé (ACC-05).
+
+### Mise à jour
+
+- Migration `core 0039_renvoi_des_liens` (à renuméroter à la réunion des chantiers) : nouvelle table
+  `core_linkresendrequest` et nouvelle valeur `link_resent` de l'historique des rendez-vous. Réversible.
 
 ## [1.4.2] - 2026-12-18
 

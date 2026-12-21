@@ -19,7 +19,8 @@
     </div>
   </div>
   {% include "public/_steps.html" %}
-  {% include "public/_teacher_bar.html" %}
+  {% comment %}Audit DES-09 : à cette étape, le professeur est déjà dans « Votre créneau » et dans le récapitulatif ; l'encart « Professeur choisi » est remplacé par le seul lien « Changer de professeur ».{% endcomment %}
+  {% if multiple_teachers %}<p class="change-teacher"><a class="text-button" href="{% url 'public:home' %}">{% icon "left" %} Changer de professeur</a></p>{% endif %}
 
   <div id="booking-panel" class="booking-step">
     {% if notice %}
@@ -52,7 +53,7 @@
         </div>
       {% endif %}
 
-      <form class="form-content" method="post" action="{% url 'public:booking_form' teacher_id=teacher.pk %}">
+      <form class="form-content" method="post" action="{% url 'public:booking_form' teacher_id=teacher.pk %}" novalidate>
         {% comment %}
         Page autonome : jeton CSRF de Django. Version intégrable : pas de cookie possible
         dans une iframe d'un autre site, la protection repose sur le jeton signé ci-dessous.
@@ -102,7 +103,7 @@
         {% comment %}Sans créneau ni solution de repli, il n'y a rien à envoyer : on n'affiche pas de champs.{% endcomment %}
         {% if slot or alternatives %}
           <h2>{% texte "formulaire.titre_eleve" %}</h2>
-          <p class="subtle small">Les champs marqués d'un astérisque (<span aria-hidden="true">*</span>) sont obligatoires. Le créneau sera revérifié à la confirmation.</p>
+          <p class="form-instructions">Les champs marqués d'un astérisque<span aria-hidden="true"> (*)</span> sont obligatoires. Le créneau sera revérifié à la confirmation.</p>
           <div class="form-grid">
             {% include "public/_field.html" with field=form.student_last_name %}
             {% include "public/_field.html" with field=form.student_first_name %}
@@ -137,13 +138,14 @@
         </p>
 
         {% if slot %}
+          {% comment %}Récapitulatif court près du bouton (DES-09), en liste de définitions : lu entrée par entrée (ACC-05).{% endcomment %}
           <section class="booking-recap" aria-labelledby="recap-title">
             <h3 id="recap-title">Récapitulatif</h3>
-            <span>Professeur&nbsp;: {{ teacher.display_name }}</span>
-            <span>Date&nbsp;: {{ slot.starts_at|local_day }}</span>
-            <span>Horaire&nbsp;: {{ slot.start_label }} – {{ slot.end_label }}</span>
-            <span>Durée&nbsp;: {{ slot.duration_label }}</span>
-            {% if slot.priority %}<span>Créneau prioritaire&nbsp;: répondez à la question ci-dessus</span>{% endif %}
+            <dl class="recap-list">
+              <div><dt>Professeur</dt><dd>{{ teacher.display_name }}</dd></div>
+              <div><dt>Créneau</dt><dd>{{ slot.starts_at|local_day }}, {{ slot.start_label }} – {{ slot.end_label }} ({{ slot.duration_label }})</dd></div>
+              {% if slot.priority %}<div><dt>Créneau prioritaire</dt><dd>répondez à la question ci-dessus</dd></div>{% endif %}
+            </dl>
           </section>
           {% if email_step %}
             {% comment %}Confirmation par e-mail exigée : dit AVANT l'envoi ce qui se passera, et en combien de temps (SiteSettings.confirmation_minutes), ou jusqu'à quand si le rendez-vous commence avant la fin de ce délai (confirmation_until). Le bouton annonce l'e-mail, pas une réservation déjà confirmée.{% endcomment %}
