@@ -46,18 +46,27 @@ class BrowserToolsRequiredTests(SimpleTestCase):
 
     def test_avec_la_variable_chromium_absent_fait_echouer(self):
         missing = _result(2, "browserType.launch: Executable doesn't exist at /nulle/part")
-        with mock.patch.dict("os.environ", {navigateur.VARIABLE: "1"}), mock.patch("subprocess.run", return_value=missing):
+        with (
+            mock.patch.dict("os.environ", {navigateur.VARIABLE: "1"}),
+            mock.patch("subprocess.run", return_value=missing),
+        ):
             with self.assertRaisesRegex(AssertionError, "Chromium n'est pas installé"):
                 navigateur.run(self.sample, "/usr/bin/node", "session.cjs")
 
     def test_sans_la_variable_chromium_absent_ignore_le_test(self):
         missing = _result(2, "browserType.launch: Executable doesn't exist at /nulle/part")
-        with mock.patch.dict("os.environ", {navigateur.VARIABLE: ""}), mock.patch("subprocess.run", return_value=missing):
+        with (
+            mock.patch.dict("os.environ", {navigateur.VARIABLE: ""}),
+            mock.patch("subprocess.run", return_value=missing),
+        ):
             with self.assertRaises(SkipTest):
                 navigateur.run(self.sample, "/usr/bin/node", "session.cjs")
 
     def test_un_probleme_signale_par_le_scenario_fait_toujours_echouer(self):
-        with mock.patch.dict("os.environ", {navigateur.VARIABLE: ""}), mock.patch("subprocess.run", return_value=_result(1, "ÉCHEC")):
+        with (
+            mock.patch.dict("os.environ", {navigateur.VARIABLE: ""}),
+            mock.patch("subprocess.run", return_value=_result(1, "ÉCHEC")),
+        ):
             with self.assertRaisesRegex(AssertionError, "ÉCHEC"):
                 navigateur.run(self.sample, "/usr/bin/node", "session.cjs")
 

@@ -72,7 +72,8 @@ RESCO_NAVIGATEUR_REQUIS=1 RESCO_ENV=test ../.venv/bin/python ../manage.py test -
 ```
 
 Dernier passage complet : 21/12/2026, sur le code de la version 1.4.2 corrigé (chantier 18 de l'audit) : les dix
-scénarios sans problème (Node 22, Playwright 1.63, axe-core 4.10.2, Chromium de Playwright).
+scénarios sans problème (Node 22, axe-core 4.10.2, et un Playwright 1.63 avec son Chromium installés hors de ce dossier
+par `NODE_PATH`, et non le 1.56.1 de `package.json`).
 
 ## Connexion par le compte Microsoft (OIDC), contre le faux fournisseur
 

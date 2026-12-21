@@ -15,7 +15,8 @@ de la liste ci-dessous (ou de toute autre fonction de sécurité) :
 2. vérifier si le défaut y existe aussi, avec un test qui le montre ;
 3. corriger dans les deux dépôts, ou noter dans le `CHANGELOG.md` de chaque dépôt pourquoi l'autre n'est pas
    concerné ;
-4. mettre à jour cette fiche (et sa copie dans Activités Seniors) si un module change de nom ou de rôle.
+4. mettre à jour cette fiche si un module change de nom ou de rôle (une copie dans Activités Seniors reste à créer :
+   ce travail ne touche que ce dépôt).
 
 ## Fiche module par module
 

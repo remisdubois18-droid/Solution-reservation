@@ -140,15 +140,16 @@ chaque page revérifie les droits côté serveur.**
   `privacy_admin`), chacun Aucun accès / Lecture / Modification. Le droit aux coordonnées des familles
   (`contacts_scope` : aucune, de ses rendez-vous, toutes) est aussi porté par le profil.
 - `Profile.normalize()` force les réglages incohérents (un profil d'administration a tout ; « Rendez-vous » en Aucun
-  accès retire disponibilités, statistiques et annulation en masse ; l'annulation en masse demande les rendez-vous en
-  Modification). La base ne garde donc jamais de réglage trompeur.
-- **Rôle recopié** : `Profile.derived_role` (administrateur, professeur si `agendas = OWN`, gestionnaire si une
-  Modification, sinon lecteur) et `contacts_scope` sont recopiés dans chaque compte par `StaffUser.apply_profile()`
+  accès retire disponibilités, statistiques et annulation en masse ; sinon « Disponibilités » vaut au moins Lecture ;
+  l'annulation en masse demande les rendez-vous en Modification). La base ne garde donc jamais de réglage trompeur.
+- **Rôle recopié** : `Profile.derived_role` (administrateur, professeur si `agendas = OWN`, gestionnaire si « Rendez-vous »
+  ou « Disponibilités » en Modification, sinon lecteur ; les éléments de l'administration n'y entrent pas) et `contacts_scope` sont recopiés dans chaque compte par `StaffUser.apply_profile()`
   (appelé par `save`) et par `Profile.save()` pour tous les comptes du profil. Le rôle sert aux garde-fous (dernier
   administrateur, compte de secours), aux journaux et au code qui distingue « son agenda ». **Ne jamais modifier
   `role` ou `contacts_scope` sans passer par le profil** : un ancien code qui le fait reçoit le profil équivalent
   (`Profile.for_legacy`).
-- Profils de départ : `core.models.DEFAULT_PROFILES` (Administrateur, Gestionnaire, Professeur, Lecteur, DPO),
+- Profils de départ : `core.models.DEFAULT_PROFILES` (Administrateur, Gestionnaire, Professeur, Lecteur) et
+  `core.models.DPO_PROFILE`,
   créés par migration (`core/tests/test_profils_migration.py`). Un compte sans profil (retour arrière) garde les droits
   de son rôle (`permissions.profile_of`).
 
@@ -168,18 +169,20 @@ chaque page revérifie les droits côté serveur.**
 - **Comptes** : `profile_within` (un profil ne donne aucun droit de plus qu'un autre), `can_assign_profile`,
   `can_manage_account` (un gestionnaire ne touche ni à son compte, ni aux administrateurs, ni à un profil plus
   large que le sien, ni à un compte qui voit des agendas qu'il ne voit pas : `agendas_within`).
-- **Rapports et annulation en masse** : `can_view_reports`, `can_build_reports`, `can_bulk_cancel`.
+- **Rapports et annulation en masse** : `can_view_reports`, `can_build_reports`, `can_bulk_cancel`. L'export
+  complet ne suit pas « Statistiques » : administrateur **et** toutes les coordonnées (`reports.access.can_export`).
 - Chantier 3 de l'audit du 21/12/2026 (DRO-01, branche `claude/corrections-audit-1.4.2`, pas encore dans ce code) :
-  `core.permissions.limited_to_perimeter`. À décrire ici une fois fusionné.
+  `core.permissions.limited_to_perimeter`. À décrire ici une fois fusionné (à vérifier à la réunion des chantiers).
 
 ### Où chaque page revérifie
 
 | Partie | Contrôle |
 |---|---|
-| Tout `/gestion/` | `core.middleware.StaffAreaMiddleware` : agent actif **et** double authentification faite |
+| Tout `/gestion/` | `core.middleware.StaffAreaMiddleware` : agent actif **et** double authentification faite (sauf les pages de connexion de `STAFF_PUBLIC_PREFIXES`) ; session fermée si son mode de connexion a été désactivé |
+| Profil sans agenda (DPO) | `core.middleware.AgendaAccessMiddleware` (après « Voir comme ») : pages de l'agenda et des réservations refusées (403) ou renvoyées vers l'administration |
 | Espace agents (`staff/`) | `permissions_of(request)` ; un rendez-vous hors périmètre répond 404 (`get_visible_booking`), une action non permise 403 (`message_page`) |
-| Administration | décorateurs de `administration/decorators.py` : `@admin_access("element")` (Lecture pour afficher, Modification pour envoyer ; `request.admin_readonly`), `@admin_access(..., write=True)`, `@administrator_required` (profils, textes, annuaire, « Voir comme ») ; `views_rgpd` vérifie en plus `can_handle_privacy_requests` |
-| Rapports | `reports/access.py` : `reports_required`, `builder_required` |
+| Administration | décorateurs de `administration/decorators.py` : `@admin_access("element")` (Lecture pour afficher, Modification pour envoyer ; `request.admin_readonly`), `@admin_access(..., write=True)`, `@administrator_required` (profils, annuaire, « Voir comme ») ; textes du site : `views_texts.texts_editor_required` (administrateur **et** `can_edit_texts`) ; `views_rgpd` vérifie en plus `can_handle_privacy_requests` |
+| Rapports | `reports/access.py` : `reports_required`, `builder_required`, `export_required` puis `can_export` (export complet) |
 | Menus | `core.templatetags.resco.staff_menu_rights` et `admin_access_map` : affichage seulement |
 
 ### « Voir comme » (`core/preview.py`, `administration/views_preview.py`)
@@ -189,8 +192,8 @@ Un administrateur voit l'espace agents comme un compte (actif, autre que lui, no
 après les contrôles de connexion, remplace `request.user` par la cible (`request.preview_real_user` garde
 l'administrateur) et impose la **lecture seule** : méthodes autres que GET, HEAD, OPTIONS refusées (sauf fin de
 l'aperçu, déconnexion, prolongation de session), pages `accounts:` refusées, réponses de type fichier refusées, et
-toute écriture SQL refusée par `connection.execute_wrapper(refuse_writes)` sauf journaux et compteur de débit
-(`ALLOWED_INSERTS`). Coordonnées visibles seulement si la cible **et** l'administrateur y ont droit (`_limit`). Fin
+toute écriture SQL refusée par `connection.execute_wrapper(refuse_writes)` sauf journaux, compteur de débit et
+création des réglages par défaut (`ALLOWED_INSERTS`). Coordonnées visibles seulement si la cible **et** l'administrateur y ont droit (`_limit`). Fin
 au bout de 30 minutes, à la déconnexion, ou dès que la cible ou l'administrateur ne remplit plus les conditions ;
 début et fin au journal de sécurité. Les mêmes règles valent dans l'outil des seniors.
 

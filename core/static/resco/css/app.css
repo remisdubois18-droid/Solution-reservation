@@ -3964,7 +3964,7 @@ kbd {
   }
 }
 /* Tablette et fenêtre étroite (rubriques en bande sous l'en-tête) : la liste de la cloche s'ouvre sous l'en-tête, contre
-   son bord droit, comme le menu « Mon compte ». Alignée sur la cloche, elle s'arrêtait quelques pixels avant le bord
+   son bord droit (comme le menu « Mon compte » à 800 px et moins). Alignée sur la cloche, elle s'arrêtait quelques pixels avant le bord
    droit d'un onglet de la bande et n'en laissait qu'une bande trop étroite pour le doigt (moins de 24 px). */
 @media(max-width:1000px) {
   .site-header {
