@@ -428,6 +428,11 @@ rendez-vous reste à qui modifie les rendez-vous de l'agenda. L'historique du re
   (conseillé, et valeur de départ) : il ne voit **que son agenda** et ceux qu'il gère en plus ; « Tous les agendas » :
   il voit aussi, sans les modifier, tous les agendas, donc les noms des élèves de ses collègues. Son propre agenda
   n'est pas proposé dans les listes : il le voit toujours. Les longues explications sont derrière « En savoir plus ».
+  Dans l'administration, « Ces agendas seulement » limite aussi ce que la personne voit et touche : les e-mails des
+  rendez-vous et des professeurs de ces agendas (pas ceux des comptes d'agents), les fiches de ces professeurs, les
+  comptes dont tous les agendas sont parmi les siens, et le blocage des adresses d'une annulation en masse dont tous
+  les rendez-vous sont dans ces agendas. Un professeur qu'elle ajoute entre dans ses agendas. Changer l'ordre des
+  professeurs, que voient toutes les familles, demande « Tous les agendas ».
 - **Droits de départ d'un compte de professeur** : par « Ajouter un professeur » comme par le bouton « Créer un
   compte » de sa fiche, le compte part avec son agenda seulement et un profil qui ne modifie que le sien.
 - **Agendas qu'il gère en plus** (profil qui modifie « Le sien ») : agendas de collègues dont il peut aussi modifier

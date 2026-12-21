@@ -24,6 +24,8 @@ qu'il gère en plus », comme un professeur) et l'administration du site. Le rô
 déduit du profil : « professeur » = agendas « le sien », « administrateur » = administration du site.
 """
 
+from django.db.models import Q
+
 from core.models import ADMIN_ELEMENTS, DEFAULT_PROFILES, PROFILE_RIGHTS, Profile, StaffUser, Teacher
 
 Role = StaffUser.Role
@@ -150,6 +152,10 @@ def can_manage_account(actor, account):
         return False
     if not profile_within(profile_of(account), profile_of(actor)):
         return False
+    if limited_to_perimeter(actor) and not account_in_perimeter(actor, account):
+        # Même règle que la liste des comptes (DRO-01) : un compte caché à l'agent limité n'est pas non plus géré
+        # par lui (un profil sans rendez-vous ne « voit » aucun agenda, agendas_within ne suffit pas).
+        return False
     return agendas_within(account, actor)
 
 
@@ -188,6 +194,57 @@ def visible_teacher_ids(user):
         if user.teacher_id:
             ids.add(user.teacher_id)
     return ids
+
+
+def limited_to_perimeter(user):
+    """Vrai pour un agent limité à certains agendas (« Ces agendas seulement ») : ni administrateur, ni « Tous les
+    agendas ». Dans l'administration, il ne voit et ne touche que ce qui relève de ces agendas (audit du 21/12/2026,
+    DRO-01) : e-mails, fiches des professeurs, comptes, blocage depuis une annulation en masse."""
+    return not is_admin(user) and not user.all_teachers
+
+
+def perimeter_teacher_ids(user):
+    """Agendas qui délimitent ce que voit dans l'administration un agent limité : ceux qu'il voit dans l'agenda, ou,
+    pour un profil sans rendez-vous (qui ne voit aucun agenda), ses agendas choisis et les siens. Sans limite, ne sert
+    pas (voir limited_to_perimeter)."""
+    if sees_agendas(user):
+        return visible_teacher_ids(user)
+    if not _active(user):
+        return set()
+    return set(user.perimeter.values_list("id", flat=True)) | _own_teacher_ids(user)
+
+
+def teacher_in_perimeter(user, teacher_id):
+    """La fiche de ce professeur relève-t-elle de l'agent dans l'administration ? Toujours vrai sans limite."""
+    return not limited_to_perimeter(user) or teacher_id in perimeter_teacher_ids(user)
+
+
+def accounts_in_perimeter(user, accounts):
+    """Comptes que l'agent limité voit dans l'administration : le sien, et ceux dont tous les agendas (vus ou gérés)
+    sont dans son périmètre (même règle que agendas_within). Jamais un administrateur ni un compte « Tous les
+    agendas ». Sans limite : `accounts` inchangé."""
+    if not limited_to_perimeter(user):
+        return accounts
+    visible = perimeter_teacher_ids(user)
+    outside = Teacher.objects.exclude(pk__in=visible)
+    inside = (
+        StaffUser.objects.filter(all_teachers=False)
+        .exclude(role=Role.ADMIN)
+        .exclude(perimeter__in=outside)
+        .exclude(extra_managed__in=outside)
+        .filter(Q(teacher__isnull=True) | Q(teacher_id__in=visible))
+    )
+    return accounts.filter(Q(pk__in=inside.values("pk")) | Q(pk=user.pk))
+
+
+def account_in_perimeter(user, account):
+    return account.pk == user.pk or accounts_in_perimeter(user, StaffUser.objects.filter(pk=account.pk)).exists()
+
+
+def add_to_perimeter(user, teacher):
+    """Un agent limité qui crée un professeur garde la main sur sa fiche : l'agenda entre dans son périmètre."""
+    if limited_to_perimeter(user):
+        user.perimeter.add(teacher)
 
 
 def _own_teacher_ids(user):

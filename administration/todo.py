@@ -78,12 +78,25 @@ def stale_invitations(now):
     )
 
 
-def teachers_without_schedule(now):
+def teachers_without_schedule(now, user=None):
+    """Professeurs ouverts à la réservation sans horaire (`user` limité : ceux de son périmètre seulement)."""
+    teachers = Teacher.objects.filter(active=True)
+    if user is not None and permissions.limited_to_perimeter(user):
+        teachers = teachers.filter(pk__in=permissions.perimeter_teacher_ids(user))
     return (
-        Teacher.objects.filter(active=True)
+        teachers
         .annotate(**schedule_annotations(now))
         .filter(has_weekly=False, has_opening=False)
     )
+
+
+def _refused_in_perimeter(request):
+    """Professeurs à l'adresse de notification refusée, limités au périmètre d'un agent limité (DRO-01)."""
+    return [
+        row
+        for row in teachers_with_refused_address()
+        if permissions.teacher_in_perimeter(request.user, row["teacher"].pk)
+    ]
 
 
 def _sees_family_requests(request):
@@ -114,8 +127,8 @@ def todo_count(request):
     count = 0
     if access["settings_admin_write"]:
         count += 0 if _site(request).has_contact else 1
-        count += int(failed_mails().exists())
-        count += int(late_mails(now).exists())
+        count += int(failed_mails(request.user).exists())
+        count += int(late_mails(now, request.user).exists())
     if _sees_family_requests(request):
         count += family_requests.pending().count()
     if access["accounts_admin_write"]:
@@ -126,8 +139,8 @@ def todo_count(request):
             count += len(_managed(request, locked_accounts(now).select_related("profile")))
             count += len(_managed(request, stale_invitations(now).select_related("profile")))
     if access["teachers_admin_write"]:
-        count += teachers_without_schedule(now).count()
-        count += int(bool(teachers_with_refused_address()))
+        count += teachers_without_schedule(now, request.user).count()
+        count += int(bool(_refused_in_perimeter(request)))
     return count
 
 
@@ -203,7 +216,7 @@ def todo_items(request):
             )
 
     teachers = (
-        list(teachers_without_schedule(now).order_by("position", "display_name"))
+        list(teachers_without_schedule(now, request.user).order_by("position", "display_name"))
         if access["teachers_admin_write"]
         else []
     )
@@ -233,7 +246,7 @@ def todo_items(request):
             )
         )
 
-    failed = failed_mails().count() if access["settings_admin_write"] else 0
+    failed = failed_mails(request.user).count() if access["settings_admin_write"] else 0
     if failed:
         items.append(
             TodoItem(
@@ -244,7 +257,7 @@ def todo_items(request):
                 url=f"{reverse('administration:mail')}?state={OutboundEmail.Status.FAILED}",
             )
         )
-    late = late_mails(now).count() if access["settings_admin_write"] else 0
+    late = late_mails(now, request.user).count() if access["settings_admin_write"] else 0
     if late:
         items.append(
             TodoItem(
@@ -327,7 +340,7 @@ def todo_items(request):
             )
         )
 
-    refused = teachers_with_refused_address() if access["teachers_admin_write"] else []
+    refused = _refused_in_perimeter(request) if access["teachers_admin_write"] else []
     if refused:
         count = len(refused)
         items.append(
