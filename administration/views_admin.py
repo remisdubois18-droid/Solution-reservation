@@ -168,6 +168,22 @@ from administration.views_mail import (  # noqa: F401 (ancien chemin d'import)
     teacher_fix_url,
     todo_filter,
 )
+from administration.views_school_closure import (  # noqa: F401 (noms importables depuis views_admin)
+    SCHOOL_REFUSED,
+    can_close_school,
+    check_school_rights,
+    closure_form_page,
+    holidays_form,
+    holidays_form_page,
+    index_url,
+    periods_of,
+    preview_or_confirm,
+    preview_page,
+    school_closure_add,
+    school_closure_reopen,
+    school_closures,
+    school_holidays,
+)
 from administration.views_settings import (  # noqa: F401 (ancien chemin d'import)
     DATA_SPACE,
     NO_FULL_ACCESS,

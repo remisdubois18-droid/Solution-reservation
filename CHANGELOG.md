@@ -14,12 +14,42 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+> Chantier 17 (audit du 21/12/2026) : fiabilité des règles. **Deux migrations, réversibles** (`core 0039`, contrôles
+> en base, qui s'arrête sans rien modifier si une donnée existante est invalide ; `core 0040`, colonne facultative).
+> Numéros provisoires : renumérotés à la réunion des chantiers.
+
 ### Ajouté
+
+- **Fermeture de l'établissement** (MET-02) : une période fermée pour tous les professeurs en une seule saisie
+  (Disponibilités → « fermetures de l'établissement »), avec l'aperçu des rendez-vous concernés de tous les
+  professeurs et le choix de les garder ou de les annuler. Réservée aux agents qui gèrent les disponibilités de tous
+  les professeurs. Une fermeture ordinaire est créée chez chaque professeur (reliées par `school_closure`), sans
+  doublon si un professeur est déjà fermé ; « Rouvrir pour tous ».
+- **Jours fériés français pré-remplis** (MET-02) : ceux des 12 prochains mois, calculés sans réseau
+  (`core/services/holidays.py`, date de Pâques), à cocher. Pas d'import des vacances scolaires.
 
 - Dossier de projet en Word, selon la charte DSI, dans `docs/projet/` : conception fonctionnelle, architecture
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+
+### Corrigé
+
+- **E-mails en double avec un relais lent** (MET-04) : délai d'attente SMTP porté de 20 à 60 s ; au premier délai
+  dépassé, l'envoi s'arrête pour l'exécution en cours (les messages réservés mais pas encore essayés sont rendus à la
+  file sans compter de tentative) ; plus aucun message n'est commencé après 3 minutes d'envoi, pour tenir dans la
+  durée maximale de la tâche (`TimeoutStartSec=15min`) ; une réponse définitive 5xx propre au message (adresse
+  inexistante, message refusé) le met aussitôt « en échec » au lieu de 8 essais. Les refus 530/535 et 5.7.x
+  (authentification, relais refusé : souvent un réglage) restent retentés.
+- **Contrôles en base** (MET-05) : durée habituelle d'un professeur entre 5 et 240 minutes, statut d'un rendez-vous
+  et d'un e-mail parmi les valeurs permises, jour de la semaine ≤ 6, heure du récapitulatif ≤ 23. Garde-fou dans le
+  calcul des créneaux : une durée nulle ne fait plus tourner la boucle sans fin.
+
+### Mise à jour
+
+- Migration `core 0039` (contraintes de contrôle, réversible) : si une donnée existante ne respecte pas une règle, la
+  mise à jour s'arrête avant toute modification et indique les identifiants à corriger.
+- Migration `core 0040` (colonne facultative `school_closure`, réversible).
 
 ## [1.4.2] - 2026-12-18
 

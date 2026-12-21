@@ -100,7 +100,7 @@ class Teacher(models.Model):
     default_duration = models.PositiveSmallIntegerField(
         "durée habituelle d'un rendez-vous (minutes)",
         default=30,
-        validators=[MinValueValidator(5), MaxValueValidator(240)],
+        validators=[MinValueValidator(SLOT_DURATION_MIN), MaxValueValidator(SLOT_DURATION_MAX)],
     )
     color = models.CharField(
         "couleur",
@@ -120,6 +120,15 @@ class Teacher(models.Model):
 
     class Meta:
         ordering = ["position", "display_name"]
+        # Règles vérifiées aussi par la base (MET-05) : une durée nulle faisait tourner sans fin le calcul des
+        # créneaux. Données existantes vérifiées par la migration 0039_controles_en_base.
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(default_duration__gte=SLOT_DURATION_MIN, default_duration__lte=SLOT_DURATION_MAX),
+                name="teacher_default_duration_bounds",
+            ),
+            models.CheckConstraint(condition=Q(digest_hour__lte=23), name="teacher_digest_hour_valid"),
+        ]
         verbose_name = "professeur"
 
     def __str__(self):
@@ -766,6 +775,7 @@ class WeeklyAvailability(models.Model):
         ordering = ["teacher", "weekday", "start_time"]
         constraints = [
             models.CheckConstraint(condition=Q(end_time__gt=F("start_time")), name="weekly_end_after_start"),
+            models.CheckConstraint(condition=Q(weekday__lte=6), name="weekly_weekday_valid"),
             slot_duration_constraint("weekly"),
         ]
         verbose_name = "horaire habituel"
@@ -817,6 +827,11 @@ class AvailabilityException(models.Model):
     # Créneaux ponctuels ou prioritaires : durée d'un rendez-vous ; vide : durée habituelle du professeur. Sans objet
     # pour une fermeture (toujours vide).
     duration = slot_duration_field()
+    # Fermeture de l'établissement (MET-02) : même valeur sur les fermetures de tous les professeurs créées ensemble
+    # pour une même période (administration/views_school_closure.py) ; vide pour une fermeture d'un seul professeur.
+    # Chaque fermeture reste une ligne ordinaire du professeur : le calcul des créneaux n'en tient pas compte.
+    school_closure = models.UUIDField("fermeture de l'établissement", null=True, blank=True, editable=False,
+                                      db_index=True)
 
     class Meta:
         ordering = ["starts_at"]
@@ -997,6 +1012,11 @@ class Booking(models.Model):
         ]
         constraints = [
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="booking_end_after_start"),
+            # Statut parmi les valeurs permises (MET-05) ; liste tenue égale à Status.values (test core/tests).
+            models.CheckConstraint(
+                condition=Q(status__in=["confirmed", "attended", "absent", "cancelled", "pending", "claim"]),
+                name="booking_status_valid",
+            ),
             item_color_constraint("booking"),
             # Garantie physique : jamais deux rendez-vous actifs qui se chevauchent
             # pour un même professeur (ENF-05). Intervalles semi-ouverts [début, fin).
@@ -1218,6 +1238,12 @@ class OutboundEmail(models.Model):
     class Meta:
         ordering = ["created_at"]
         indexes = [models.Index(fields=["status", "next_attempt_at"])]
+        # Statut parmi les valeurs permises (MET-05) ; liste tenue égale à Status.values (test core/tests).
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=["pending", "sent", "failed", "cancelled"]), name="outbound_email_status_valid"
+            )
+        ]
 
 
 # ---------------------------------------------------------------------------

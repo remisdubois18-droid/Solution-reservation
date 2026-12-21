@@ -176,6 +176,7 @@ vise par ses menus « Ajouter ou modifier » : #duree, #horaires-habituels, #cre
         <div>
           <h2 id="closed-title">Fermetures</h2>
           <p class="subtle">Absences, vacances, jours fériés&nbsp;: aucun créneau n'est proposé pendant une fermeture. Seules les fermetures en cours ou à venir sont affichées.</p>
+          {% if school_closures_url %}<p class="subtle">Pour tous les professeurs à la fois (jours fériés, vacances)&nbsp;: <a href="{{ school_closures_url }}">fermetures de l'établissement</a>.</p>{% endif %}
         </div>
       </div>
       {% if closures %}

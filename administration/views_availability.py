@@ -186,6 +186,13 @@ def check_rate(request):
 # ---------------------------------------------------------------------------
 
 
+def can_close_school(user):
+    """Fermeture de l'établissement (MET-02, administration/views_school_closure.py) : l'agent modifie-t-il les
+    disponibilités de TOUS les professeurs (et y en a-t-il au moins un) ?"""
+    teacher_ids = set(Teacher.objects.values_list("pk", flat=True))
+    return bool(teacher_ids) and teacher_ids <= permissions.availability_teacher_ids(user)
+
+
 def get_managed_teacher(request, teacher_id):
     """Le professeur demandé, si l'agent peut gérer son planning.
 
@@ -734,6 +741,8 @@ def render_main(request, teacher, teachers, duration_form=None, status=200):
         "add_weekly_url": reverse("administration:availability_weekly_add", args=[teacher.pk]),
         "add_opening_url": reverse("administration:availability_open_add", args=[teacher.pk]),
         "add_closure_url": reverse("administration:availability_closure_add", args=[teacher.pk]),
+        # Fermetures de l'établissement (MET-02) : lien montré seulement à qui gère tous les professeurs.
+        "school_closures_url": reverse("administration:availability_school") if can_close_school(request.user) else "",
         "duration_url": reverse("administration:availability_duration", args=[teacher.pk]),
         # Audit ux-agents#13 : aucun horaire = aucun créneau pour les familles ; dit en haut de la page.
         "has_schedule": has_schedule(teacher, now),
@@ -1971,6 +1980,8 @@ def closure_reopen(request, pk):
                         # La seconde partie garde la catégorie et la couleur de la fermeture coupée en deux.
                         category_id=item.category_id,
                         color=item.color,
+                        # Et sa fermeture de l'établissement (MET-02) : « Rouvrir pour tous » retire les deux parties.
+                        school_closure=item.school_closure,
                     )
     if problem:
         messages.error(request, problem)
