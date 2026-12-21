@@ -257,6 +257,13 @@ CSRF_FAILURE_VIEW = "core.views.csrf_failure"
 if IS_PRODUCTION_LIKE:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    # Préfixe « __Host- » (constat d'audit AUT-11, ASVS 3.4.4) : le navigateur n'accepte ces cookies que posés par ce
+    # site même, en HTTPS, sur le chemin « / » et sans attribut Domain. Un autre sous-domaine de la collectivité ne peut
+    # donc pas imposer une session ou un jeton de formulaire du même nom (HSTS ne couvre pas les sous-domaines). Les
+    # conditions sont remplies : Secure ci-dessus, chemin « / » et aucun domaine (réglages par défaut de Django). En
+    # développement et en test (HTTP), les noms restent sans préfixe, que le navigateur refuserait sans HTTPS.
+    SESSION_COOKIE_NAME = "__Host-resco_session"
+    CSRF_COOKIE_NAME = "__Host-resco_csrf"
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = env_bool("RESCO_SSL_REDIRECT", True)
     SECURE_HSTS_SECONDS = int(env("RESCO_HSTS_SECONDS", "31536000"))
