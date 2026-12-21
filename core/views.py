@@ -47,6 +47,15 @@ def health(request):
     checks["mail_failed_24h"] = failed
     if late or failed:
         healthy = False
+    # Adresses IP qui ont atteint la limite des échecs de connexion ou de code (accounts/ip_limits.py, constat d'audit
+    # AUT-03) dans les 15 dernières minutes : information, sans changer « status » (le site fonctionne ; c'est peut-être
+    # une attaque, ou un relais mal déclaré qui fait paraître tous les visiteurs venir de la même adresse).
+    checks["ip_limit_reached_15min"] = (
+        SecurityEvent.objects.filter(kind="ip_limit_reached", at__gte=timezone.now() - dt.timedelta(minutes=15))
+        .values("ip")
+        .distinct()
+        .count()
+    )
     if settings.RESCO_LDAP_URI:
         # Ne change PAS « status » : une panne de l'annuaire ne doit pas déclencher l'alerte « site en panne »
         # (les comptes locaux et le site public fonctionnent toujours). Clé absente si la fonction est désactivée.

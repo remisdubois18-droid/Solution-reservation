@@ -6,7 +6,7 @@ import ipaddress
 import logging
 
 from django.conf import settings
-from django.db import connection
+from django.db import connection, models
 from django.utils import timezone
 
 logger = logging.getLogger("resco.security")
@@ -110,6 +110,17 @@ def hit(key, window_seconds):
             [key[:200], window_start],
         )
         return cursor.fetchone()[0]
+
+
+def unhit(key, window_seconds):
+    """Rend un essai compté par hit() dans la fenêtre courante (jamais sous zéro) : un essai réservé d'avance qui a
+    réussi ne compte pas dans une limite des échecs (accounts/ip_limits.py)."""
+    from core.models import RateLimitBucket
+
+    key = _preview_key(key)
+    RateLimitBucket.objects.filter(key=key[:200], window_start=_window_start(window_seconds), count__gt=0).update(
+        count=models.F("count") - 1
+    )
 
 
 def allow(key, limit, window_seconds):

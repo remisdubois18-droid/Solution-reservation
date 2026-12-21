@@ -51,7 +51,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from accounts import devices, directory, recovery, services, totp
+from accounts import devices, directory, ip_limits, recovery, services, totp
 from accounts.authentication import (
     ENROLLMENT_SECONDS,
     LDAP_BAD_PASSWORD,
@@ -326,8 +326,10 @@ def login_view(request):
 
     form = LoginForm(request.POST)
     context = {"form": form, "next_url": next_url}
-    # Le compteur par adresse IP compte toute tentative, même un formulaire incomplet.
-    if not security.allow(f"login-ip:{_ip(request)}", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS):
+    # Compteur par adresse IP (accounts/ip_limits.py) : tout essai est compté d'avance, même un formulaire incomplet,
+    # puis rendu si le mot de passe est bon ; un appareil reconnu pour le compte saisi n'est pas compté.
+    email_typed = ip_limits.login_email(request)
+    if not ip_limits.reserve(request, "login", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS, email=email_typed):
         return _too_many(request, "accounts/login.html", context, "login")
     if not form.is_valid():
         return render(request, "accounts/login.html", context)
@@ -362,6 +364,7 @@ def login_view(request):
         form.add_error(None, LOGIN_FAILED_MESSAGE)
         return render(request, "accounts/login.html", context)
 
+    ip_limits.refund(request, "login")
     start_pre_mfa(request, user, next_url)
     security.log_event("login_password_ok", request, user=user)
     return redirect("accounts:mfa_verify" if user.has_mfa else "accounts:mfa_setup")
@@ -401,6 +404,7 @@ def _directory_first_step(request, user, form, context, fingerprint, next_url):
         for message in errors:
             form.add_error(None, message)
         return render(request, "accounts/login.html", context)
+    ip_limits.refund(request, "login")
     start_pre_mfa(request, user, next_url)
     security.log_event("login_password_ok", request, user=user, source="ldap")
     return redirect("accounts:mfa_verify")
@@ -429,7 +433,7 @@ def mfa_verify(request):
     form = TotpCodeForm(request.POST)
     context = {"form": form, "pending_user": user, "restart_url": restart_url}
     if (
-        not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS)
+        not ip_limits.reserve(request, "mfa", MFA_IP_LIMIT, RATE_WINDOW_SECONDS, user=user)
         or not security.allow(f"mfa-user:{user.pk}", MFA_USER_LIMIT, RATE_WINDOW_SECONDS)
         or devices.is_locked(request, user)
     ):
@@ -439,6 +443,7 @@ def mfa_verify(request):
 
     result = consume_code(user, form.cleaned_data["code"])
     if result == "ok":
+        ip_limits.refund(request, "mfa")
         next_url = complete_login(request, user)
         return redirect(next_url or "staff:home")
 
@@ -510,12 +515,13 @@ def mfa_setup(request):
 
     form = TotpCodeForm(request.POST if request.method == "POST" else None)
     if request.method == "POST":
-        if not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS) or not security.allow(
+        if not ip_limits.reserve(request, "mfa", MFA_IP_LIMIT, RATE_WINDOW_SECONDS, user=user) or not security.allow(
             f"mfa-user:{user.pk}", MFA_USER_LIMIT, RATE_WINDOW_SECONDS
         ):
             return render_setup(request, user, secret, form, too_many=True)
         if form.is_valid():
             if enroll(user, secret, form.cleaned_data["code"]):
+                ip_limits.refund(request, "mfa")
                 security.log_event("mfa_enrolled", request, user=user)
                 next_url = complete_login(request, user)
                 # Codes de secours : montrés une fois, sur leur propre page (imprimable sans l'agenda), avec le bouton
@@ -941,7 +947,7 @@ def mfa_activation(request, uidb64, token):
 
     form = PhoneActivationForm(request.POST)
     context = {"form": form, "link_user": user, "reset_url": reset_url}
-    if not security.allow(f"login-ip:{_ip(request)}", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS):
+    if not ip_limits.reserve(request, "login", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS, user=user):
         return _too_many(request, template, context, "login")
     if not security.allow(f"phone-activation:{user.pk}", PHONE_ACTIVATION_LIMIT, RATE_WINDOW_SECONDS):
         return _too_many(request, template, context, "phone-activation")
@@ -965,6 +971,7 @@ def mfa_activation(request, uidb64, token):
         form.add_error("password", PHONE_ACTIVATION_REFUSED_MESSAGE)
         return render(request, template, context)
 
+    ip_limits.refund(request, "login")
     start_pre_mfa(request, user)
     mark_pre_mfa_activation(request)  # lien reçu par e-mail ET mot de passe : le téléphone peut être enregistré
     security.log_event("login_password_ok", request, user=user, purpose="activation")
@@ -1164,7 +1171,7 @@ def ldap_activation(request, uidb64, token):
 
     form = LdapActivationForm(request.POST)
     context = {"form": form, "link_user": user}
-    if not security.allow(f"login-ip:{_ip(request)}", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS):
+    if not ip_limits.reserve(request, "login", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS, user=user):
         return _too_many(request, template, context, "login")
     if not security.allow(f"ldap-activation:{user.pk}", LDAP_ACTIVATION_LIMIT, RATE_WINDOW_SECONDS):
         return _too_many(request, template, context, "ldap-activation")
@@ -1180,6 +1187,7 @@ def ldap_activation(request, uidb64, token):
         _show_directory_errors(form, outcome, errors)
         return render(request, template, context)
 
+    ip_limits.refund(request, "login")
     start_pre_mfa(request, user)
     mark_pre_mfa_activation(request)  # lien reçu par e-mail : seul chemin vers mfa_setup pour l'annuaire
     security.log_event("login_password_ok", request, user=user, source="ldap")

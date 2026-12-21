@@ -53,6 +53,48 @@ frontal_adresses_relais() {
     awk '{ sub(/#.*/, "") } $1 == "set_real_ip_from" { v = $2; sub(/;.*/, "", v); printf "%s%s", (n++ ? ", " : ""), v }' "$1"
 }
 
+# frontal_pairs_connectes [PORT…] : adresses distantes des connexions TCP établies vers ces ports locaux (tous les ports
+# s'il n'y en a aucun), une par ligne, sans la boucle locale ; une adresse IPv4 écrite en IPv6 (::ffff:a.b.c.d) redevient
+# une IPv4. Code 1 si la commande ss est absente. Ne demande pas les droits d'administrateur.
+frontal_pairs_connectes() {
+    command -v ss >/dev/null 2>&1 || return 1
+    ss -H -tn state established 2>/dev/null | awk -v ports=" $* " '
+        NF >= 2 {
+            local_ = $(NF - 1); peer = $NF
+            port = local_; sub(/.*:/, "", port)
+            if (ports != "  " && index(ports, " " port " ") == 0) next
+            sub(/:[0-9]+$/, "", peer); gsub(/^\[|\]$/, "", peer); sub(/%.*/, "", peer); sub(/^::ffff:/, "", peer)
+            if (peer ~ /^127\./ || peer == "::1" || peer == "") next
+            print peer
+        }' | sort -u
+}
+
+# frontal_relais_inconnus DECLAREES : lit des adresses (une par ligne) et écrit celles qui n'appartiennent à aucune des
+# adresses ou plages DECLAREES (séparées par des virgules, forme de frontal_adresses_relais : « 10.0.0.5, 10.1.0.0/24 »).
+# Comparaison faite par Python (module ipaddress) : plages CIDR et IPv6 comprises. Une adresse illisible est écrite.
+frontal_relais_inconnus() {
+    python3 -I -c '
+import ipaddress, sys
+nets = []
+for item in sys.argv[1].split(","):
+    try:
+        nets.append(ipaddress.ip_network(item.strip(), strict=False))
+    except ValueError:
+        pass
+for line in sys.stdin:
+    value = line.strip()
+    if not value:
+        continue
+    try:
+        ip = ipaddress.ip_address(value)
+    except ValueError:
+        print(value)
+        continue
+    if not any(ip.version == net.version and ip in net for net in nets):
+        print(value)
+' "$1"
+}
+
 # frontal_ports_nginx : ports TCP sur lesquels nginx écoute VRAIMENT (hors 127.0.0.1 et ::1), un par ligne, triés ; rien
 # si nginx n'écoute sur aucun port (arrêté). Code 1 si on ne peut pas le savoir : commande ss absente, ou commande
 # lancée sans les droits d'administrateur sans qu'aucun programme nginx soit visible (ss ne nomme alors pas les

@@ -406,13 +406,13 @@ class PreparedOnServerTests(AccountsTestCase):
     """Comptes préparés sur le serveur : le mot de passe seul suffit pendant un délai (installation sans messagerie)."""
 
     def test_createadmin_le_premier_administrateur_active_son_telephone_avec_son_mot_de_passe(self):
-        with mock.patch.dict("os.environ", {"RESCO_ADMIN_PASSWORD": "Premier-Administrateur-2026"}):
+        with mock.patch.dict("os.environ", {"RESCO_ADMIN_PASSWORD": "Orgue-Violon-Harpe-2026"}):
             out = StringIO()
             call_command("createadmin", "--email", "premier@example.fr", "--nom", "Camille Durand", stdout=out)
         admin = StaffUser.objects.get(email="premier@example.fr")
         self.assertIsNotNone(admin.password_enrollment_until)
         self.assertIn(f"dans les {FIRST_ADMIN_ENROLLMENT_DAYS} jours", out.getvalue())
-        self.post_password(email=admin.email, password="Premier-Administrateur-2026")
+        self.post_password(email=admin.email, password="Orgue-Violon-Harpe-2026")
         self.assertContains(self.client.get(SETUP), "qr-code")
         with clock_at():
             self.client.post(SETUP, {"code": code_for(self.client.session["pre_mfa_secret"])})

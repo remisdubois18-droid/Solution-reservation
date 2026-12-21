@@ -60,7 +60,11 @@ map $request_method $resco_cle_post {
     default "";
 }
 limit_req_zone $resco_cle_ip       zone=resco_global:10m rate=20r/s;
-limit_req_zone $resco_cle_post     zone=resco_connexion:10m rate=10r/m;
+# Connexion des agents : 30 envois par minute et par adresse (constat d'audit AUT-03 ; 10 auparavant). Une connexion
+# demande deux envois (mot de passe, puis code) : à 10 par minute, une dizaine d'agents arrivant ensemble derrière la
+# même adresse publique (mairie, conservatoire) recevaient des refus. Cette zone ne fait que freiner un débit
+# anormal : l'application compte les ÉCHECS par adresse, par compte et par appareil (accounts/ip_limits.py).
+limit_req_zone $resco_cle_post     zone=resco_connexion:10m rate=30r/m;
 limit_req_zone $resco_cle_post     zone=resco_reservation:10m rate=20r/m;
 limit_conn_zone $resco_cle_ip zone=resco_conn:10m;
 limit_req_status 429;
