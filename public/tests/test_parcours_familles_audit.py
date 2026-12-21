@@ -98,7 +98,7 @@ class StyleTests(PublicTestCase):
         self.assertIn("min-height:24px", css_rule(APP_CSS, ".checkbox-row label"))
 
     def test_acc04_tailles_minimales_du_parcours(self):
-        family = PUBLIC_CSS.split("audit ACC-04", 1)[1]
+        family = PUBLIC_CSS.split("Tailles de lecture du parcours des familles", 1)[1]
         informative = family.split("{", 1)[0] + "{" + family.split("{", 1)[1].split("}", 1)[0]
         for selector in (".step", ".help-list li", ".footer-links", ".slot-button .slot-end", ".day-button .day-count",
                          ".form-note", ".subtle.small"):

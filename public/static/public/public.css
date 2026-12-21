@@ -584,7 +584,7 @@ h1.focus-on-arrival:focus {
   row-gap:0;
 }
 
-/* --- Tailles de lecture du parcours des familles (audit ACC-04) --------------------------------------------------
+/* --- Tailles de lecture du parcours des familles --------------------------------------------------
    Texte informatif : 0,875 rem (14 px) au moins ; consignes et aides des champs : 1 rem. Pages du parcours public
    et du lien personnel. Les tailles plus petites restent réservées au décoratif (le mot « Montluçon » du logo). */
 :is(.public-page,.personal-page) .step,
@@ -607,7 +607,7 @@ h1.focus-on-arrival:focus {
   font-size:1rem;
 }
 
-/* --- Formulaire de réservation : « Votre créneau » et récapitulatif court (audit DES-09 et ACC-05) ---------------- */
+/* --- Formulaire de réservation : « Votre créneau » et récapitulatif court ---------------- */
 .selected-summary .teacher-discipline {
   font-weight:400;
 }

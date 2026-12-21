@@ -171,7 +171,7 @@ strong {
   letter-spacing:-.045em;
   line-height:1.25;
 }
-/* Mot « Montluçon » du logo : 11 px au moins, à toutes les largeurs (audit DES-11). */
+/* Mot « Montluçon » du logo : 11 px au moins, à toutes les largeurs. */
 .brand-town {
   font-size:.6875rem;
   display:block;
@@ -878,7 +878,7 @@ input[type=color] {
 }
 .checkbox-row label {
   line-height:1.5;
-  /* Étiquette d'une case à cocher : cible d'au moins 24 px de haut (audit DES-11). */
+  /* Étiquette d'une case à cocher : cible d'au moins 24 px de haut. */
   min-height:24px;
 }
 .button {
@@ -1773,7 +1773,7 @@ dialog::backdrop {
 .footer-links a {
   text-decoration:underline;
   text-underline-offset:2px;
-  /* Zone de clic de 44 px de haut sur toutes les pages (audit DES-11), pas seulement dans le parcours public. */
+  /* Zone de clic de 44 px de haut sur toutes les pages, pas seulement dans le parcours public. */
   display:inline-flex;
   align-items:center;
   min-height:44px;
@@ -3017,7 +3017,7 @@ a[href^="tel:"] {
   color:var(--red);
 }
 /* Chaque lien du résumé mène au champ en erreur : une cible d'au moins 24 px de haut, espacée de la suivante, même
-   quand les messages sont courts et tiennent sur une ligne (cibles tactiles). En bloc (audit DES-08) : en
+   quand les messages sont courts et tiennent sur une ligne (cibles tactiles). En bloc : en
    « inline-block », la puce de la liste se plaçait à la dernière ligne d'un message long, sur téléphone. */
 .error-summary li a {
   display:block;
@@ -3115,7 +3115,7 @@ a[href^="tel:"] {
 .third-party-section td a {
   text-decoration:underline;
   text-underline-offset:2px;
-  /* Liens de licence : zone de clic de 44 px de haut (audit DES-11). */
+  /* Liens de licence : zone de clic de 44 px de haut. */
   display:inline-flex;
   align-items:center;
   min-height:44px;

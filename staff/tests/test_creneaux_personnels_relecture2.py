@@ -123,7 +123,8 @@ class ErrorSummaryTargetTests(PersonalStaffBase):
         block = re.search(r"\n\.error-summary li a \{([^}]*)\}", css)
         self.assertIsNotNone(block, "règle des liens du résumé des erreurs absente")
         body = block.group(1).replace(" ", "")
-        for declaration in ("display:inline-block", "min-height:24px"):
+        # En bloc depuis l'audit DES-08 (puce alignée sur la première ligne d'un message long).
+        for declaration in ("display:block", "min-height:24px"):
             with self.subTest(declaration=declaration):
                 self.assertIn(declaration, body)
         self.assertRegex(css, r"\n\.error-summary li \+ li \{\s*margin-top:4px;")
