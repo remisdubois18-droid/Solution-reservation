@@ -28,6 +28,19 @@ class ConsoleDesTestsTests(SimpleTestCase):
             self.assertEqual(handler.level, logging.ERROR)
 
     def test_les_avertissements_restent_captables(self):
-        with self.assertLogs("django.security.csrf", level="WARNING") as captured:
-            logging.getLogger("django.security.csrf").warning("refus de test")
-        self.assertEqual(captured.records[0].levelno, logging.WARNING)
+        """Un gestionnaire ajouté sans toucher aux niveaux (contrairement à assertLogs) reçoit toujours l'avertissement :
+        le niveau des journaux eux-mêmes n'a pas été relevé."""
+        records = []
+
+        class Keep(logging.Handler):
+            def emit(self, record):
+                records.append(record)
+
+        handler = Keep()
+        logger = logging.getLogger("django.security.csrf")
+        logger.addHandler(handler)
+        try:
+            logger.warning("refus de test")
+        finally:
+            logger.removeHandler(handler)
+        self.assertEqual([record.levelno for record in records], [logging.WARNING])

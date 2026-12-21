@@ -124,7 +124,7 @@ Dossiers examinés : tous les dossiers `*/static/` et `*/templates/` (accounts, 
 | Images | **Aucun fichier image** (les 400 fichiers suivis par git sont tous textuels, dont 25 fichiers vides). Le monogramme de l'en-tête (`core/templates/resco/base.html`) est un tracé SVG original (comparaison avec 6 769 icônes de Feather, Lucide et Tabler : aucune ressemblance, meilleur indice 0,33). |
 | Services externes | Aucun `<script>`, `<link>` ni `@import` vers un autre domaine : tout passe par `{% static %}`. Pas de CDN, pas de police distante. |
 | Profil TLS de nginx | `deploy/nginx/resco.conf` reprend la liste de suites « intermédiaire » recommandée par Mozilla : ce sont des noms d'algorithmes standards, aucun code n'est recopié, aucune obligation. |
-| `docs/maquette/Rendevo-0.2.1-apercu.html` | Fichier unique de 164 Ko (maquette), sans bibliothèque tierce ni image encodée ; contient les mêmes tracés d'icônes qu'au §7.3. Exclu de l'archive d'installation, présent dans l'archive source. |
+| `docs/maquette/PRJ-RESCO-0.2.1-apercu.html` | Fichier unique de 164 Ko (maquette), sans bibliothèque tierce ni image encodée ; contient les mêmes tracés d'icônes qu'au §7.3. Exclu de l'archive d'installation, présent dans l'archive source. |
 
 ### 7.2 Anti-robot « compatible ALTCHA » : du code ALTCHA a-t-il été copié ?
 
