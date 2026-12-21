@@ -636,13 +636,20 @@ def capture_all_logs():
         root.setLevel(previous)
 
 
-def ldap_login(client, user, password, code):
-    """Connexion d'un compte de l'annuaire sur la page commune : adresse et mot de passe de session, puis le code.
+def fresh_code(user):
+    """Code juste « d'un nouvel instant » : depuis la relecture de AUT-01, un code est consommé dès qu'il fait partir
+    un mot de passe vers l'annuaire, même refusé. L'horloge des tests étant figée, on oublie le dernier pas utilisé,
+    comme si l'agent saisissait le code suivant de son application."""
+    from accounts.tests.helpers import code_for
 
-    Renvoie la réponse de la seconde étape, ou celle de la première si elle ne mène pas à la page du code (refus)."""
+    StaffUser.objects.filter(pk=user.pk).update(totp_last_step=0)
+    user.totp_last_step = 0
+    return code_for(user)
+
+
+def ldap_login(client, user, password, code):
+    """Connexion d'un compte de l'annuaire sur la page commune, en UN SEUL ENVOI (audit du 21/12/2026, AUT-01) :
+    adresse, mot de passe de session et code (de l'application ou de secours). Renvoie la réponse."""
     from django.urls import reverse
 
-    response = client.post(reverse("accounts:login"), {"email": user.email, "password": password})
-    if response.status_code != 302 or response["Location"] != reverse("accounts:mfa_verify"):
-        return response
-    return client.post(reverse("accounts:mfa_verify"), {"code": code})
+    return client.post(reverse("accounts:login"), {"email": user.email, "password": password, "code": code})

@@ -1,10 +1,13 @@
 """Connexion d'un compte de l'annuaire sur la page de connexion COMMUNE (version 0.7.0-rc10), et pages de mot de passe
 d'un compte de l'annuaire.
 
-Une seule page de connexion pour tous les agents : un compte de l'annuaire saisit son adresse et le mot de passe de sa
-session sur la page « Connexion » ; ce mot de passe est vérifié par l'annuaire (budget d'échecs du compte, section 8.3),
-puis le code est demandé sur la page du code, comme pour un compte local. Les anciennes adresses
-« connexion-annuaire » et « connexion-annuaire/secours » renvoient vers la page commune.
+Une seule page de connexion pour tous les agents. Depuis l'audit du 21/12/2026 (AUT-01), un compte de l'annuaire se
+connecte EN UN SEUL ENVOI sur la page « Connexion » : adresse, mot de passe de sa session et code (code de
+l'application d'authentification ou code de secours). Le code est vérifié (sans être consommé) AVANT tout échange avec
+l'annuaire : code absent ou faux, refus avec le message unique et AUCUN appel à l'annuaire (un code faux compte comme
+un échec de code, verrouillage progressif). Puis le mot de passe est vérifié par l'annuaire (budget d'échecs du
+compte, section 8.3), le code est consommé et l'agent est connecté, sans passer par la page du code. Les anciennes
+adresses « connexion-annuaire » et « connexion-annuaire/secours » renvoient vers la page commune.
 
 L'annuaire est remplacé par un faux `accounts.directory.authenticate` (réponse imposée, appels comptés). Les essais de
 bout en bout passent par le vrai accounts.directory : avec le faux annuaire de ldap_helpers.py, puis avec le banc
@@ -15,7 +18,8 @@ avant une suspension de 35 minutes.
 
 - RefusalsBeforeDirectoryTests : compte inconnu, désactivé, verrouillé, pas encore activé : AUCUN appel à
   l'annuaire, message unique, empreinte factice ; réponses identiques ;
-- TwoStepLoginTests : mot de passe de session puis code, adresse de retour, code faux, code de secours ;
+- OneStepLoginTests : mot de passe de session et code dans le même envoi, adresse de retour, code absent ou faux
+  (aucun appel à l'annuaire), code de secours ;
 - DirectoryOutcomeTests, PasswordBudgetTests : issues de l'annuaire, messages, journal, suspension, exceptions ;
 - OldAddressesTests, LoginPageTests, DisabledFeatureTests, RateLimitTests : anciennes adresses, page commune,
   fonction désactivée, compteurs ;
@@ -61,6 +65,7 @@ from accounts.tests.ldap_helpers import (
     FakeDirectory,
     LdapTestCase,
     fake_ldap,
+    fresh_code,
     ldap_settings,
     make_ldap_agent,
 )
@@ -104,23 +109,18 @@ class LdapLoginTestCase(LdapTestCase):
         self.authenticate = self.enterContext(mock.patch.object(directory, "authenticate", return_value=ACCEPTED))
         self.enterContext(clock_at())
 
-    def post(self, user=None, password=AGENT_PASSWORD, email=None, client=None, **extra):
-        """Première étape sur la page commune : adresse et mot de passe de session."""
+    def post(self, user=None, password=AGENT_PASSWORD, email=None, client=None, code=None, **extra):
+        """L'envoi unique de la page commune : adresse, mot de passe de session et code (par défaut le code juste du
+        compte à l'instant fixe ; "" pour ne pas en donner)."""
         user = user or self.agent
-        data = {"email": user.email if email is None else email, "password": password, **extra}
+        if code is None:
+            code = fresh_code(user) if user.totp_secret else ""
+        data = {"email": user.email if email is None else email, "password": password, "code": code, **extra}
         return (client or self.client).post(reverse("accounts:login"), data)
 
-    def code(self, code=None, client=None):
-        """Seconde étape : le code de l'application d'authentification."""
-        return (client or self.client).post(
-            reverse("accounts:mfa_verify"), {"code": code_for(self.agent) if code is None else code}
-        )
-
     def login(self, client=None, **options):
-        """Les deux étapes ; renvoie la réponse de la seconde."""
-        response = self.post(client=client, **options)
-        self.assertRedirects(response, reverse("accounts:mfa_verify"), fetch_redirect_response=False)
-        return self.code(client=client)
+        """Connexion réussie en un seul envoi (audit du 21/12/2026, AUT-01) ; renvoie la réponse."""
+        return self.post(client=client, **options)
 
     def events(self, kind):
         return SecurityEvent.objects.filter(kind=kind)
@@ -197,21 +197,25 @@ class RefusalsBeforeDirectoryTests(LdapLoginTestCase):
 
     def test_reponse_identique_quel_que_soit_le_motif(self):
         """Même statut, même page : rien ne dit si le compte existe, s'il est local ou de l'annuaire, désactivé, pas
-        encore activé, ou si seul le mot de passe est faux."""
+        encore activé, si le code est absent ou faux, ou si seul le mot de passe est faux (le code, lui, étant juste)."""
         self.authenticate.return_value = REFUSED
         local = make_agent()
+        good = code_for(self.agent)  # juste pour self.agent : son mot de passe part bien à l'annuaire (cas 1)
         cases = (
-            (self.agent, "Saisie-refusee-1"),  # mot de passe refusé par l'annuaire
-            (None, "Saisie-refusee-2"),
-            (make_ldap_agent(is_active=False), "Saisie-refusee-3"),
-            (make_ldap_agent(with_mfa=False), "Saisie-refusee-4"),
-            (local, "Saisie-refusee-5"),
+            (self.agent, "Saisie-refusee-1", good),  # mot de passe refusé par l'annuaire
+            (None, "Saisie-refusee-2", good),
+            (make_ldap_agent(is_active=False), "Saisie-refusee-3", good),
+            (make_ldap_agent(with_mfa=False), "Saisie-refusee-4", good),
+            (local, "Saisie-refusee-5", good),
+            (self.agent, "Saisie-refusee-6", self.wrong_code()),  # code faux : refusé avant l'annuaire
+            (self.agent, "Saisie-refusee-7", "Saisie-sans-code"),  # code absent (texte qui n'est pas un code)
         )
         pages = []
-        for user, password in cases:
+        for user, password, code in cases:
             email = user.email if user else "personne@example.invalid"
-            response = self.post(user=user or self.agent, email=email, password=password, client=Client())
-            pages.append(normalized(response, email, password))
+            response = self.post(user=user or self.agent, email=email, password=password, code=code, client=Client())
+            pages.append(normalized(response, email, password, code))
+        self.assertEqual(self.authenticate.call_count, 1)
         self.assertEqual(pages[0][0], 200)
         for page in pages[1:]:
             self.assertEqual(page, pages[0])
@@ -219,66 +223,81 @@ class RefusalsBeforeDirectoryTests(LdapLoginTestCase):
 
 
 # ---------------------------------------------------------------------------
-# Mot de passe de session, puis code : les deux étapes de la page commune
+# Mot de passe de session ET code, en un seul envoi sur la page commune (audit du 21/12/2026, AUT-01)
 # ---------------------------------------------------------------------------
 
 
-class TwoStepLoginTests(LdapLoginTestCase):
+class OneStepLoginTests(LdapLoginTestCase):
     def test_connexion_reussie(self):
         session = self.client.session
         session["visiteur"] = "avant"
         session.save()
         key_before = self.client.session.session_key
-        response = self.post(password=SENTINEL_PASSWORD)
-        self.assertRedirects(response, reverse("accounts:mfa_verify"), fetch_redirect_response=False)
-        self.authenticate.assert_called_once_with(self.agent.external_id, SENTINEL_PASSWORD)
-        self.assertNotLoggedIn()  # pas encore : le code d'abord
-        self.assertEqual(self.events("login_password_ok").get().detail, {"source": "ldap"})
-        page = self.client.get(reverse("accounts:mfa_verify"))
-        self.assertContains(page, 'name="code"')
-        self.assertContains(page, f'href="{reverse("accounts:login")}"')  # « recommencer » : la page commune
         with mock.patch("accounts.authentication.login", wraps=django_login) as login_spy:
-            response = self.code()
+            response = self.post(password=SENTINEL_PASSWORD)
+        # Connecté directement : pas de détour par la page du code.
         self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.authenticate.assert_called_once_with(self.agent.external_id, SENTINEL_PASSWORD)
         self.assertLoggedIn()
         self.assertEqual(login_spy.call_count, 1)
+        self.assertEqual(self.events("login_password_ok").get().detail, {"source": "ldap"})
         session = self.client.session
         self.assertNotEqual(session.session_key, key_before)  # anti-fixation
         self.assertNotIn("visiteur", session)
+        self.assertNotIn("pre_mfa_user_id", session)
         user = self.fresh()
-        self.assertEqual(user.totp_last_step, totp.time_step())
+        self.assertEqual(user.totp_last_step, totp.time_step())  # code consommé (anti-rejeu)
         self.assertEqual((user.failed_logins, user.ldap_failures, user.ldap_locked_until), (0, 0, None))
         self.assertEqual(self.events("login_success").count(), 1)
         self.assertEqual(self.events("login_failed").count(), 0)
         self.assertEqual(self.client.get(reverse("staff:agenda")).status_code, 200)
         self.assertEqual(self.authenticate.call_count, 1)
 
-    def test_code_faux_apres_le_mot_de_passe(self):
-        self.post()
-        response = self.code(self.wrong_code())
-        self.assertEqual(response.status_code, 200)
-        self.assertNotLoggedIn()
+    def test_meme_code_rejoue_refuse_sans_appel(self):
+        """Le code consommé par une connexion ne vaut plus : refusé avant l'annuaire."""
+        code = fresh_code(self.agent)
+        self.assertEqual(self.post(code=code).status_code, 302)
+        self.client.logout()
+        self.assertRefused(self.post(code=code), "ldap_bad_code", calls=1)
+
+    def test_code_absent_refuse_sans_appel_a_l_annuaire(self):
+        """Le mot de passe ne part vers l'annuaire qu'avec un code valable (inverse de l'ancien parcours, où il
+        partait avant la demande du code)."""
+        response = self.post(code="", password=SENTINEL_PASSWORD)
+        self.assertRefused(response, "ldap_code_missing")
+        self.assertNotContains(response, SENTINEL_PASSWORD)
+        user = self.fresh()
+        self.assertEqual((user.failed_logins, user.ldap_failures), (0, 0))
+        self.assertFalse(self.events("mfa_failed").exists())
+
+    def test_code_faux_avec_le_mot_de_passe(self):
+        with mock.patch("accounts.views.check_password", wraps=check_password) as spy:
+            response = self.post(code=self.wrong_code())
+        self.assertRefused(response, "ldap_bad_code")  # aucun appel à l'annuaire
+        self.assertEqual(spy.call_count, 1)  # empreinte factice
         user = self.fresh()
         self.assertEqual(user.failed_logins, 1)  # compté comme un code faux (politique locale)
-        self.assertEqual(user.ldap_failures, 0)  # le mot de passe, lui, était bon
+        self.assertEqual(user.ldap_failures, 0)  # le mot de passe n'a pas été essayé
         self.assertEqual(self.events("mfa_failed").count(), 1)
+        self.assertEqual(self.events("mfa_failed").get().detail["source"], "ldap")
 
-    def test_cinq_codes_faux_verrouillent_le_compte_sans_autre_appel(self):
-        self.post()
+    def test_cinq_codes_faux_verrouillent_le_compte_sans_aucun_appel(self):
         for _ in range(5):
-            self.code(self.wrong_code())
+            self.assertRefused(self.post(code=self.wrong_code(), client=Client()), "ldap_bad_code")
         user = self.fresh()
         self.assertEqual(user.failed_logins, 5)
         self.assertIsNotNone(user.locked_until)
-        self.assertRefused(self.post(client=Client()), "locked_account", calls=1)
+        self.assertEqual(self.events("account_locked").count(), 1)
+        self.assertRefused(self.post(client=Client()), "locked_account", calls=0)
 
     def test_code_de_secours(self):
         codes = recovery.generate(self.agent)
-        self.post()
-        response = self.client.post(reverse("accounts:mfa_recovery"), {"recovery_code": codes[0]})
+        response = self.post(code=codes[0])
         self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
         self.assertLoggedIn()
+        self.assertEqual(self.authenticate.call_count, 1)
         self.assertEqual(recovery.remaining(self.fresh()), len(codes) - 1)
+        self.assertEqual(self.events("recovery_code_used").count(), 1)
 
     def test_adresse_de_retour_conservee(self):
         page = self.client.get(LOGIN_URL + "?suite=/gestion/agenda")
@@ -292,14 +311,23 @@ class TwoStepLoginTests(LdapLoginTestCase):
 
     def test_adresse_insensible_a_la_casse_et_aux_espaces(self):
         response = self.post(email=f"  {self.agent.email.upper()} ")
-        self.assertRedirects(response, reverse("accounts:mfa_verify"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
+        self.assertLoggedIn()
 
-    def test_compte_desactive_avant_le_code(self):
-        self.post()
-        StaffUser.objects.filter(pk=self.agent.pk).update(is_active=False)
-        response = self.code()
-        self.assertNotLoggedIn()
-        self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
+    def test_compte_desactive_apres_la_verification_du_code(self):
+        """Compte désactivé entre la vérification du code et l'échange avec l'annuaire : refus, aucun appel, personne
+        n'est connecté. Le code, lui, est consommé (un code, un seul envoi : relecture de AUT-01)."""
+        real = views._consume_login_code
+
+        def consumed_then_disabled(user, method, code):
+            result = real(user, method, code)
+            StaffUser.objects.filter(pk=self.agent.pk).update(is_active=False)
+            return result
+
+        with mock.patch.object(views, "_consume_login_code", side_effect=consumed_then_disabled):
+            response = self.post()
+        self.assertRefused(response, "inactive_account")
+        self.assertEqual(self.fresh().totp_last_step, totp.time_step())
 
     def test_compte_de_l_annuaire_fonction_desactivee(self):
         """Fonction désactivée : le compte de l'annuaire n'a pas de mot de passe local, refus (message unique)."""
@@ -682,7 +710,9 @@ class FakeDirectoryEndToEndTests(LdapTestCase):
         self.agent = make_ldap_agent(external_id=self.entry.external_id())
 
     def post(self, password, client=None):
-        return (client or self.client).post(LOGIN_URL, {"email": self.agent.email, "password": password})
+        """L'envoi unique : adresse, mot de passe de session et code juste."""
+        data = {"email": self.agent.email, "password": password, "code": fresh_code(self.agent)}
+        return (client or self.client).post(LOGIN_URL, data)
 
     def test_connexion_puis_refus(self):
         response = self.post("Mauvais-mot-de-passe-1")
@@ -692,8 +722,6 @@ class FakeDirectoryEndToEndTests(LdapTestCase):
         self.assertEqual(failure.detail["detail"], "password")  # sous-code 52e d'AD : catégorie du journal
         self.assertNotContains(response, "52e")
         response = self.post(AGENT_PASSWORD)
-        self.assertRedirects(response, reverse("accounts:mfa_verify"), fetch_redirect_response=False)
-        response = self.client.post(reverse("accounts:mfa_verify"), {"code": code_for(self.agent)})
         self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
         self.assertEqual(StaffUser.objects.get(pk=self.agent.pk).ldap_failures, 0)
         # Liaison de l'agent avec le DN renvoyé par la recherche et le mot de passe en octets.
@@ -721,17 +749,18 @@ class BancEndToEndTests(BancMixin, TestCase):
         self.agent = make_ldap_agent(email=MAILS["pspecial"], external_id=self.external_id)
 
     def post(self, password):
-        return self.client.post(LOGIN_URL, {"email": self.agent.email, "password": password})
+        """L'envoi unique : adresse, mot de passe de session et code juste."""
+        return self.client.post(
+            LOGIN_URL, {"email": self.agent.email, "password": password, "code": fresh_code(self.agent)}
+        )
 
     def test_connexion_avec_le_banc(self):
         # Forme qu'aurait produite SASLprep (« ² » devenu « 2 », espace ordinaire) : refusée par le banc.
         response = self.post("Mot22passe Test-2026")
         self.assertContains(response, escape(LOGIN_FAILED_MESSAGE))
         self.assertEqual(StaffUser.objects.get(pk=self.agent.pk).ldap_failures, 1)
-        # Le vrai mot de passe, transmis en octets UTF-8 tels que saisis : accepté, puis le code.
+        # Le vrai mot de passe, transmis en octets UTF-8 tels que saisis, avec le code dans le même envoi : connecté.
         response = self.post(PASSWORDS["pspecial"])
-        self.assertRedirects(response, reverse("accounts:mfa_verify"), fetch_redirect_response=False)
-        response = self.client.post(reverse("accounts:mfa_verify"), {"code": code_for(self.agent)})
         self.assertRedirects(response, reverse("staff:home"), fetch_redirect_response=False)
         session = self.client.session
         self.assertEqual(session["_auth_user_id"], str(self.agent.pk))
