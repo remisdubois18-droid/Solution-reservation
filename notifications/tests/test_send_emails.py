@@ -81,14 +81,16 @@ class SendNominalTests(NotificationTestCase):
         services.send_pending_emails()
         self.assertEqual([m.subject for m in mail.outbox], ["Précoce", "Tardif"])
 
-    def test_lots_de_50_avec_une_connexion_par_lot(self):
+    def test_lots_avec_une_connexion_par_lot(self):
         for _ in range(120):
             make_email()
         with mock.patch("notifications.services.get_connection", wraps=services.get_connection) as get_connection:
             report = services.send_pending_emails()
         self.assertEqual(report.sent, 120)
         self.assertEqual(len(mail.outbox), 120)
-        self.assertEqual(get_connection.call_count, 3)  # 50 + 50 + 20
+        # Lots de 8 avec le délai de 60 s (audit MET-04, services.batch_size) : 15 lots, une connexion chacun.
+        self.assertEqual(services.batch_size(), 8)
+        self.assertEqual(get_connection.call_count, 15)
 
     def test_limite(self):
         for _ in range(10):
@@ -178,7 +180,7 @@ class SendFailureTests(NotificationTestCase):
 
         def flaky(messages):
             if messages[0].to == ["mauvais@example.invalid"]:
-                raise smtplib.SMTPDataError(554, b"Message refuse")
+                raise smtplib.SMTPDataError(451, b"Erreur locale, reessayez")  # refus temporaire (4xx)
             return real_send(messages)
 
         with smtp_failure(flaky):
@@ -193,9 +195,10 @@ class SendFailureTests(NotificationTestCase):
         with smtp_unreachable():
             report = services.send_pending_emails()
         self.assertTrue(report.smtp_down)
-        self.assertEqual(report.retry, 50)  # seul le premier lot a été tenté
-        self.assertEqual(OutboundEmail.objects.filter(attempts=1).count(), 50)
-        self.assertEqual(OutboundEmail.objects.filter(attempts=0).count(), 10)
+        size = services.batch_size()
+        self.assertEqual(report.retry, size)  # seul le premier lot a été tenté
+        self.assertEqual(OutboundEmail.objects.filter(attempts=1).count(), size)
+        self.assertEqual(OutboundEmail.objects.filter(attempts=0).count(), 60 - size)
         emails[0].refresh_from_db()
         self.assertIn("ConnectionRefusedError", emails[0].last_error)
 
@@ -393,7 +396,7 @@ class SendCommandTests(NotificationTestCase):
         make_email()
         with smtp_unreachable():
             output = self.call()
-        self.assertIn("0 envoyé(s), 1 en attente d'un nouvel essai, 0 en échec après 8 essais, 0 annulé(s).", output)
+        self.assertIn("0 envoyé(s), 1 en attente d'un nouvel essai, 0 en échec, 0 annulé(s).", output)
         self.assertNotIn("abandonn", output)
         email = make_email()
         OutboundEmail.objects.filter(pk=email.pk).update(attempts=services.MAX_ATTEMPTS - 1)
@@ -402,7 +405,7 @@ class SendCommandTests(NotificationTestCase):
             "django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=OSError("panne")
         ):
             output = self.call()
-        self.assertIn("0 en attente d'un nouvel essai, 1 en échec après 8 essais", output)
+        self.assertIn("0 en attente d'un nouvel essai, 1 en échec,", output)
         self.assertEqual(OutboundEmail.objects.get(pk=email.pk).get_status_display(), "En échec")
 
     def test_option_dry_run(self):

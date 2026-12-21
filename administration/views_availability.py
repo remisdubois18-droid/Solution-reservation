@@ -688,6 +688,11 @@ def add_links(teacher):
     ]
 
 
+def establishment_url(user):
+    """Adresse de « Fermer l'établissement » si l'agent peut fermer pour tous les professeurs ; "" sinon."""
+    return reverse("administration:establishment_closure") if permissions.can_close_establishment(user) else ""
+
+
 def render_main(request, teacher, teachers, duration_form=None, status=200):
     """Construit et affiche la page principale pour `teacher`."""
     now = timeutils.now()
@@ -734,6 +739,8 @@ def render_main(request, teacher, teachers, duration_form=None, status=200):
         "add_weekly_url": reverse("administration:availability_weekly_add", args=[teacher.pk]),
         "add_opening_url": reverse("administration:availability_open_add", args=[teacher.pk]),
         "add_closure_url": reverse("administration:availability_closure_add", args=[teacher.pk]),
+        # Audit MET-02 : fermer pour tous les professeurs en une fois (jours fériés, vacances), s'il les gère tous.
+        "establishment_url": establishment_url(request.user),
         "duration_url": reverse("administration:availability_duration", args=[teacher.pk]),
         # Audit ux-agents#13 : aucun horaire = aucun créneau pour les familles ; dit en haut de la page.
         "has_schedule": has_schedule(teacher, now),
@@ -1705,6 +1712,7 @@ def closure_form_page(request, teacher, form):
         teacher=teacher,
         next_url=next_url,
         back_url=next_url or main_url(teacher.pk),
+        establishment_url=establishment_url(request.user),
     )
 
 

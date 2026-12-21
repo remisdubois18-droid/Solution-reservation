@@ -100,7 +100,7 @@ class Teacher(models.Model):
     default_duration = models.PositiveSmallIntegerField(
         "durée habituelle d'un rendez-vous (minutes)",
         default=30,
-        validators=[MinValueValidator(5), MaxValueValidator(240)],
+        validators=[MinValueValidator(SLOT_DURATION_MIN), MaxValueValidator(SLOT_DURATION_MAX)],
     )
     color = models.CharField(
         "couleur",
@@ -121,6 +121,16 @@ class Teacher(models.Model):
     class Meta:
         ordering = ["position", "display_name"]
         verbose_name = "professeur"
+        # Garanties en base (audit MET-05) : les mêmes bornes que les formulaires, pour qu'un import, un script ou
+        # une correction à la main ne puisse pas enregistrer une durée ou une heure que l'application ne sait pas
+        # traiter (une durée nulle bloquait le calcul des créneaux).
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(default_duration__gte=SLOT_DURATION_MIN, default_duration__lte=SLOT_DURATION_MAX),
+                name="teacher_default_duration_bounds",
+            ),
+            models.CheckConstraint(condition=Q(digest_hour__lte=23), name="teacher_digest_hour_bounds"),
+        ]
 
     def __str__(self):
         return self.display_name
@@ -767,6 +777,8 @@ class WeeklyAvailability(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(end_time__gt=F("start_time")), name="weekly_end_after_start"),
             slot_duration_constraint("weekly"),
+            # Lundi (0) à dimanche (6) : un autre numéro ne correspond à aucun jour (audit MET-05).
+            models.CheckConstraint(condition=Q(weekday__lte=6), name="weekly_weekday_bounds"),
         ]
         verbose_name = "horaire habituel"
 
@@ -998,6 +1010,13 @@ class Booking(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="booking_end_after_start"),
             item_color_constraint("booking"),
+            # Statut connu de l'application (audit MET-05) : un statut inconnu échapperait à toutes les règles
+            # (créneau occupé ou non, rappels, annulation). Liste écrite en toutes lettres (la classe Meta ne voit pas
+            # Booking.Status) ; core/tests/test_controles_en_base.py vérifie qu'elle reste égale à Status.values.
+            models.CheckConstraint(
+                condition=Q(status__in=["confirmed", "attended", "absent", "cancelled", "pending", "claim"]),
+                name="booking_status_valid",
+            ),
             # Garantie physique : jamais deux rendez-vous actifs qui se chevauchent
             # pour un même professeur (ENF-05). Intervalles semi-ouverts [début, fin).
             # Une demande prioritaire à confirmer (« claim ») n'occupe pas le créneau : elle est laissée de côté,
@@ -1218,6 +1237,13 @@ class OutboundEmail(models.Model):
     class Meta:
         ordering = ["created_at"]
         indexes = [models.Index(fields=["status", "next_attempt_at"])]
+        # Statut connu de la file (audit MET-05) : un message au statut inconnu ne partirait jamais, sans alerte.
+        # Liste en toutes lettres, vérifiée par core/tests/test_controles_en_base.py (comme pour Booking).
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=["pending", "sent", "failed", "cancelled"]), name="outbound_email_status_valid"
+            )
+        ]
 
 
 # ---------------------------------------------------------------------------

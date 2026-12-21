@@ -33,10 +33,16 @@ class Command(NotificationCommand):
             self.say(f"Mode essai : {report.sent} message(s) seraient envoyés, {report.cancelled} seraient annulés.")
         else:
             # Mêmes états que la page « E-mails » de l'administration : « En attente » (nouvel essai programmé),
-            # « En échec » (après MAX_ATTEMPTS tentatives : à renvoyer ou à annuler depuis cette page).
+            # « En échec » (refus définitif du relais, ou après MAX_ATTEMPTS tentatives : à renvoyer ou à annuler depuis
+            # cette page).
             self.say(
                 f"E-mails : {report.sent} envoyé(s), {report.retry} en attente d'un nouvel essai, "
-                f"{report.failed} en échec après {services.MAX_ATTEMPTS} essais, {report.cancelled} annulé(s)."
+                f"{report.failed} en échec, {report.cancelled} annulé(s)."
             )
             if report.smtp_down:
                 self.say("Le serveur de messagerie est injoignable : nouvel essai à la prochaine exécution.")
+            if report.stopped:
+                self.say(
+                    f"Envoi arrêté avant la fin de la file ({report.released} message(s) remis en file) : "
+                    "nouvel essai à la prochaine exécution."
+                )

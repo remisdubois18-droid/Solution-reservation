@@ -8,6 +8,7 @@ enregistré à cette étape. Le script (availability.js) masque les heures quand
   <section class="panel panel-padded form-panel" aria-labelledby="form-title">
     <h2 id="form-title">Disponibilités {{ teacher.display_name|de }}</h2>
     <p class="subtle">Indiquez la période pendant laquelle aucun créneau ne doit être proposé. Les heures sont celles de Paris. À l'étape suivante, vous verrez les rendez-vous déjà pris pendant cette période avant de valider.</p>
+    {% if establishment_url %}<p class="subtle">Jour férié ou vacances pour tous les professeurs&nbsp;? <a href="{{ establishment_url }}">Fermer l'établissement en une fois</a></p>{% endif %}
     <form method="post" novalidate data-closure-form>
       {% csrf_token %}
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}

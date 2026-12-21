@@ -20,6 +20,35 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- **Fermer l'établissement** (audit MET-02) : Disponibilités → Fermetures → « Fermer l'établissement » ferme la même
+  période pour tous les professeurs en une fois, avec l'aperçu des rendez-vous concernés de tous les professeurs et le
+  même choix qu'une fermeture ordinaire (garder les rendez-vous, ou les annuler en prévenant les familles). Les jours
+  fériés français des douze prochains mois (Pâques calculé) sont proposés pour pré-remplir la date et le motif. Une
+  fermeture ordinaire est créée pour chaque professeur (« Rouvrir » reste possible professeur par professeur). Réservé
+  à qui gère les disponibilités de tous les professeurs. Pas d'import des vacances scolaires. Au-delà de 100 rendez-vous
+  concernés, l'annulation passe par « Annulation en masse » (fermeture sans annuler ici).
+
+### Modifié
+
+- **Envoi des e-mails** (audit MET-04, e-mails reçus deux fois avec un relais lent) : délai d'attente du relais porté
+  de 20 à 60 secondes ; l'envoi s'arrête au premier délai dépassé (les messages suivants, pas encore tentés, repartent
+  à l'exécution suivante sans tentative comptée) et le message resté sans réponse, peut-être remis, n'est réessayé
+  qu'après 15 minutes ; un refus définitif propre au message (destinataire ou contenu refusé en 5xx) le met « En
+  échec » au lieu de le réessayer pendant 29 heures, si le relais a accepté d'autres messages dans la même exécution ;
+  un relais qui refuse tout (expéditeur ou identification refusés, ou trois refus de suite sans aucun message accepté)
+  arrête l'envoi sans rien mettre en échec ; lots de 8 messages au plus et aucun envoi commencé après 8 minutes, pour
+  rester dans la réservation de 10 minutes de chaque message.
+
+### Corrigé
+
+- **Contrôles en base** (audit MET-05) : PostgreSQL refuse désormais une durée habituelle de professeur hors de 5 à
+  240 minutes, une heure de récapitulatif après 23, un jour d'horaire habituel après 6 et un statut inconnu de
+  rendez-vous ou d'e-mail. Le calcul des créneaux ignore une plage de durée nulle au lieu de tourner sans fin.
+
+### Mise à jour
+
+- **Une migration de schéma, réversible** (`core 0039`). Elle relit d'abord les données : si une ligne ne respecte
+  pas les nouveaux contrôles, elle s'arrête sans rien modifier et cite les lignes à corriger.
 
 ## [1.4.2] - 2026-12-18
 

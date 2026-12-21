@@ -26,6 +26,8 @@ import logging
 import re
 import secrets
 import smtplib
+import socket
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
@@ -143,13 +145,85 @@ def _log_activity(task, counters):
 # 1. Envoi de la file d'e-mails
 # ---------------------------------------------------------------------------
 
-BATCH_SIZE = 50  # messages traités par lot (une seule connexion SMTP par lot)
+BATCH_SIZE = 50  # messages traités par lot au plus (une seule connexion SMTP par lot), voir batch_size()
 MAX_ATTEMPTS = 8  # au-delà, le message passe en « échec définitif »
 
 # Réservation d'un message avant envoi : si le programme est tué entre l'envoi
 # et l'enregistrement du résultat, le message sera simplement réessayé après ce
 # délai (voir _claim_batch).
 CLAIM_DELAY = dt.timedelta(minutes=10)
+
+
+def send_budget():
+    """Temps pendant lequel une exécution peut COMMENCER des envois (audit MET-04).
+
+    Chaque message est réservé pour CLAIM_DELAY. Passé ce budget, plus aucun envoi n'est commencé : la marge de deux
+    délais EMAIL_TIMEOUT couvre en pratique la fin d'un envoi commencé (le délai s'applique à chaque échange avec le
+    relais, un relais très lent peut la dépasser ; le verrou LOCK_SEND, tenu toute l'exécution, empêche de toute façon
+    une seconde exécution de reprendre le message). L'exécution finit ainsi bien avant la limite du service
+    resco-scheduler (TimeoutStartSec). 8 minutes avec le délai de 60 s.
+    """
+    timeout = dt.timedelta(seconds=settings.EMAIL_TIMEOUT or 60)
+    return max(CLAIM_DELAY - 2 * timeout, timeout)
+
+
+def batch_size():
+    """Taille d'un lot : autant de messages qu'il en tient dans le budget si chacun attendait le relais jusqu'au délai
+    (8 avec 60 s et 10 minutes de réservation), sans dépasser BATCH_SIZE."""
+    timeout = settings.EMAIL_TIMEOUT or 60
+    return max(1, min(BATCH_SIZE, int(send_budget().total_seconds() // timeout)))
+
+
+def _monotonic():
+    """Horloge des durées d'envoi (remplacée dans les tests)."""
+    return time.monotonic()
+
+
+def is_timeout(exc):
+    """Le relais n'a pas répondu dans le délai (EMAIL_TIMEOUT) : le message a peut-être été accepté quand même.
+
+    smtplib transforme le dépassement du délai pendant l'attente d'une réponse en SMTPServerDisconnected (« Connection
+    unexpectedly closed: timed out ») : on remonte donc la chaîne des exceptions."""
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        if isinstance(exc, (TimeoutError, socket.timeout)):
+            return True
+        seen.add(id(exc))
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
+# Refus définitifs de suite, sans aucun message accepté dans l'exécution, au-delà desquels l'envoi s'arrête : le
+# relais refuse probablement TOUT (réglage faux, relais qui n'accepte plus l'expéditeur), pas un message en particulier.
+MAX_REFUSALS_WITHOUT_SUCCESS = 3
+# Premier nouvel essai d'un message dont le relais n'a pas répondu à temps : il l'a peut-être accepté. Attendre plus
+# longtemps qu'après une panne ordinaire laisse au relais le temps de le remettre et limite les doublons.
+UNCERTAIN_RETRY_MINUTES = 15
+UNCERTAIN_NOTE = "Le relais n'a pas répondu à temps : le message a peut-être été remis. "
+
+
+def permanent_refusal(exc):
+    """Refus définitif PROPRE À CE MESSAGE (code 5xx) : le renvoyer donnerait le même refus (audit MET-04).
+
+    Seuls comptent un destinataire refusé (tous ses codes en 5xx) et un contenu refusé (DATA en 5xx). Un refus de
+    l'expéditeur, de l'identification ou de la connexion vaut pour tous les messages : c'est un réglage à corriger,
+    traité comme un relais injoignable (voir relay_refusal). Un code 4xx (boîte pleine, relais surchargé) reste un échec
+    temporaire, réessayé plus tard.
+    """
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        codes = [code for code, _ in exc.recipients.values()]
+        return bool(codes) and all(500 <= int(code) < 600 for code in codes)
+    if isinstance(exc, smtplib.SMTPDataError):
+        return 500 <= int(exc.smtp_code) < 600
+    return False
+
+
+def relay_refusal(exc):
+    """Refus qui vaut pour tous les messages (expéditeur, identification, salutation, connexion) : arrêter le lot."""
+    return isinstance(
+        exc,
+        (smtplib.SMTPSenderRefused, smtplib.SMTPAuthenticationError, smtplib.SMTPHeloError, smtplib.SMTPConnectError),
+    )
 
 # Retard avant la nouvelle tentative, selon le nombre de tentatives déjà faites :
 # 1 min, 5 min, 15 min, 1 h, 4 h, 8 h, 16 h. La 8e tentative en échec est définitive,
@@ -170,10 +244,13 @@ class SendReport:
 
     sent: int = 0  # messages partis
     retry: int = 0  # échecs avec nouvelle tentative programmée
-    failed: int = 0  # abandons définitifs (8 tentatives)
+    failed: int = 0  # abandons définitifs (8 tentatives, ou refus définitif 5xx du relais)
     cancelled: int = 0  # rappels devenus inutiles, annulés sans envoi
     locked: bool = False  # un autre envoi était déjà en cours
     smtp_down: bool = False  # impossible de joindre le serveur de messagerie
+    released: int = 0  # messages réservés mais pas envoyés (arrêt après un délai dépassé ou budget épuisé)
+    stopped: str = ""  # motif de l'arrêt avant la fin de la file ("timeout", "budget", "refusals"), vide sinon
+    refused_in_a_row: int = 0  # refus définitifs de suite depuis le dernier message accepté
     dry_run: bool = False
 
 
@@ -395,24 +472,38 @@ def send_pending_emails(*, limit=None, dry_run=False, now=None):
             logger.warning("send_emails : un autre envoi est en cours, cette exécution ne fait rien.")
             return report
         handled = 0
+        deadline = _monotonic() + send_budget().total_seconds()
         # `run_start` sert de seuil d'échéance pendant toute l'exécution : un message qui vient d'être traité
         # (échéance repoussée) ne peut donc pas être repris dans la même exécution.
         while limit is None or handled < limit:
-            size = BATCH_SIZE if limit is None else min(BATCH_SIZE, limit - handled)
+            if _monotonic() >= deadline:
+                report.stopped = "budget"  # le reste partira à l'exécution suivante (dans une minute)
+                break
+            size = batch_size() if limit is None else min(batch_size(), limit - handled)
             to_send, cancelled = _claim_batch(size, run_start)
             handled += len(to_send) + len(cancelled)
             report.cancelled += len(cancelled)
             if not to_send and not cancelled:
                 break
-            if to_send and not _send_batch(to_send, report, now):
-                break  # serveur de messagerie injoignable : inutile d'insister avec le lot suivant
+            if to_send and not _send_batch(to_send, report, now, deadline):
+                break  # relais injoignable, délai dépassé ou budget épuisé : inutile d'insister avec le lot suivant
+        if report.stopped:
+            logger.warning(
+                "send_emails : envoi arrêté (%s), %s message(s) remis en file pour l'exécution suivante.",
+                {
+                    "timeout": "le relais n'a pas répondu dans le délai",
+                    "refusals": "le relais refuse tous les messages, vérifiez son réglage",
+                }.get(report.stopped, "durée maximale atteinte"),
+                report.released,
+            )
     _log_activity(
         "send_emails",
         {
             "envoyé(s)": report.sent,
             "en attente d'un nouvel essai": report.retry,
-            f"en échec après {MAX_ATTEMPTS} essais": report.failed,
+            "en échec": report.failed,
             "annulé(s)": report.cancelled,
+            "remis en file sans essai": report.released,
         },
     )
     return report
@@ -464,8 +555,9 @@ def _claim_batch(size, now):
     return to_send, cancelled
 
 
-def _send_batch(emails, report, now):
-    """Envoie un lot avec UNE connexion SMTP. Renvoie False si le serveur est injoignable."""
+def _send_batch(emails, report, now, deadline=None):
+    """Envoie un lot avec UNE connexion SMTP. Renvoie False s'il faut arrêter l'exécution : serveur injoignable,
+    relais qui ne répond plus dans le délai, ou budget de temps épuisé (`deadline`, horloge _monotonic)."""
     smtp = get_connection()
     try:
         smtp.open()
@@ -475,15 +567,47 @@ def _send_batch(emails, report, now):
             _record_failure(email, error, report, now)
         report.smtp_down = True
         return False
+    refused = []  # refus définitifs du lot, enregistrés à la fin (voir _settle_refusals)
     try:
-        for email in emails:
+        for index, email in enumerate(emails):
+            if deadline is not None and _monotonic() >= deadline:
+                # Budget épuisé : les messages restants n'ont pas été tentés, ils repartent tels quels.
+                report.stopped = "budget"
+                _release(emails[index:], report, now)
+                return False
             try:
                 message = _message_of(email, smtp)
                 if message.send() != 1:
                     raise RuntimeError("Le serveur de messagerie n'a accepté aucun message.")
             except Exception as exc:  # idem : l'échec d'un message ne doit jamais arrêter le lot
                 _close_quietly(smtp)  # la connexion est peut-être cassée : la suivante repartira de zéro
-                _record_failure(email, describe_error(exc), report, now)
+                error = describe_error(exc)
+                if permanent_refusal(exc):
+                    refused.append((email, error))
+                    report.refused_in_a_row += 1
+                    if report.sent == 0 and report.refused_in_a_row >= MAX_REFUSALS_WITHOUT_SUCCESS:
+                        # Rien n'est passé et tout est refusé : réglage du relais probable. Arrêt, sans « en échec ».
+                        report.stopped = "refusals"
+                        _release(emails[index + 1 :], report, now)
+                        return False
+                    continue
+                if relay_refusal(exc):
+                    # Expéditeur ou identification refusés : vaut pour tout le lot. Comme un relais injoignable.
+                    _record_failure(email, error, report, now)
+                    report.smtp_down = True
+                    _release(emails[index + 1 :], report, now)
+                    return False
+                if is_timeout(exc):
+                    # Audit MET-04 : le relais ne répond plus. Insister ferait attendre chaque message jusqu'au délai,
+                    # et un message accepté sans réponse à temps serait envoyé une seconde fois. On s'arrête : les
+                    # messages suivants, pas encore tentés, repartent tels quels à l'exécution suivante. Le message en
+                    # cours a peut-être été remis : son nouvel essai attend plus longtemps.
+                    error = (UNCERTAIN_NOTE + error)[:500]  # last_error : 500 caractères au plus
+                    _record_failure(email, error, report, now, min_delay=UNCERTAIN_RETRY_MINUTES)
+                    report.stopped = "timeout"
+                    _release(emails[index + 1 :], report, now)
+                    return False
+                _record_failure(email, error, report, now)
             else:
                 # Le texte contient des données personnelles et parfois un lien secret (lien personnel,
                 # invitation, réinitialisation) : une fois le message parti, on ne le garde plus.
@@ -495,8 +619,10 @@ def _send_batch(emails, report, now):
                     calendar_text="",
                 )
                 report.sent += 1
+                report.refused_in_a_row = 0
     finally:
         _close_quietly(smtp)
+        _settle_refusals(refused, report, now)
     return True
 
 
@@ -540,7 +666,38 @@ def _close_quietly(smtp):
         logger.debug("Fermeture de la connexion SMTP impossible.", exc_info=True)
 
 
-def _record_failure(email, error, report, now):
+def _release(emails, report, now):
+    """Rend à la file des messages réservés mais pas tentés : la tentative comptée par _claim_batch est retirée et ils
+    sont dus tout de suite (exécution suivante)."""
+    for email in emails:
+        OutboundEmail.objects.filter(pk=email.pk, status=OutboundEmail.Status.PENDING).update(
+            attempts=F("attempts") - 1, next_attempt_at=_now(now)
+        )
+    report.released += len(emails)
+
+
+def _settle_refusals(refused, report, now):
+    """Refus définitifs du lot : « en échec » si le relais a accepté au moins un message dans l'exécution (le refus
+    vise donc bien ces messages) ; sinon échec temporaire, réessayé comme avant (le relais refuse peut-être tout)."""
+    for email, error in refused:
+        if report.sent:
+            _record_permanent_failure(email, error, report)
+        else:
+            _record_failure(email, error, report, now)
+
+
+def _record_permanent_failure(email, error, report):
+    """Refus définitif (5xx) : le message passe tout de suite « en échec » (un administrateur peut le renvoyer après
+    correction, par exemple de l'adresse)."""
+    OutboundEmail.objects.filter(pk=email.pk, status=OutboundEmail.Status.PENDING).update(
+        status=OutboundEmail.Status.FAILED, last_error=error
+    )
+    report.failed += 1
+    logger.error("E-mail %s (%s) refusé définitivement par le relais : en échec.", email.pk, email.kind)
+    log_event("email_failed", email_id=email.pk, mail_kind=email.kind, attempts=email.attempts, permanent=True)
+
+
+def _record_failure(email, error, report, now, min_delay=0):
     """Enregistre un échec : nouvelle échéance, ou abandon définitif après MAX_ATTEMPTS tentatives."""
     # Un message annulé pendant son envoi (remplacé par un plus récent, annulé par un administrateur) reste annulé :
     # son texte est effacé, il ne doit jamais redevenir « en échec » (donc « à renvoyer »).
@@ -551,7 +708,7 @@ def _record_failure(email, error, report, now):
         logger.error("E-mail %s (%s) en échec après %s tentatives.", email.pk, email.kind, email.attempts)
         log_event("email_failed", email_id=email.pk, mail_kind=email.kind, attempts=email.attempts)
         return
-    delay = RETRY_DELAYS_MINUTES[min(email.attempts, len(RETRY_DELAYS_MINUTES)) - 1]
+    delay = max(RETRY_DELAYS_MINUTES[min(email.attempts, len(RETRY_DELAYS_MINUTES)) - 1], min_delay)
     still_pending.update(next_attempt_at=_now(now) + dt.timedelta(minutes=delay), last_error=error)
     report.retry += 1
     logger.warning(

@@ -159,7 +159,7 @@ EVENT_LABELS = {
     "report_updated": "Rapport modifié",
     "report_deleted": "Rapport supprimé",
     "purge_data": "Purge automatique des anciennes données",
-    "email_failed": "E-mail en échec (abandonné après plusieurs essais)",
+    "email_failed": "E-mail en échec (refusé par le relais ou abandonné après plusieurs essais)",
     "mail_queue_neutralized": "E-mails en attente annulés après une restauration",
     "staff_action_refused": "Action refusée à un agent (droits insuffisants)",
     "staff_booking_refused": "Accès refusé à un rendez-vous (hors de ses agendas)",
@@ -197,6 +197,8 @@ EVENT_LABELS = {
     "availability_open_deleted": "Créneaux ponctuels ou prioritaires supprimés",
     "availability_closure_created": "Fermeture ajoutée",
     "availability_closure_deleted": "Fermeture supprimée",
+    # Même fermeture pour tous les professeurs (views_establishment.py) : une fermeture par professeur.
+    "availability_establishment_closed": "Établissement fermé (tous les professeurs)",
     # Fermeture déplacée ou étirée depuis l'agenda (staff/agenda_moves.py) : aucun rendez-vous annulé.
     "availability_closure_updated": "Fermeture déplacée ou changée de durée",
     # Rouvrir un créneau dans une fermeture, depuis l'agenda (views_availability.closure_reopen).
@@ -386,6 +388,7 @@ DETAIL_LABELS = {
     "email_fp": "Empreinte de l'adresse saisie",
     "email_id": "E-mail n°",
     "attempts": "Tentatives",
+    "permanent": "Refus définitif du relais",
     "error": "Erreur",
     "status": "Présence",
     "requested": "Rendez-vous demandés",
@@ -395,6 +398,7 @@ DETAIL_LABELS = {
     "before": "Avant",
     "after": "Après",
     "closure": "Fermeture n°",
+    "closures": "Fermetures n°",
     # Libellé de repli : detail_lines écrit « Créneaux ponctuels n° » ou « Créneaux prioritaires n° » (opening_label).
     "opening": "Créneaux n°",
     "starts_at": "Début",
@@ -536,6 +540,7 @@ DETAIL_VALUE_LABELS = {
         "oidc": "connexion Microsoft",
         "oidc-activation": "activation d'un compte Microsoft",
         "write": "modifications de rendez-vous",
+        "establishment": "fermeture de l'établissement",
         "create": "saisie de rendez-vous",
         "bulk": "annulation en masse",
         "bulk_hourly": "annulation en masse (limite par heure)",

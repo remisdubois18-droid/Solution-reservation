@@ -301,6 +301,11 @@ prioritaires », « Fermer une période ». Dessous : la **durée d'un rendez-vo
 Voir le [guide du professeur, §8](guide-professeur.md#8-vos-disponibilités) pour le détail. Un professeur sans horaire
 n'a aucun créneau.
 
+**Jours fériés et vacances pour tout le monde.** Le lien **« Fermer l'établissement »** (partie « Fermetures ») ferme
+la même période pour tous les professeurs en une fois, avec la liste des jours fériés des douze prochains mois pour
+pré-remplir la date et le motif, puis l'aperçu des rendez-vous concernés de tous les professeurs. Il n'apparaît qu'à
+qui gère les disponibilités de tous les professeurs. Détail : [guide du gestionnaire](guide-gestionnaire.md#jour-férié-ou-vacances--fermer-létablissement-en-une-fois).
+
 **Des durées différentes selon les heures.** Chaque horaire habituel et chaque ajout de créneaux ponctuels ou
 prioritaires a sa **« Durée d'un rendez-vous »** : « Durée habituelle du professeur » ou « Autre durée ». Exemple :
 rendez-vous de 30 minutes en général, mais chaque mardi des créneaux de 15 minutes de 09:00 à 12:00, puis des créneaux

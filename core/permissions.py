@@ -264,6 +264,16 @@ def can_manage_availability(user, teacher_id):
     return teacher_id in availability_teacher_ids(user)
 
 
+def can_close_establishment(user):
+    """Fermer l'établissement pour tous les professeurs en une fois (audit MET-02) : il faut modifier les
+    disponibilités de CHAQUE professeur (administrateur, ou « Disponibilités » en Modification sur tous les agendas).
+    Un agent qui n'en gère qu'une partie continue de fermer professeur par professeur."""
+    managed = availability_teacher_ids(user)
+    if not managed:
+        return False
+    return not Teacher.objects.exclude(pk__in=managed).exists()
+
+
 def can_view_reports(user):
     return _active(user) and profile_of(user).reports != Level.NONE
 

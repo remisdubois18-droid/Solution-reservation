@@ -215,7 +215,7 @@ class SecurityPageTests(AdminTestCase):
                 self.assertIn(f'value="{code}"', menu)  # la valeur technique reste celle du formulaire…
                 self.assertNotIn(f">{code}<", menu)  # … mais jamais le texte affiché
         self.assertIn("Purge automatique des anciennes données", menu)
-        self.assertIn("E-mail en échec (abandonné après plusieurs essais)", menu)
+        self.assertIn("E-mail en échec (refusé par le relais ou abandonné après plusieurs essais)", menu)
 
     def test_valeurs_de_detail_traduites(self):
         security.log_event("login_failed", None, user=self.agent, reason="bad_password", email_fp="abcd1234")

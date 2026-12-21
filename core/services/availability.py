@@ -36,11 +36,14 @@ Règles :
 
 import datetime as dt
 import hashlib
+import logging
 from dataclasses import dataclass, replace
 
 from core import timeutils
 from core.models import AvailabilityException, Booking, PersonalSlot, SiteSettings, WeeklyAvailability
 from core.services import priority
+
+logger = logging.getLogger(__name__)
 
 NBSP = "\u00a0"
 
@@ -317,7 +320,12 @@ def free_slots_by_day(
             # d'une journée ne se chevauchent donc jamais (un professeur ne peut pas être à deux endroits à la fois).
             for block in blocks:
                 start, end = block.starts_at, block.ends_at
-                step = forced_step or dt.timedelta(minutes=block.minutes)
+                step = forced_step or dt.timedelta(minutes=block.minutes or 0)
+                if step <= dt.timedelta(0):
+                    # Garde-fou (audit MET-05) : une durée nulle ou négative ferait tourner la boucle sans fin et
+                    # bloquerait la page. La base l'interdit désormais ; une valeur fautive est ignorée et signalée.
+                    logger.error("Durée de rendez-vous invalide (%s), professeur %s : plage ignorée.", step, teacher.pk)
+                    continue
                 # On avance en TEMPS RÉEL (UTC) et non en heure murale : « 02:30 + 30 min » le dernier dimanche
                 # de mars n'existe pas, et celui d'octobre existe deux fois. En UTC, chaque créneau dure
                 # exactement la durée demandée ; l'heure manquante de mars est sautée, l'heure doublée

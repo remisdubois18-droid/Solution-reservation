@@ -319,6 +319,27 @@ Pour retirer une fermeture (absence annulée), utilisez **« Rouvrir »** dans l
 Disponibilités (ou **« Ajouter ou modifier »** → **« Les fermetures (rouvrir) »**). Les rendez-vous déjà annulés ne
 sont pas rétablis.
 
+### Jour férié ou vacances : fermer l'établissement en une fois
+
+Si vous gérez les disponibilités de **tous** les professeurs, la partie « Fermetures » de la page Disponibilités (et le
+formulaire « Fermer une période ») propose **« Fermer l'établissement »** : une seule saisie pour tous les
+professeurs, au lieu d'une fermeture par professeur.
+
+1. La page liste les **jours fériés des douze prochains mois** (calculés par le site, Pâques compris) : choisissez-en
+   un pour remplir la date et le motif, ou saisissez la période vous-même (vacances : plusieurs jours). Ne saisissez
+   que les jours où l'établissement ferme vraiment (le lundi de Pentecôte, par exemple, est parfois travaillé). Les
+   vacances scolaires ne sont pas pré-remplies.
+2. **« Vérifier les rendez-vous concernés »** : rien n'est enregistré. Le site montre les professeurs fermés et les
+   rendez-vous à venir de **tous** les professeurs pendant la période (élève, professeur, date, heure).
+3. Même choix qu'une fermeture ordinaire : **« Fermer sans toucher aux rendez-vous existants »** ou **« Fermer ET
+   annuler… en prévenant les familles par e-mail »** (sans motif saisi, l'e-mail indique « Fermeture de
+   l'établissement »). Au-delà de 100 rendez-vous concernés, fermez sans annuler, puis utilisez **Réservations →
+   « Annulation en masse »**.
+
+Chaque professeur reçoit sa propre fermeture (un professeur déjà fermé sur toute la période n'en reçoit pas une
+seconde) : un professeur qui assure malgré tout ses cours peut **« Rouvrir »** sa période depuis sa page
+Disponibilités, sans toucher à celle des autres.
+
 ## Rapports
 
 Menu **« Rapports »**. Vous disposez de :

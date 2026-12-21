@@ -274,7 +274,10 @@ EMAIL_HOST_USER = env("RESCO_SMTP_USER", "")
 EMAIL_HOST_PASSWORD = env("RESCO_SMTP_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("RESCO_SMTP_STARTTLS", EMAIL_PORT == 587)
 EMAIL_USE_SSL = env_bool("RESCO_SMTP_SSL", EMAIL_PORT == 465)
-EMAIL_TIMEOUT = 20
+# Délai d'attente d'une réponse du relais (secondes). Audit MET-04 : avec 20 s, un relais lent qui avait déjà accepté
+# un message répondait trop tard ; l'envoi était compté en échec puis refait (e-mail reçu deux fois). L'envoi s'arrête
+# au premier délai dépassé et la taille d'un lot tient compte de ce délai (notifications/services.py).
+EMAIL_TIMEOUT = 60
 if RESCO_ENV == "dev" and not env("RESCO_SMTP_HOST"):
     # En développement, les e-mails sont écrits dans var/mail au lieu d'être envoyés.
     EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"

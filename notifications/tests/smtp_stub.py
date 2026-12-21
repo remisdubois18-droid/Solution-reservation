@@ -1,17 +1,23 @@
 """Mini serveur SMTP pour les tests : permet d'essayer le vrai moteur d'envoi (smtplib) sans réseau extérieur.
 
 Il comprend juste ce qu'il faut du protocole (EHLO, MAIL, RCPT, DATA, RSET, QUIT), compte les connexions et
-les messages reçus, et peut refuser certains destinataires (réponse 550) comme un vrai serveur.
+les messages reçus, et peut refuser certains destinataires (réponse 550, ou un autre code avec `codes`) comme un vrai
+serveur. `slow` : destinataires dont le message est ACCEPTÉ (compté dans `messages`) mais dont la réponse « 250 » arrive
+après `delay` secondes, comme un relais lent (audit MET-04).
 """
 
 import socket
 import socketserver
 import threading
+import time
 
 
 class _Handler(socketserver.StreamRequestHandler):
     def reply(self, text):
-        self.wfile.write(text.encode("ascii") + b"\r\n")
+        try:
+            self.wfile.write(text.encode("ascii") + b"\r\n")
+        except OSError:
+            pass  # le client a abandonné (délai dépassé) : rien à faire
 
     def handle(self):
         server = self.server
@@ -29,10 +35,12 @@ class _Handler(socketserver.StreamRequestHandler):
                 self.reply("250 stub")
             elif verb == "MAIL":
                 current = {"from": command, "to": [], "data": b""}
-                self.reply("250 OK")
+                self.reply(f"{server.sender_code} Sender refused" if server.sender_code else "250 OK")
             elif verb == "RCPT":
                 address = command.split("<", 1)[1].split(">", 1)[0]
-                if address in server.refused:
+                if address in server.codes:
+                    self.reply(f"{server.codes[address]} <{address}>: Recipient address rejected")
+                elif address in server.refused:
                     self.reply(f"550 5.1.1 <{address}>: Recipient address rejected: User unknown")
                 else:
                     current["to"].append(address)
@@ -48,6 +56,8 @@ class _Handler(socketserver.StreamRequestHandler):
                 current["data"] = data
                 with server.lock:
                     server.messages.append(current)
+                if set(current["to"]) & server.slow:
+                    time.sleep(server.delay)
                 self.reply("250 OK message accepted")
             elif verb == "RSET":
                 self.reply("250 OK")
@@ -62,12 +72,16 @@ class SmtpStub(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, refused=()):
+    def __init__(self, refused=(), codes=None, slow=(), delay=0, sender_code=""):
         super().__init__(("127.0.0.1", 0), _Handler)
         self.lock = threading.Lock()
         self.connections = 0
         self.messages = []
         self.refused = set(refused)
+        self.codes = dict(codes or {})
+        self.slow = set(slow)
+        self.delay = delay
+        self.sender_code = sender_code  # ex. « 553 5.7.1 » : expéditeur refusé (réglage du relais faux)
 
     @property
     def port(self):
