@@ -20,6 +20,55 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- Profils : case « Saisir un rendez-vous sur un créneau libre » (constat d'audit DRO-03). Décochée, un profil en
+  Lecture ne fait que consulter les agendas (accueil, contrôle interne, remplaçant) : ni bouton « Nouveau
+  rendez-vous », ni lien sur les créneaux libres, et /gestion/reservations/nouveau/ répond 403 (GET et POST). Cochée
+  pour tous les profils existants, Lecteur de départ compris : rien ne change tant qu'on ne la décoche pas.
+- Réglages facultatifs `RESCO_PASSWORD_FORBIDDEN_WORDS` (mots interdits en plus dans les mots de passe),
+  `RESCO_EMAIL_CHANGE_ALERT_HOURS` (24 par défaut) et `RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS` (0 par défaut :
+  pas de blocage) : voir `docs/exploitation/configuration.md`.
+- `scripts/check_deploy.sh --relais [SECONDES]`, à lancer sur le serveur installé derrière un relais : vérifie que
+  les connexions reçues par nginx viennent bien de l'adresse déclarée comme relais (constat d'audit AUT-03).
+- `/sante` : clés d'information `ip_limit_reached_15min` (adresses qui ont atteint la limite des échecs de connexion)
+  et `password_only_enrollment_open` (comptes pour lesquels le mot de passe seul suffit encore à enregistrer un
+  téléphone). Elles ne changent pas `status`.
+
+### Sécurité
+
+- **Mots de passe des agents** (constat d'audit AUT-02) : refus des mots de passe d'une liste française (Richelieu,
+  CC BY 4.0) et des 100 000 mots de passe divulgués les plus fréquents (liste du NCSC, copie de SecLists), livrées
+  hors ligne dans `accounts/data/` (mentions : THIRD-PARTY-NOTICES.md §7.5) ; refus des mots du site (application,
+  établissement, service, responsable du traitement), des suites de clavier et des répétitions, et de tout mot de
+  passe qui CONTIENT le prénom, le nom ou la partie locale de l'adresse e-mail. Les mots de passe déjà enregistrés ne
+  sont pas touchés : la règle s'applique au prochain changement.
+- **Compteurs de connexion par adresse IP** (AUT-03) : seuls les échecs comptent (un essai réussi est rendu), un
+  appareil reconnu pour le compte saisi n'est pas compté, une adresse qui atteint la limite est inscrite au journal
+  (`ip_limit_reached`) et signalée par `/sante`. nginx : zone `resco_connexion` relevée de 10 à 30 envois par minute
+  (rafale de 20). Pas de liste d'adresses de la mairie ni de filtrage par réseau.
+- **Changement de téléphone et nouveaux codes de secours** (AUT-08) : les autres sessions de l'agent sont fermées ;
+  l'e-mail d'information le dit.
+- **Liens envoyés aux agents** (AUT-09) : réinitialisation du mot de passe valable 1 heure (3 jours avant),
+  activation du téléphone 24 heures, invitation 3 jours ; chaque sorte de lien a son propre jeton. Les liens de
+  réinitialisation et d'activation du téléphone envoyés avant la mise à jour ne fonctionnent plus (en demander un
+  nouveau) ; les invitations envoyées avant restent valables.
+- **Compte préparé sur le serveur** (AUT-10) : avec `createadmin` ou `resetmfa --mot-de-passe-suffit`, le mot de
+  passe seul suffit pour enregistrer le téléphone pendant 24 heures (7 et 3 jours avant) ; la période se ferme à la
+  première connexion complète, est inscrite au journal (`password_enrollment_opened`) et comptée par `/sante`.
+- **Cookies** (AUT-11) : en production et en recette, `__Host-resco_session` et `__Host-resco_csrf`. **Les agents
+  devront se reconnecter une fois** après la mise à jour (l'ancienne session n'est plus lue) ; un formulaire resté
+  ouvert pendant la mise à jour affiche « Formulaire expiré ».
+- **Adresse e-mail d'un agent changée par un tiers** (DRO-02) : avis à l'ancienne adresse (date, auteur, nouvelle
+  adresse masquée) ; alerte aux administrateurs (e-mail et journal, `email_change_then_reset`) si un lien de mot de
+  passe, d'invitation ou d'activation part, ou si la double authentification est réinitialisée, dans les 24 heures ;
+  blocage facultatif de ces envois pour tout autre qu'un administrateur.
+
+### Mise à jour
+
+- Deux migrations (`core`), à renuméroter à la réunion des chantiers : `0039_periode_mot_de_passe_seul_24_heures`
+  (données : périodes « mot de passe seul » déjà ouvertes ramenées à 24 heures ; retour arrière sans effet) et
+  `0040_profil_saisie_rendez_vous` (colonne `can_book` des profils, réversible).
+- Nouvelles empreintes des modèles nginx `resco-http.inc` et `resco-locations.inc` dans
+  `deploy/nginx/modeles-livres.sha256`.
 
 ## [1.4.2] - 2026-12-18
 
