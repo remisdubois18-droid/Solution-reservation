@@ -124,6 +124,22 @@ def tel_href(phone):
     return phone_href(phone)
 
 
+@register.simple_tag
+def error_summary_title(*parts):
+    """Titre du résumé des erreurs d'un formulaire, le même partout (audit DES-07 ; avant : « Un problème a été
+    détecté » ici, « Le formulaire contient N erreurs » sur le formulaire de réservation). Chaque argument est un
+    nombre d'erreurs ou une liste d'erreurs ; sans argument, une erreur."""
+    count = sum(part if isinstance(part, int) else len(part or ()) for part in parts) if parts else 1
+    count = max(count, 1)
+    return f"Le formulaire contient {count} erreur{'s' if count > 1 else ''}"
+
+
+@register.filter
+def form_error_count(form):
+    """Nombre d'erreurs d'un formulaire Django (erreurs de champ et erreurs générales)."""
+    return sum(len(errors) for errors in getattr(form, "errors", {}).values())
+
+
 @register.filter
 def capfirst_fr(value):
     text = str(value or "")
@@ -245,7 +261,7 @@ def staff_menu_rights(request):
 
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:
-        return {"profile_name": "", "agendas": False, "availability": False, "reports": False, "admin": False}
+        return {"profile_name": "", "agendas": False, "availability": False, "reports": False, "admin": False, "note": ""}
     profile = permissions.profile_of(user)
     return {
         "profile_name": profile.name,
@@ -255,16 +271,66 @@ def staff_menu_rights(request):
         "reports": permissions.can_view_reports(user),
         # Version 1.4.0 : « Administration » pour tout profil qui y a au moins un élément en Lecture.
         "admin": permissions.can_enter_administration(user),
+        "note": rights_note(user, profile),
     }
 
 
-@register.simple_tag
-def sees_only_own_agendas(user):
-    """Vrai si l'agent ne voit que les agendas qu'il gère (professeur limité à son agenda, réglage par défaut depuis
-    la version 0.3.4) : la note du menu ne lui parle pas alors des agendas de ses collègues (audit ux-agents#11)."""
+# Noms des éléments de l'administration dans la note du menu (même ordre que core.models.ADMIN_ELEMENTS).
+ADMIN_NOTE_NAMES = {
+    "teachers_admin": "les fiches des professeurs",
+    "accounts_admin": "les comptes des agents",
+    "settings_admin": "les réglages du site",
+    "privacy_admin": "les données personnelles des familles",
+}
+
+
+def rights_note(user, profile):
+    """Note sous le menu de l'espace agents : ce que le profil réel du compte permet (audit DES-04 ; avant, elle
+    suivait l'ancien rôle et disait au DPO, sans agenda, qu'il pouvait saisir un rendez-vous). Elle décrit, elle
+    n'autorise rien : chaque page revérifie les droits."""
     from core import permissions  # import local : core.permissions importe les modèles
 
-    return permissions.visible_teacher_ids(user) <= permissions.managed_teacher_ids(user)
+    if permissions.is_admin(user):
+        return "Vous avez tous les droits\u00a0: agendas, disponibilités et administration."
+    level = profile.Level
+    own = profile.agendas == profile.Agendas.OWN
+    plans = profile.availability == level.WRITE
+    sentences = []
+    if profile.bookings == level.NONE:
+        sentences.append("Vous n'avez pas accès aux agendas.")
+    elif profile.bookings == level.READ:
+        sentences.append(
+            "Vous consultez les agendas et pouvez enregistrer un rendez-vous sur un créneau libre."
+            + (" Vous réglez aussi les disponibilités." if plans else "")
+        )
+    elif own:
+        alone = permissions.visible_teacher_ids(user) <= permissions.managed_teacher_ids(user)
+        sentences.append(
+            ("Vous voyez et gérez votre agenda." if plans else "Vous gérez les rendez-vous de votre agenda.")
+            if alone
+            else (
+                ("Vous gérez votre agenda." if plans else "Vous gérez les rendez-vous de votre agenda.")
+                + " Dans ceux de vos collègues, vous pouvez consulter et enregistrer un rendez-vous sur un créneau "
+                "libre."
+            )
+        )
+    else:
+        sentences.append(
+            "Vous gérez les rendez-vous"
+            + (" et les disponibilités" if plans else "")
+            + " des agendas qui vous sont confiés."
+        )
+    writes = [name for field, name in ADMIN_NOTE_NAMES.items() if getattr(profile, field) == level.WRITE]
+    reads = [name for field, name in ADMIN_NOTE_NAMES.items() if getattr(profile, field) == level.READ]
+    if writes:
+        sentences.append(f"Administration\u00a0: vous modifiez {_and_list(writes)}.")
+    if reads:
+        sentences.append(f"Administration\u00a0: vous consultez {_and_list(reads)}.")
+    return " ".join(sentences)
+
+
+def _and_list(names):
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} et {names[-1]}"
 
 
 # ---------------------------------------------------------------------------

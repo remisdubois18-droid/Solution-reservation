@@ -51,7 +51,7 @@ de l'application.
         {% include "accounts/_field.html" with field=form.code %}
         <div class="button-row">
           <button class="button" type="submit">Générer 10 nouveaux codes</button>
-          <a class="button secondary" href="{% url 'staff:home' %}">Annuler</a>
+          <a class="button secondary" href="{% url 'staff:home' %}">Revenir sans enregistrer</a>
         </div>
       </form>
     {% endif %}

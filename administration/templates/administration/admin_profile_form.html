@@ -39,7 +39,7 @@ masque quand la case est cochée (attribut data-hidden-for-admin).
         </section>
         <section class="form-section" aria-labelledby="profile-elements-title">
           <h2 id="profile-elements-title">Administration, élément par élément</h2>
-          <p class="form-note">Les profils, les comptes d'administrateur et de DPO, les textes du site, la sécurité des connexions et «&nbsp;Voir comme&nbsp;» restent à l'administrateur.</p>
+          <p class="form-note">Les profils, les comptes d'administrateur et de délégué à la protection des données (DPO), les textes du site, la sécurité des connexions et «&nbsp;Voir comme&nbsp;» restent à l'administrateur.</p>
           {% include "administration/admin_field.html" with field=form.teachers_admin %}
           {% include "administration/admin_field.html" with field=form.accounts_admin %}
           {% include "administration/admin_field.html" with field=form.settings_admin %}
@@ -49,7 +49,7 @@ masque quand la case est cochée (attribut data-hidden-for-admin).
       <p class="form-note">Quels agendas la personne voit&nbsp;: dans la fiche de chaque compte («&nbsp;Agendas&nbsp;»).{% if profile and form.accounts %} Enregistrer change aussitôt les droits des {{ form.accounts }} compte{{ form.accounts|pluralize }} de ce profil.{% endif %}</p>
       <div class="button-row">
         <button class="button" type="submit">{% if profile %}Enregistrer le profil{% else %}Créer le profil{% endif %}</button>
-        <a class="button secondary" href="{% url 'administration:roles' %}">Annuler</a>
+        <a class="button secondary" href="{% url 'administration:roles' %}">Revenir sans enregistrer</a>
       </div>
     </form>
 

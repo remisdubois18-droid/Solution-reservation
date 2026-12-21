@@ -401,7 +401,7 @@ le profil DPO (aucun compte ne l'a au départ) :
 
 | Profil | En bref |
 |---|---|
-| **Administrateur** | Tous les droits, y compris ce qui n'est qu'à lui : profils, comptes d'administrateur et de DPO, textes du site, sécurité des connexions, « Voir comme », export complet. |
+| **Administrateur** | Tous les droits, y compris ce qui n'est qu'à lui : profils, comptes d'administrateur et de délégué à la protection des données (DPO), textes du site, sécurité des connexions, « Voir comme », export complet. |
 | **Gestionnaire** | Tous les agendas (rendez-vous, disponibilités, rapports), les professeurs (ajouter, modifier, retirer, supprimer), les comptes des agents (créer, modifier, désactiver, supprimer, aider) et les réglages du site, e-mails et adresses bloquées. Il voit les comptes d'administrateur et de DPO sans pouvoir y toucher, ne touche pas à son propre compte et ne donne jamais un profil qui a plus de droits que le sien. Ni textes du site, ni profils, ni données personnelles. |
 | **Professeur** | Modifie son agenda ; consulte ceux de ses collègues, tous ou ceux choisis dans son compte, et peut y réserver un créneau libre. |
 | **Lecteur** | Consulte tout en lecture (agendas, statistiques, fiches des professeurs) et peut réserver un créneau libre. |
@@ -447,12 +447,13 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 **Rendez-vous des familles**
 
-- Aucun accès : Ni agenda, ni liste des rendez-vous, ni disponibilités : la personne ne travaille que dans l'administration (par exemple le DPO).
+- Aucun accès : Ni agenda, ni liste des rendez-vous, ni disponibilités : la personne ne travaille que dans l'administration (par exemple le délégué à la protection des données, ou DPO).
 - Lecture : Voir les rendez-vous (agenda, liste, fiche) et réserver un créneau libre, comme le ferait une famille.
 - Modification : En plus : modifier, déplacer, annuler un rendez-vous et noter la présence.
 
 **Disponibilités**
 
+- Aucun accès : Seulement quand « Rendez-vous des familles » est en Aucun accès : sans agenda, pas de disponibilités.
 - Lecture : Voir les créneaux libres, les fermetures et les créneaux personnels dans l'agenda.
 - Modification : En plus : ajouter, modifier, supprimer les horaires habituels, les créneaux ponctuels ou prioritaires, les fermetures, la durée des rendez-vous et les créneaux personnels.
 
@@ -488,7 +489,7 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 - Aucun accès : L'onglet Comptes de l'administration n'apparaît pas.
 - Lecture : Voir la liste et la fiche des comptes, et la page Profils, sans rien modifier.
-- Modification : En plus : créer, modifier, désactiver et supprimer les comptes dont le profil n'a pas plus de droits que le sien, et les aider (invitation, mot de passe, double authentification, déblocage). Jamais les comptes d'administrateur ou de DPO, ni le sien.
+- Modification : En plus : créer, modifier, désactiver et supprimer les comptes dont le profil n'a pas plus de droits que le sien, et les aider (invitation, mot de passe, double authentification, déblocage). Jamais les comptes d'administrateur ou de délégué à la protection des données (DPO), ni le sien.
 
 **Réglages du site**
 
@@ -500,17 +501,17 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 - Aucun accès : Le journal des consultations et les pages sur les données personnelles n'apparaissent pas.
 - Lecture : Voir le journal des consultations, la conservation des données et les informations aux familles.
-- Modification : En plus : les demandes des familles (copie, effacement), la fiche d'un inscrit, l'anonymisation, les durées de conservation et la page Confidentialité. Demande aussi « Toutes » les coordonnées.
+- Modification : En plus : les demandes des familles (copie, effacement), la fiche d'un inscrit, l'anonymisation (effacer le nom et les coordonnées), les durées de conservation et la page Confidentialité. Demande aussi « Toutes » les coordonnées.
 
 **Administrateur (tous les droits)**
 
-- Oui : Tous les droits sur tous les agendas et toute l'administration, plus ce qui n'est qu'à l'administrateur : profils, comptes d'administrateur et de DPO, textes du site, sécurité des connexions, journal de sécurité, « Voir comme », export complet. Seules les coordonnées des familles se choisissent.
+- Oui : Tous les droits sur tous les agendas et toute l'administration, plus ce qui n'est qu'à l'administrateur : profils, comptes d'administrateur et de délégué à la protection des données (DPO), textes du site, sécurité des connexions, journal de sécurité, « Voir comme », export complet. Seules les coordonnées des familles se choisissent.
 - Non : L'administration suit les quatre réglages ci-dessus.
 
 **Pour tous les comptes**
 
 - Chaque compte voit les agendas choisis dans sa fiche (« Tous les agendas » ou une liste) ; un compte relié à un professeur voit toujours son agenda.
-- Effacer les données d'une famille demande « Données personnelles » en Modification avec « Toutes » les coordonnées (DPO, administrateur) ; l'export complet des données est réservé à l'administrateur qui a « Toutes » les coordonnées.
+- Effacer les données d'une famille demande « Données personnelles » en Modification avec « Toutes » les coordonnées (délégué à la protection des données ou DPO, administrateur) ; l'export complet des données est réservé à l'administrateur qui a « Toutes » les coordonnées.
 - Modifier les textes du site demande en plus la case « Modifier les textes du site » dans la fiche d'un compte d'administrateur.
 - Un compte qui gère les comptes des agents ne donne jamais un profil qui a plus de droits que le sien.
 - Chacun change son mot de passe (compte local), sa double authentification et ferme ses sessions. Un compte dont le profil modifie « Le sien » règle les e-mails reçus pour son agenda (Mes notifications).
@@ -753,8 +754,8 @@ l'annuaire reste en panne longtemps.
 1. Ouvrez la fiche du compte, **« Changer le mode de connexion »**, puis **« Repasser en compte local »** : cliquez
    sur **« Repasser en local… »**.
 2. Lisez « Avant de confirmer », puis cliquez sur **« Repasser en compte local »**.
-3. Message : « Le compte de … n'est plus relié à l'annuaire : c'est de nouveau un compte local. Une invitation a été
-   mise en file d'envoi […] ».
+3. Message : « Le compte de … n'est plus relié à l'annuaire : c'est de nouveau un compte local. Une invitation part
+   dans quelques minutes […] ».
 
 Ce qui change : le lien avec l'entrée de l'annuaire est effacé ; la personne reçoit une **invitation** pour choisir un
 mot de passe propre à l'application ; d'ici là, elle ne peut pas se connecter. Sa double authentification est

@@ -76,7 +76,7 @@ class CreateTests(OidcAdminTestCase):
         self.assertRedirects(response, url("users"), fetch_redirect_response=False)
         # Même nom que la fiche du compte (« Invitation en attente », « Renvoyer l'invitation »).
         [text] = [str(message) for message in response.wsgi_request._messages]
-        self.assertIn("Une invitation a été mise en file d'envoi à nouveau.prof@example.invalid", text)
+        self.assertIn("Une invitation part dans quelques minutes à nouveau.prof@example.invalid", text)
         self.assertNotIn("e-mail d'activation", text)
         account = StaffUser.objects.get(email="nouveau.prof@example.invalid")
         self.assertEqual((account.auth_source, account.external_id), (Source.OIDC, PINNED))

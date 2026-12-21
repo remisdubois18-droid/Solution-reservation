@@ -32,10 +32,15 @@
   };
   var roleGroups = document.querySelectorAll('[data-visible-for]');
   if (roleSelect && roleGroups.length) {
+    var optionalMarks = document.querySelectorAll('[data-optional-unless-role]');
     var updateRoleGroups = function () {
       Array.prototype.forEach.call(roleGroups, function (group) {
         var roles = group.getAttribute('data-visible-for').split(' ');
         group.classList.toggle('hidden', roles.indexOf(roleOf()) === -1);
+      });
+      // Audit UTI-03 : « (facultatif) » disparaît quand le profil choisi rend le champ obligatoire.
+      Array.prototype.forEach.call(optionalMarks, function (mark) {
+        mark.hidden = mark.getAttribute('data-optional-unless-role') === roleOf();
       });
     };
     roleSelect.addEventListener('change', updateRoleGroups);
@@ -256,7 +261,7 @@
   // --- Quitter une page de réglages sans enregistrer ----------------------------------------
   // Formulaire [data-unsaved-guard] : la saisie est comparée à celle du chargement ([data-unsaved] : la page revient
   // avec des erreurs, rien n'est enregistré). S'il y a des modifications, les liens [data-leave-guard] (« Tous les
-  // réglages », « Annuler ») ouvrent une fenêtre : enregistrer, quitter sans enregistrer ou rester ; toute autre
+  // réglages », « Revenir sans enregistrer ») ouvrent une fenêtre : enregistrer, quitter sans enregistrer ou rester ; toute autre
   // sortie de la page (onglets, retour du navigateur) déclenche l'avertissement du navigateur. Sans script, les
   // liens restent de simples liens.
   var guarded = document.querySelector('form[data-unsaved-guard]');

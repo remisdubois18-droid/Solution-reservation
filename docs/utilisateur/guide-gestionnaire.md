@@ -119,7 +119,7 @@ compté dans « Non annulés ». Pour **empêcher ces adresses de réserver à n
 
 ### Noter la présence
 
-Après le rendez-vous, ouvrez-le et choisissez **« Honoré »** ou **« Absent »**. Les rendez-vous passés non renseignés
+Après le rendez-vous, ouvrez-le et choisissez **« Venu »** ou **« Absent »**. Les rendez-vous passés non renseignés
 apparaissent avec le statut **« À renseigner »** : parcourez-les régulièrement (filtre « Statut » de la liste) pour
 garder des taux de présence fiables dans les rapports.
 
@@ -127,10 +127,11 @@ garder des taux de présence fiables dans les rapports.
 
 Ouvrez le rendez-vous, rubrique **« Lien personnel de la famille »** :
 
-- **« Révoquer le lien personnel »** : l'ancien lien (dans l'e-mail de confirmation) ne fonctionne plus. Cochez
-  l'option d'envoi pour que la famille reçoive **un nouveau lien** par e-mail.
-- Si le lien est déjà révoqué : **« Envoyer un nouveau lien »**.
-- Un lien révoqué **sans** nouvel envoi le reste : un déplacement ou une annulation ne le recrée pas. La famille est
+- **« Envoyer un nouveau lien à la famille »** (la famille a perdu son e-mail, par exemple) : en un clic, l'ancien
+  lien (dans l'e-mail de confirmation) ne fonctionne plus et la famille reçoit **un nouveau lien** par e-mail.
+- **« Désactiver le lien sans en envoyer »** (lien transmis à une mauvaise personne, adresse de la famille à
+  corriger) : l'ancien lien ne fonctionne plus et rien n'est envoyé.
+- Un lien désactivé **sans** nouvel envoi le reste : un déplacement ou une annulation ne le recrée pas. La famille est
   prévenue sans lien (l'e-mail l'invite à contacter le conservatoire) ; une réservation en attente de confirmation ne
   reçoit rien. Envoyez un nouveau lien quand la situation est réglée.
 
@@ -309,7 +310,7 @@ C'est la situation la plus délicate, car elle touche des familles réelles. Ava
 
    **Chacun de ces deux boutons enregistre la fermeture tout de suite** : il n'y a pas d'autre étape. « Fermer ET
    annuler… » annule aussitôt les rendez-vous et envoie les e-mails aux familles. Pour revenir en arrière avant de
-   choisir : **« Modifier la période ou le motif »**, ou **« Annuler, ne rien enregistrer »**. Si aucun rendez-vous
+   choisir : **« Modifier la période ou le motif »**, ou **« Revenir sans enregistrer »**. Si aucun rendez-vous
    n'est concerné, un seul bouton s'affiche : **« Enregistrer la fermeture »**.
 
 Si la liste a changé entre-temps (une famille a réservé ou annulé), le site vous le dit et n'enregistre rien tant que

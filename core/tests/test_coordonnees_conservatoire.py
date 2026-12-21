@@ -177,7 +177,7 @@ class LienPersonnelTests(ContactAssertions, TestCase):
                 set_contact(**config)
                 response = self.client.get(reverse("personal:open", kwargs={"token": "x" * 43}))
                 self.assertEqual(response.status_code, 404)
-                self.assert_contact_block(response.content.decode(), "Si vous avez besoin d'aide", config)
+                self.assert_contact_block(response.content.decode(), "Si cela ne marche toujours pas", config)
 
     def test_mon_rendez_vous(self):
         self.client.get(reverse("personal:open", kwargs={"token": self.token}))

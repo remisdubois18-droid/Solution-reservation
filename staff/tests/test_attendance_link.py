@@ -23,7 +23,7 @@ class AttendanceTests(ActionTestCase):
         self.assertEqual(b.version, 2)
         event = b.events.get(action=BookingEvent.Action.ATTENDANCE)
         self.assertEqual(event.changes, {"avant": "confirmed", "après": "attended"})
-        self.assertIn("Honoré", self.messages_of(response)[0])
+        self.assertIn("Venu", self.messages_of(response)[0])
 
     def test_absent_puis_remise_a_renseigner(self):
         self.mark("absent")
@@ -118,7 +118,7 @@ class LinkTests(ActionTestCase):
         before = self.snapshot(self.b)
         response = self.client.get(self.url("staff:booking_link", self.b.pk))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Révoquer le lien personnel")
+        self.assertContains(response, "Désactiver le lien sans en envoyer")
         self.assertContains(response, "Envoyer un nouveau lien à la famille")
         self.assertNotRegex(self.html(response), r'name="nouveau_lien"[^>]*\bchecked\b')
         self.assertUnchanged(self.b, before)
@@ -131,7 +131,7 @@ class LinkTests(ActionTestCase):
         self.assertFalse(PersonalLink.objects.filter(booking=self.b, revoked_at__isnull=True).exists())
         self.assertFalse(OutboundEmail.objects.filter(booking=self.b, kind="family_new_link").exists())
         self.assertTrue(self.refresh(self.b).events.filter(action=BookingEvent.Action.LINK_REVOKED).exists())
-        self.assertIn("révoqué", self.messages_of(response)[0])
+        self.assertIn("désactivé", self.messages_of(response)[0])
 
     def test_revocation_avec_nouveau_lien_envoye_a_la_famille(self):
         response = self.post("staff:booking_link", self.b, nouveau_lien="on")

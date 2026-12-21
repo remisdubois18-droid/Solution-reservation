@@ -17,7 +17,7 @@ class HomeAccessTests(PersonalTestCase):
         response = self.client.get(reverse("personal:home"))
         self.assertEqual(response.status_code, 403)
         self.assertContains(response, "Ouvrez votre lien personnel", status_code=403)
-        self.assertContains(response, "cookies", status_code=403)
+        self.assertContains(response, "Rouvrez le lien de votre e-mail", status_code=403)
         html = response.content.decode()
         for secret in ("Martin", "Léa", "Violon", self.booking.reference):
             self.assertNotIn(secret, html)
@@ -181,7 +181,7 @@ class HomeContentTests(PersonalTestCase):
             ends_at=timeutils.now() - dt.timedelta(days=1, minutes=30),
         )
         response = self.client.get(reverse("personal:home"))
-        self.assertContains(response, "Honoré")
+        self.assertContains(response, "Venu")
         self.assertContains(response, "Ce rendez-vous est passé")
 
     def test_professeur_desactive_ne_permet_plus_de_deplacer(self):

@@ -191,10 +191,10 @@ class AperçuTests(ReportsTestCase):
     def test_par_statut(self):
         rows, _ = self.rows(self.preview(dim1="status"))
         self.assertEqual(
-            {label: row["value"] for label, row in rows.items()}, {"À renseigner": 1, "Honoré": 6, "Absent": 3}
+            {label: row["value"] for label, row in rows.items()}, {"À renseigner": 1, "Venu": 6, "Absent": 3}
         )
         # Ordre du cycle de vie, pas ordre alphabétique.
-        self.assertEqual(list(rows), ["À renseigner", "Honoré", "Absent"])
+        self.assertEqual(list(rows), ["À renseigner", "Venu", "Absent"])
 
     def test_statut_annule_choisi_explicitement(self):
         rows, _ = self.rows(self.preview(dim1="status", statuts=["cancelled"]))
@@ -383,7 +383,7 @@ class ExportCsvTests(ReportsTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
         lines = csv_lines(response)
-        self.assertEqual(lines[0], ["Mois", "Professeur", "Taux de présence (%)", "Honorés", "Absents"])
+        self.assertEqual(lines[0], ["Mois", "Professeur", "Taux de présence (%)", "Venus", "Absents"])
         self.assertEqual(lines[1], ["mars 2026", "Alice Martin", "66,7", "4", "2"])
         self.assertEqual(lines[-1][0], "Total")
         self.assertEqual(lines[-1][2], "66,7")

@@ -61,7 +61,8 @@ class BlockedEmailForm(AccessibleFormMixin, forms.Form):
         label="Adresse e-mail ou domaine",
         max_length=254,
         help_text="Une adresse (nom@exemple.fr\u00a0: ses variantes nom+1@exemple.fr sont bloquées aussi) "
-        "ou un domaine (exemple.fr\u00a0: ses sous-domaines sont bloqués aussi).",
+        "ou un domaine, c'est-à-dire la partie après «\u00a0@\u00a0» (exemple.fr\u00a0: ses sous-domaines sont bloqués "
+        "aussi).",
         error_messages={"required": "Indiquez l'adresse ou le domaine à bloquer."},
         widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
     )

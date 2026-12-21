@@ -50,7 +50,7 @@
       {% if form.scope %}{% include "administration/availability_field.html" with field=form.scope %}{% endif %}
       <div class="button-row">
         <button class="button" type="submit">{% if adding %}Ajouter ces créneaux{% else %}Enregistrer les modifications{% endif %}</button>
-        <a class="button secondary" href="{{ back_url }}">Annuler</a>
+        <a class="button secondary" href="{{ back_url }}">Revenir sans enregistrer</a>
       </div>
     </form>
   </section>

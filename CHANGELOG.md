@@ -21,6 +21,36 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
 
+### Modifié
+
+- Écrans et mots de l'espace agents (audit du 21/12/2026, chantier 23). **Une migration, réversible, sans
+  réécriture de données** (`core 0039` : libellés seulement).
+  - Page Profils : « Aucun accès » au lieu de « none » pour les disponibilités d'un profil sans agenda (DPO) ; un
+    essai échoue si une valeur possible d'un réglage n'a pas de libellé (DES-03).
+  - La note sous le menu de gauche décrit le profil réel (agendas, disponibilités, éléments de l'administration),
+    plus l'ancien rôle ; l'état vide de « À traiter » cite les tâches que les droits permettent (DES-04).
+  - « Annuler » est réservé à l'annulation d'un rendez-vous ou d'un envoi : on quitte un formulaire par « Revenir
+    sans enregistrer », une fenêtre par « Fermer » (DES-05).
+  - Réservations : les listes des filtres gardent au moins 13 em (libellés non coupés à 1440 px) ; tri « Plus ancien
+    d'abord » / « Plus récent d'abord » ; plus de second titre « Les réservations » (DES-06, DES-07).
+  - Une seule formule de résumé d'erreurs partout, familles comprises : « Le formulaire contient N erreur(s) » ;
+    le lien « Réserver » de l'en-tête des agents devient « Voir le site public », dans « Mon compte » (DES-07).
+  - Fiche d'un rendez-vous : actions sous le titre, libellés et valeurs sur 40 rem au plus, historique en dernier
+    (DES-10).
+  - Lien personnel : bouton direct « Envoyer un nouveau lien à la famille » sur la fiche (l'ancien lien est
+    désactivé) ; « Désactiver le lien sans en envoyer » en action secondaire ; la page cite « la famille a perdu son
+    e-mail ». Mêmes droits, même version, même limite de débit (UTI-02).
+  - « Créer un compte » : « (facultatif) » disparaît du professeur associé avec un profil Professeur ; lien
+    « Nouveau professeur ? Ajoutez-le dans Professeurs » et phrase dans le message d'erreur (UTI-03).
+  - Mots : « Venu » au lieu de « Honoré » (bouton de présence, filtres, rapports), « rendez-vous » au lieu de
+    « RDV », « Désactiver » au lieu de « Révoquer », sigle DPO développé, « anonymiser » et « domaine » expliqués,
+    « part dans quelques minutes » au lieu de « mise en file d'envoi » ; familles : plus de « cookies » ni de
+    « révoqué », « Rouvrez le lien de votre e-mail » puis les coordonnées du conservatoire (UTI-04).
+  - Téléphone : les rubriques du menu des agents passent à la ligne au lieu d'être coupées ; dans l'agenda, les
+    boutons d'action passent sous la liste des jours (UTI-06). Recouvrement avec le chantier 19 (ACC-03, en-tête à
+    200 %) : ce chantier ne touche ni l'en-tête ni sa taille de texte.
+  - Guides (administrateur, gestionnaire, professeur) mis à jour.
+
 ## [1.4.2] - 2026-12-18
 
 > Choix du propriétaire : le DPO n'a pas besoin de l'agenda, des réservations, des rapports ni du journal de

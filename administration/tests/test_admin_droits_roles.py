@@ -25,6 +25,12 @@ from core.services import categories
 from core.tests.factories import make_user
 
 Role, Scope = StaffUser.Role, StaffUser.ContactsScope
+
+
+def label_of(field, profile):
+    return roles.ELEMENTS_BY_FIELD[field].label(getattr(profile, field))
+
+
 GUIDE = settings.BASE_DIR / "docs" / "utilisateur" / "guide-administrateur.md"
 
 
@@ -161,3 +167,25 @@ class TableMatchesRulesTests(TestCase):
         self.assertEqual(label["bookings"].label(defaults["reader"].bookings), "Lecture")
         self.assertEqual(label["agendas"].label(defaults["professor"].agendas), "Le sien")
         self.assertEqual(label["reports"].label(defaults["manager"].reports), "Modification")
+
+    def test_chaque_valeur_possible_a_un_libelle(self):
+        """Audit DES-03 : la page Profils affichait « none » (valeur brute) pour les disponibilités du DPO. Chaque
+        valeur que la base peut contenir pour un réglage doit avoir son libellé court."""
+        for element in roles.ELEMENTS:
+            field = Profile._meta.get_field(element.field)
+            values = [value for value, _label in field.choices] if field.choices else [True, False]
+            known = {value for value, _short, _text in element.meanings}
+            for value in values:
+                with self.subTest(element=element.field, value=value):
+                    self.assertIn(value, known)
+                    self.assertNotEqual(element.label(value), value)
+        dpo = Profile.objects.get(code="dpo")
+        self.assertEqual(label_of("availability", dpo), "Aucun accès")
+
+    def test_page_profils_sans_valeur_brute(self):
+        admin = make_user(role=Role.ADMIN, contacts="all")
+        page = html.unescape(login(Client(), admin).get(url("roles")).content.decode())
+        cells = re.findall(r"<td[^>]*>(.*?)</td>", page, re.S)
+        self.assertTrue(cells)
+        for raw in ("none", "read", "write", "seen", "own", "True", "False"):
+            self.assertNotIn(raw, [re.sub(r"<[^>]+>", "", cell).strip() for cell in cells])

@@ -1289,8 +1289,10 @@ input[type=color] {
 }
 .filter-bar .field {
   margin:0;
-  flex:1;
-  min-width:130px;
+  flex:1 1 13em;
+  /* Audit DES-06 : à 1440 px, les listes tombaient à 128 px et coupaient leurs libellés (« Tous les profe ») ; elles
+     gardent au moins 13 em et passent à la ligne suivante plutôt que de rétrécir. */
+  min-width:min(13em,100%);
 }
 .filter-bar .field.narrow {
   flex:0 1 146px;
@@ -3996,5 +3998,14 @@ kbd {
   .reminder-window,
   .reminder-menu {
     display:none!important;
+  }
+}
+/* Menu des agents en largeur tablette et téléphone (audit UTI-06) : les rubriques passent à la ligne au lieu de défiler
+   de côté (à 390 px, « Rapports » était coupé et « Mes notifications » caché, sans signe visible). Le chantier ACC-03
+   (en-tête à 200 %) touche l'en-tête, pas ce menu. */
+@media(max-width:1000px) {
+  .side-nav {
+    flex-wrap:wrap;
+    overflow:visible;
   }
 }

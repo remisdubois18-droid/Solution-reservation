@@ -3,6 +3,7 @@
 <a href="{% url 'accounts:mfa_change_phone' %}" class="account-link">{% icon "phone" %}<span>Changer de téléphone</span></a>
 <a href="{% url 'accounts:my_sessions' %}" class="account-link">{% icon "screen" %}<span>Mes sessions</span></a>
 <a href="{% url 'staff:agenda_display' %}" class="account-link">{% icon "calendar" %}<span>Personnaliser mon agenda</span></a>
+<a href="{% url 'public:home' %}" class="account-link">{% icon "eye" %}<span>Voir le site public</span></a>
 {% if request.user.is_local %}
   <a href="{% url 'accounts:password_change' %}" class="account-link">{% icon "lock" %}<span>Modifier mon mot de passe</span></a>
 {% endif %}

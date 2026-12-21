@@ -30,7 +30,7 @@ FIELD_LABELS = {
 # Valeurs de la réponse à la question d'un créneau prioritaire, écrites en clair dans l'historique.
 ANSWER_LABELS = {"yes": "Oui", "no": "Non", "": "non renseignée"}
 # Libellés d'un statut enregistré (la valeur « confirmed » remise après une présence = « À renseigner »).
-ATTENDANCE_LABELS = {"confirmed": "À renseigner", "attended": "Honoré", "absent": "Absent"}
+ATTENDANCE_LABELS = {"confirmed": "À renseigner", "attended": "Venu", "absent": "Absent"}
 # Statut écrit dans la case de la vue Semaine, où la place manque (relecture 1 du constat ui-accessibilite#10) :
 # « En attente de confirmation » y était coupé (« En attente de co… »). Le libellé complet reste dans l'info-bulle,
 # le nom lu par les lecteurs d'écran, la vue Liste, la liste des réservations et le détail.

@@ -25,7 +25,7 @@ STATUS_ORDER = ["confirmed", UNRECORDED, "attended", "absent", "cancelled"]
 STATUS_LABELS = {
     "confirmed": "À venir",
     UNRECORDED: "À renseigner",
-    "attended": "Honoré",
+    "attended": "Venu",
     "absent": "Absent",
     "cancelled": "Annulé",
 }

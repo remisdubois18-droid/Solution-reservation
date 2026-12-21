@@ -1671,3 +1671,25 @@ a.agenda-event.agenda-free-slot:hover {
 .repeat-fields {
   margin-top:12px;
 }
+
+/* Fiche d'un rendez-vous (audit DES-10) : sur un écran de 1440 px, chaque valeur était à 1 000 px de son libellé. La
+   liste garde au plus 40 rem (640 px) ; les actions sont sous le titre (booking_detail.html). */
+.summary-list.booking-summary,
+.button-row.booking-summary {
+  max-width:40rem;
+}
+.detail-actions.detail-actions-top {
+  margin-top:8px;
+}
+/* Boutons d'action de l'agenda déplacés sous la liste des jours sur téléphone (agenda.js, audit UTI-06). */
+.agenda-actions-slot:empty {
+  display:none;
+}
+.agenda-actions-slot {
+  padding:12px 20px 18px;
+}
+.agenda-actions-slot .agenda-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}

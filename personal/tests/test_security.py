@@ -331,7 +331,7 @@ class ContactInformationTests(PersonalTestCase):
         response = client.get(reverse("personal:open", kwargs={"token": "n" * 43}))
         # Aucun moyen de contact renseigné : une phrase qui ne promet rien, sans lien vide (resco/_contact.html).
         self.assertContains(
-            response, "Si vous avez besoin d'aide, adressez-vous directement au conservatoire.", status_code=404
+            response, "Si cela ne marche toujours pas, adressez-vous directement au conservatoire.", status_code=404
         )
         self.assertNotContains(response, "contactez le conservatoire", status_code=404)
         self.assertNotContains(response, "mailto:", status_code=404)

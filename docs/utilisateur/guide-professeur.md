@@ -301,7 +301,7 @@ Chaque professeur a sa couleur (vous pouvez choisir à la place une couleur par 
 de votre agenda », plus bas). Deux rendez-vous à la même heure chez deux professeurs s'affichent côte à côte :
 aucun ne cache l'autre. Le nom du professeur n'est écrit dans les cases qu'en vue **« Tous les professeurs »** (quand
 plusieurs agendas sont affichés ensemble) ; dans l'agenda d'un seul professeur, il serait répété partout. Le statut de chaque rendez-vous est écrit en toutes lettres (pas seulement par la couleur) :
-à venir, annulé, honoré, absent, ou **« À renseigner »** quand un rendez-vous est passé et que la présence n'est pas
+à venir, annulé, venu, absent, ou **« À renseigner »** quand un rendez-vous est passé et que la présence n'est pas
 notée.
 
 Dans la vue **« Semaine »**, la première ligne d'un rendez-vous donne l'heure de début et le statut. L'heure de fin
@@ -488,7 +488,7 @@ collègues gardent leur propre affichage, et rien ne change pour les familles.
 
 | Vous pouvez choisir… | Comment |
 |---|---|
-| La couleur des rendez-vous | **« La couleur de chaque professeur »** (au départ) ou **« Une couleur par statut du rendez-vous »** : à venir, en attente de confirmation, à renseigner, honoré, absent, annulé, chacun avec sa couleur (des couleurs claires sont proposées, changez celles que vous voulez). Changer la couleur d'un statut choisit aussi « Une couleur par statut du rendez-vous » ; si votre navigateur ne le fait pas, un message vous le rappelle après l'enregistrement. |
+| La couleur des rendez-vous | **« La couleur de chaque professeur »** (au départ) ou **« Une couleur par statut du rendez-vous »** : à venir, en attente de confirmation, à renseigner, venu, absent, annulé, chacun avec sa couleur (des couleurs claires sont proposées, changez celles que vous voulez). Changer la couleur d'un statut choisit aussi « Une couleur par statut du rendez-vous » ; si votre navigateur ne le fait pas, un message vous le rappelle après l'enregistrement. |
 | La couleur des autres cases | Créneau libre, créneau prioritaire libre, créneau personnel, heures fermées : cochez **« Utiliser ma couleur »** et choisissez-la. Sans cette case, la case garde son apparence de départ. Même avec une couleur foncée, les bordures en tirets (créneau libre) ou en pointillés (créneau personnel) restent visibles. Choisir une couleur coche aussi « Utiliser ma couleur » ; si votre navigateur ne le fait pas, un message vous dit après l'enregistrement que la couleur choisie n'est pas utilisée. |
 | Ce qui est écrit dans les cases | Heure, nom de l'élève, instrument, statut, mention « Prioritaire » et réponse à la question, nom du professeur (proposé seulement si vous pouvez afficher plusieurs agendas ensemble ; décoché, seule la couleur de chaque professeur le distingue dans la grille, et la vue « Liste » ne l'écrit pas), titre d'un créneau personnel : décochez ce que vous ne voulez pas voir. |
 | Les heures de la grille | De 08:00 à 19:00 au départ ; par exemple de 13:00 à 21:00 si vous recevez l'après-midi. Vos créneaux libres et vos heures fermées en dehors de ces heures ne sont alors pas dessinés dans la grille : une phrase sous le titre de l'agenda les nomme (« 16 créneaux libres en dehors de vos heures… »), avec le lien **« Afficher toutes les heures »** (puis **« Revenir à vos heures »**). Un rendez-vous ou un créneau personnel en dehors de vos heures agrandit toujours la grille. Avec 08:00 – 19:00, la grille s'agrandit pour tout montrer, comme au départ. La vue « Liste » et le téléphone, qui n'ont pas de grille, montrent toujours toutes les heures. |
@@ -506,7 +506,7 @@ Ce qui reste toujours vrai, quels que soient vos choix :
 - **Le texte reste lisible** : il s'écrit de lui-même en blanc ou en foncé selon la couleur choisie.
 - **La couleur n'est jamais le seul repère** : les mots « Libre », « Fermé », « Bloqué », « Note », les bordures en
   tirets ou en pointillés et les motifs restent. Si vous masquez le statut, une petite icône le remplace dans chaque
-  case (horloge : à venir ; enveloppe : en attente ; point d'interrogation : à renseigner ; coche : honoré ; croix :
+  case (horloge : à venir ; enveloppe : en attente ; point d'interrogation : à renseigner ; coche : venu ; croix :
   absent ; calendrier barré d'une croix : annulé), expliquée sous la grille. Chacune ne sert qu'à ce statut : le
   crayon reste celui d'une « Note », le cercle barré celui de « Fermé ».
 - **Rien n'est caché** : une information que vous ne faites pas écrire dans la case reste dans le détail (cliquez sur
@@ -676,13 +676,14 @@ L'annulation est **définitive** : pour rétablir le rendez-vous, il faut en sai
 
 ### Noter la présence
 
-Une fois le rendez-vous commencé, le détail propose **« Honoré »** ou **« Absent »**. Vous pouvez revenir en arrière
+Une fois le rendez-vous commencé, le détail propose **« Venu »** ou **« Absent »**. Vous pouvez revenir en arrière
 avec **« Remettre à renseigner »**. Ces données alimentent les taux de présence des rapports.
 
 ### Le lien personnel de la famille
 
-Dans le détail, la rubrique **« Lien personnel de la famille »** permet de **révoquer** le lien (si une famille l'a
-transmis à une mauvaise personne) et d'**envoyer un nouveau lien** par e-mail.
+Dans le détail, la rubrique **« Lien personnel de la famille »** propose **« Envoyer un nouveau lien à la famille »**
+(la famille a perdu son e-mail : l'ancien lien est désactivé et le nouveau part aussitôt) et, en second,
+**« Désactiver le lien sans en envoyer »** (lien transmis à une mauvaise personne).
 
 ### Si le site dit « Ce rendez-vous a été modifié entre-temps »
 
@@ -852,7 +853,7 @@ lecteurs ne voient que « Fermé »).
 
 **Chacun de ces deux boutons enregistre la fermeture tout de suite** : il n'y a pas d'autre étape. « Fermer ET
 annuler… » annule aussitôt les rendez-vous et prévient les familles par e-mail ; choisissez-le seulement quand vous
-êtes sûr. Pour revenir en arrière avant de choisir : **« Modifier la période ou le motif »**, ou **« Annuler, ne rien
+êtes sûr. Pour revenir en arrière avant de choisir : **« Modifier la période ou le motif »**, ou **« Revenir sans
 enregistrer »**. Si aucun rendez-vous n'est concerné, un seul bouton s'affiche : **« Enregistrer la fermeture »**.
 
 L'**aperçu**, replié en bas de la page, montre les **créneaux libres des 4 prochaines semaines** : c'est ce que

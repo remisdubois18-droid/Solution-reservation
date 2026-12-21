@@ -410,8 +410,8 @@ def moved_page(request, booking, moved, next_url, over_personal=False, family_no
         messages.success(
             request,
             "Le rendez-vous a été déplacé. La famille en est informée par e-mail, sans lien personnel (son "
-            "lien a été révoqué)\u00a0: pour lui en donner un nouveau, utilisez «\u00a0Envoyer un nouveau "
-            "lien\u00a0» sur la fiche du rendez-vous.",
+            "lien a été désactivé)\u00a0: pour lui en donner un nouveau, utilisez «\u00a0Envoyer un nouveau "
+            "lien à la famille\u00a0» sur la fiche du rendez-vous.",
         )
     return finish(request, booking.pk, next_url)
 
@@ -550,7 +550,7 @@ def booking_cancel(request, pk):
 
 @require_http_methods(["GET", "HEAD", "POST"])
 def booking_attendance(request, pk):
-    """Présence : honoré, absent, ou remise à « À renseigner ».
+    """Présence : venu, absent, ou remise à « À renseigner ».
 
     POST uniquement : un GET ne fait que renvoyer au détail du rendez-vous.
     """
@@ -586,7 +586,7 @@ def booking_attendance(request, pk):
         messages.error(request, error.message)
         return redirect(detail_url(booking.pk, next_url))
     log_action(request, "staff_booking_attendance", booking.pk, status=status)
-    labels = {"attended": "Honoré", "absent": "Absent", "confirmed": "À renseigner"}
+    labels = {"attended": "Venu", "absent": "Absent", "confirmed": "À renseigner"}
     messages.success(request, f"La présence a été enregistrée : {labels[status]}.")
     return finish(request, booking.pk, next_url)
 
@@ -598,7 +598,9 @@ def booking_attendance(request, pk):
 
 @require_http_methods(["GET", "HEAD", "POST"])
 def booking_link(request, pk):
-    """Révocation du lien personnel, avec l'option d'en envoyer un nouveau à la famille."""
+    """Lien personnel de la famille : en envoyer un nouveau (l'ancien est désactivé), ou le désactiver sans en
+    envoyer. Audit UTI-02 : la fiche du rendez-vous envoie ici directement « Envoyer un nouveau lien à la famille »
+    (POST, nouveau_lien=on) ; les droits, la version et la limite de débit sont les mêmes pour les deux actions."""
     booking = get_visible_booking(request, pk)
     next_url = next_url_of(request)
     refused = refuse_unless_manager(request, booking, "link")
@@ -633,7 +635,7 @@ def booking_link(request, pk):
                     request, "Le lien personnel a été remplacé. La famille reçoit un e-mail avec le nouveau lien."
                 )
             else:
-                messages.success(request, "Le lien personnel a été révoqué. L'ancien lien ne fonctionne plus.")
+                messages.success(request, "Le lien personnel a été désactivé. L'ancien lien ne fonctionne plus.")
             return finish(request, booking.pk, next_url)
     else:
         form = LinkForm(initial={"version": booking.version, "nouveau_lien": not link_active})
