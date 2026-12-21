@@ -20,6 +20,24 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- Déclaration d'accessibilité (audit ACC-01) : nouvelles mentions du modèle RGAA 4.1 réglables dans
+  Administration → Réglages → « Déclaration d'accessibilité » : auditeurs, contenus non accessibles, environnement
+  de test, outils utilisés, pages vérifiées. Vides par défaut ; affichées sur la page « Accessibilité » quand elles
+  sont remplies. La page du réglage liste ce qui manque encore (« La déclaration d'accessibilité est incomplète »,
+  lien vers chaque champ) et la liste des réglages affiche « N mentions à compléter ». Ces réglages sont aussi
+  dans l'export complet et dans le journal (textes longs résumés).
+
+### Modifié
+
+- Page « Accessibilité » : un lien vers le schéma pluriannuel sans adresse de plan d'action distincte est présenté
+  comme « Schéma pluriannuel … et plan d'action de l'année » (le plan publié sur la même page) ; « Contenus non
+  accessibles » a sa propre rubrique. Le champ « Résultats de l'audit » ne porte plus la liste des contenus non
+  accessibles, qui a son champ.
+
+### Mise à jour
+
+- **Une migration de structure, réversible** (`core 0039_declaration_accessibilite_mentions_rgaa`, numéro à revoir à
+  la réunion des chantiers) : cinq colonnes vides ajoutées aux réglages, rien n'est modifié dans les données.
 
 ## [1.4.2] - 2026-12-18
 

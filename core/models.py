@@ -1424,6 +1424,24 @@ class SiteSettings(models.Model):
     accessibility_plan_url = models.URLField(
         "adresse du plan d'action de l'année", max_length=500, blank=True, default="", db_default=""
     )
+    # Mentions du modèle de déclaration du RGAA 4.1 (audit ACC-01) : qui a fait l'audit, contenus non accessibles,
+    # environnement de test, outils, pages vérifiées. Vides par défaut : l'administrateur les remplit après l'audit,
+    # rien n'est inventé ; tant qu'ils manquent, la page du réglage dit ce qui reste à compléter.
+    accessibility_auditor = models.CharField(
+        "auditeurs (personnes ou organisme)", max_length=300, blank=True, default="", db_default=""
+    )
+    accessibility_non_compliant = models.TextField(
+        "contenus non accessibles", blank=True, default="", db_default=""
+    )
+    accessibility_test_environment = models.TextField(
+        "environnement de test (navigateurs et aides techniques)", blank=True, default="", db_default=""
+    )
+    accessibility_tools = models.TextField(
+        "outils utilisés pour évaluer l'accessibilité", blank=True, default="", db_default=""
+    )
+    accessibility_pages = models.TextField(
+        "pages ayant fait l'objet de la vérification", blank=True, default="", db_default=""
+    )
     # Ancien lien avec Outlook (abonnement d'agenda, invitations jointes aux e-mails des professeurs, nom de l'élève),
     # retiré en version 0.7.0-rc2 : le code ne lit plus ces trois réglages, même s'ils valent « activé » dans une base
     # venue d'une version précédente. Colonnes gardées pour un retour arrière simple ; une version suivante pourra les
@@ -1475,6 +1493,32 @@ class SiteSettings(models.Model):
         de bord, contrôle resco.W201 de core/checks.py).
         """
         return bool((self.contact_email or "").strip() or self.contact_phone_href)
+
+    def accessibility_missing(self):
+        """Mentions de la déclaration d'accessibilité qui restent à remplir, dans l'ordre de la page du réglage.
+
+        Liste de (nom du réglage, libellé). Le modèle de déclaration du RGAA 4.1 attend les résultats de l'audit, les
+        contenus non accessibles (sauf site totalement conforme), l'environnement de test, les outils, les pages
+        vérifiées, et le lien vers le schéma pluriannuel de la collectivité (qui peut porter aussi le plan d'action de
+        l'année). Les auteurs de l'audit sont demandés avec les résultats. Rien n'est bloqué : la page du réglage
+        affiche la liste, la page publique dit ce qui n'est pas encore publié.
+        """
+        missing = []
+        if not self.accessibility_results.strip():
+            missing.append(("accessibility_results", "les résultats de l'audit (taux de conformité)"))
+        if not self.accessibility_auditor.strip():
+            missing.append(("accessibility_auditor", "le nom des auditeurs ou de l'organisme"))
+        if self.accessibility_status != self.Accessibility.FULL and not self.accessibility_non_compliant.strip():
+            missing.append(("accessibility_non_compliant", "la liste des contenus non accessibles"))
+        if not self.accessibility_test_environment.strip():
+            missing.append(("accessibility_test_environment", "l'environnement de test"))
+        if not self.accessibility_tools.strip():
+            missing.append(("accessibility_tools", "les outils utilisés"))
+        if not self.accessibility_pages.strip():
+            missing.append(("accessibility_pages", "les pages vérifiées"))
+        if not self.accessibility_schema_url.strip():
+            missing.append(("accessibility_schema_url", "l'adresse du schéma pluriannuel"))
+        return missing
 
 
 def phone_href(phone):

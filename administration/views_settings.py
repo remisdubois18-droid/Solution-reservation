@@ -108,7 +108,18 @@ def _subject_page(request, subject):
         space_title=space_title,
         refused_teachers=teachers_with_refused_address() if subject.key == "informations" else [],
         domains_in_use=notification_domains_in_use() if subject.key == "informations" else [],
+        accessibility_missing=_accessibility_missing(form) if subject.key == "accessibilite" else [],
     )
+
+
+def _accessibility_missing(form):
+    """Mentions de la déclaration d'accessibilité encore vides (audit ACC-01) : libellé et ancre du champ, pour la
+    liste « À compléter » en haut de la page du réglage. Lues dans les réglages enregistrés (relus : après un envoi
+    refusé, `form.instance` porte la saisie non enregistrée), donc ce que la page publique affiche vraiment."""
+    return [
+        {"label": label, "anchor": form[name].auto_id if name in form.fields else ""}
+        for name, label in SiteSettings.load().accessibility_missing()
+    ]
 
 
 # Sujet retiré des Réglages (son adresse reste valable pour les favoris) : retour à la liste des sujets, sans rien
@@ -186,7 +197,11 @@ def _subject_now(key, site):
     if key == "accessibilite":
         date = timeutils.format_day(site.accessibility_date) if site.accessibility_date else ""
         status = site.get_accessibility_status_display()
-        return f"{status[:1].upper()}{status[1:]}" + (f" · déclaration du {date}" if date else "")
+        now = f"{status[:1].upper()}{status[1:]}" + (f" · déclaration du {date}" if date else "")
+        missing = len(site.accessibility_missing())
+        if missing:
+            now += " · " + _plural(missing, "mention à compléter", "mentions à compléter")
+        return now
     if key == "conservation":
         return (
             f"Données personnelles\u00a0: {site.retention_months}\u00a0mois après le rendez-vous · journaux\u00a0: "

@@ -4,7 +4,9 @@ Déclaration d'accessibilité (loi n° 2005-102, article 47 ; décret n° 2019-7
 conformité, la date, les résultats de l'audit et les adresses du schéma pluriannuel et du plan d'action se règlent dans
 Administration → Paramètres (SiteSettings) : l'administrateur les met à jour après un audit, sans développeur. Sans
 audit, l'état légal est « non conforme » (audit ui-accessibilite#1). Sans adresse du schéma ni du plan d'action, la page dit
-qu'ils ne sont pas encore publiés : elle ne promet aucun document qui n'existe pas.
+qu'ils ne sont pas encore publiés : elle ne promet aucun document qui n'existe pas. Audit ACC-01 : les mentions du modèle
+RGAA 4.1 (auditeurs, contenus non accessibles, environnement de test, outils, pages vérifiées) se règlent au même endroit ;
+vides, elles ne sont pas affichées (ou la page dit qu'elles seront publiées après l'audit), jamais inventées.
 {% endcomment %}
 {% block title %}Déclaration d'accessibilité{% endblock %}
 {% block content %}
@@ -19,9 +21,18 @@ qu'ils ne sont pas encore publiés : elle ne promet aucun document qui n'existe 
 
     <h2>Résultats des tests</h2>
     {% if site.accessibility_results %}
+      {% if site.accessibility_auditor %}<p>L'audit de conformité réalisé par {{ site.accessibility_auditor }} révèle que&nbsp;:</p>{% endif %}
       {{ site.accessibility_results|linebreaks }}
     {% else %}
       <p>Aucun audit de conformité n'a encore été réalisé. Les résultats, la liste des contenus non accessibles et les éventuelles dérogations seront publiés ici après l'audit.</p>
+    {% endif %}
+
+    {% if site.accessibility_non_compliant %}
+      <h2>Contenus non accessibles</h2>
+      {{ site.accessibility_non_compliant|linebreaks }}
+    {% elif site.accessibility_results and site.accessibility_status != "full" %}
+      <h2>Contenus non accessibles</h2>
+      <p>La liste des contenus non accessibles n'est pas encore publiée. Elle sera indiquée ici.</p>
     {% endif %}
 
     <h2>Ce qui a été fait</h2>
@@ -30,11 +41,23 @@ qu'ils ne sont pas encore publiés : elle ne promet aucun document qui n'existe 
     <h2>Établissement de cette déclaration</h2>
     <p>Cette déclaration a été établie le {{ site.accessibility_date|date:"j F Y" }}.</p>
     <p>Technologies utilisées&nbsp;: HTML, CSS et JavaScript. Le service reste utilisable sans JavaScript, sauf la vérification anti-robot de la réservation&nbsp;; dans ce cas, le conservatoire vous propose de prendre rendez-vous autrement.</p>
+    {% if site.accessibility_test_environment %}
+      <h3>Environnement de test</h3>
+      {{ site.accessibility_test_environment|linebreaks }}
+    {% endif %}
+    {% if site.accessibility_tools %}
+      <h3>Outils pour évaluer l'accessibilité</h3>
+      {{ site.accessibility_tools|linebreaks }}
+    {% endif %}
+    {% if site.accessibility_pages %}
+      <h3>Pages du site ayant fait l'objet de la vérification de conformité</h3>
+      {{ site.accessibility_pages|linebreaks }}
+    {% endif %}
 
     <h2>Schéma pluriannuel et plan d'action</h2>
     {% if site.accessibility_schema_url or site.accessibility_plan_url %}
       <ul>
-        {% if site.accessibility_schema_url %}<li><a href="{{ site.accessibility_schema_url }}">Schéma pluriannuel de mise en accessibilité de la collectivité</a></li>{% endif %}
+        {% if site.accessibility_schema_url %}<li><a href="{{ site.accessibility_schema_url }}">Schéma pluriannuel de mise en accessibilité de la collectivité{% if not site.accessibility_plan_url %} et plan d'action de l'année{% endif %}</a></li>{% endif %}
         {% if site.accessibility_plan_url %}<li><a href="{{ site.accessibility_plan_url }}">Plan d'action de l'année</a></li>{% endif %}
       </ul>
     {% else %}
