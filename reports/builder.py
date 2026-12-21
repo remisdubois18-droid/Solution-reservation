@@ -280,7 +280,7 @@ def _measure_columns(measure):
     if measure == "presence_rate":
         return [
             Column("value", "Taux de présence", PERCENT, bar=True),
-            Column("attended", "Honorés"),
+            Column("attended", "Venus"),
             Column("absent", "Absents"),
         ], 100
     return [

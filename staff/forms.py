@@ -146,7 +146,7 @@ class BookingFilterForm(ErrorSummaryMixin, forms.Form):
         ("", "Tous les statuts"),
         ("a_venir", "À venir"),
         ("a_renseigner", "À renseigner"),
-        ("honore", "Honoré"),
+        ("honore", "Venu"),
         ("absent", "Absent"),
         ("annule", "Annulé"),
         ("en_attente", "En attente de confirmation"),
@@ -421,7 +421,7 @@ class CancelForm(ErrorSummaryMixin, VersionedForm):
 class AttendanceForm(ErrorSummaryMixin, VersionedForm):
     statut = forms.ChoiceField(
         choices=[
-            (Booking.Status.ATTENDED, "Honoré"),
+            (Booking.Status.ATTENDED, "Venu"),
             (Booking.Status.ABSENT, "Absent"),
             (Booking.Status.CONFIRMED, "À renseigner"),
         ]
@@ -531,7 +531,10 @@ class BulkSearchForm(ErrorSummaryMixin, forms.Form):
         label="Domaine de l'adresse",
         required=False,
         max_length=253,
-        help_text="Par exemple exemple.fr (sans « @ »). Les sous-domaines sont inclus.",
+        help_text=(
+            "La partie de l'adresse après «\u00a0@\u00a0», par exemple exemple.fr. Les adresses en "
+            "@lycee.exemple.fr sont comprises."
+        ),
         widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
     )
     cree_du = date_field("Réservé à partir du")
@@ -1228,7 +1231,7 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
     show_student = forms.BooleanField(label="Nom de l'élève", required=False)
     show_instrument = forms.BooleanField(label="Instrument", required=False)
     show_status = forms.BooleanField(
-        label="Statut du rendez-vous (à venir, honoré…)",
+        label="Statut du rendez-vous (à venir, venu…)",
         required=False,
         help_text="Non coché\u00a0: une petite icône par statut le remplace, expliquée sous la grille.",
     )

@@ -347,11 +347,11 @@ class DataSecurityTests(AdminTestCase):
         client = login(Client(), admin)
         overview = client.get(url("data_security"))
         self.assertContains(overview, url("rgpd"))  # l'entrée reste visible
-        self.assertContains(overview, "Réservé au DPO et aux administrateurs qui ont le droit « Toutes les coordonnées ».")
+        self.assertContains(overview, "Réservé au délégué à la protection des données et aux administrateurs qui ont le droit « Toutes les coordonnées ».")
         response = client.get(url("rgpd"))
         self.assertEqual(response.status_code, 403)  # refus serveur inchangé
         self.assertContains(response, "le droit «&nbsp;Toutes les coordonnées&nbsp;»", status_code=403)
-        self.assertContains(response, "Transmettez la demande au DPO", status_code=403)
+        self.assertContains(response, "Transmettez la demande au délégué à la protection des données", status_code=403)
         self.assertNotContains(response, "habilitation", status_code=403)
         self.assertEqual(current_links(response.content.decode()), ["Administration", "Données et sécurité",
                                                                      "Demandes des familles"])

@@ -550,7 +550,7 @@ def booking_cancel(request, pk):
 
 @require_http_methods(["GET", "HEAD", "POST"])
 def booking_attendance(request, pk):
-    """Présence : honoré, absent, ou remise à « À renseigner ».
+    """Présence : venu, absent, ou remise à « À renseigner ».
 
     POST uniquement : un GET ne fait que renvoyer au détail du rendez-vous.
     """
@@ -586,7 +586,7 @@ def booking_attendance(request, pk):
         messages.error(request, error.message)
         return redirect(detail_url(booking.pk, next_url))
     log_action(request, "staff_booking_attendance", booking.pk, status=status)
-    labels = {"attended": "Honoré", "absent": "Absent", "confirmed": "À renseigner"}
+    labels = {"attended": "Venu", "absent": "Absent", "confirmed": "À renseigner"}
     messages.success(request, f"La présence a été enregistrée : {labels[status]}.")
     return finish(request, booking.pk, next_url)
 

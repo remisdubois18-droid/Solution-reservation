@@ -113,7 +113,7 @@ class ManagerTests(AdminTestCase):
     def test_ne_donne_ni_le_profil_administrateur_ni_le_profil_dpo(self):
         page = self.manager_client.get(url("user_create")).content.decode()
         self.assertNotIn(">Administrateur<", page)
-        self.assertNotIn(">DPO<", page)
+        self.assertNotIn(">Délégué à la protection des données<", page)
         for code in ("admin", "dpo"):
             data = {"email": f"{code}@example.invalid", "full_name": "Pirate", "all_teachers": "True",
                     "profile": Profile.objects.get(code=code).pk}

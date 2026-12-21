@@ -447,7 +447,7 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 **Rendez-vous des familles**
 
-- Aucun accès : Ni agenda, ni liste des rendez-vous, ni disponibilités : la personne ne travaille que dans l'administration (par exemple le DPO).
+- Aucun accès : Ni agenda, ni liste des rendez-vous, ni disponibilités : la personne ne travaille que dans l'administration (par exemple le délégué à la protection des données).
 - Lecture : Voir les rendez-vous (agenda, liste, fiche) et réserver un créneau libre, comme le ferait une famille.
 - Modification : En plus : modifier, déplacer, annuler un rendez-vous et noter la présence.
 
@@ -489,7 +489,7 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 - Aucun accès : L'onglet Comptes de l'administration n'apparaît pas.
 - Lecture : Voir la liste et la fiche des comptes, et la page Profils, sans rien modifier.
-- Modification : En plus : créer, modifier, désactiver et supprimer les comptes dont le profil n'a pas plus de droits que le sien, et les aider (invitation, mot de passe, double authentification, déblocage). Jamais les comptes d'administrateur ou de DPO, ni le sien.
+- Modification : En plus : créer, modifier, désactiver et supprimer les comptes dont le profil n'a pas plus de droits que le sien, et les aider (invitation, mot de passe, double authentification, déblocage). Jamais les comptes d'administrateur ou de délégué à la protection des données, ni le sien.
 
 **Réglages du site**
 
@@ -505,13 +505,13 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 **Administrateur (tous les droits)**
 
-- Oui : Tous les droits sur tous les agendas et toute l'administration, plus ce qui n'est qu'à l'administrateur : profils, comptes d'administrateur et de DPO, textes du site, sécurité des connexions, journal de sécurité, « Voir comme », export complet. Seules les coordonnées des familles se choisissent.
+- Oui : Tous les droits sur tous les agendas et toute l'administration, plus ce qui n'est qu'à l'administrateur : profils, comptes d'administrateur et de délégué à la protection des données, textes du site, sécurité des connexions, journal de sécurité, « Voir comme », export complet. Seules les coordonnées des familles se choisissent.
 - Non : L'administration suit les quatre réglages ci-dessus.
 
 **Pour tous les comptes**
 
 - Chaque compte voit les agendas choisis dans sa fiche (« Tous les agendas » ou une liste) ; un compte relié à un professeur voit toujours son agenda.
-- Effacer les données d'une famille demande « Données personnelles » en Modification avec « Toutes » les coordonnées (DPO, administrateur) ; l'export complet des données est réservé à l'administrateur qui a « Toutes » les coordonnées.
+- Effacer les données d'une famille demande « Données personnelles » en Modification avec « Toutes » les coordonnées (délégué à la protection des données, administrateur) ; l'export complet des données est réservé à l'administrateur qui a « Toutes » les coordonnées.
 - Modifier les textes du site demande en plus la case « Modifier les textes du site » dans la fiche d'un compte d'administrateur.
 - Un compte qui gère les comptes des agents ne donne jamais un profil qui a plus de droits que le sien.
 - Chacun change son mot de passe (compte local), sa double authentification et ferme ses sessions. Un compte dont le profil modifie « Le sien » règle les e-mails reçus pour son agenda (Mes notifications).

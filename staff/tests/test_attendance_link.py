@@ -26,7 +26,7 @@ class AttendanceTests(ActionTestCase):
         self.assertEqual(b.version, 2)
         event = b.events.get(action=BookingEvent.Action.ATTENDANCE)
         self.assertEqual(event.changes, {"avant": "confirmed", "après": "attended"})
-        self.assertIn("Honoré", self.messages_of(response)[0])
+        self.assertIn("Venu", self.messages_of(response)[0])
 
     def test_absent_puis_remise_a_renseigner(self):
         self.mark("absent")

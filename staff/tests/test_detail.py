@@ -106,7 +106,7 @@ class DetailPageTests(StaffTestCase):
         past = self.past_booking(status=Booking.Status.ATTENDED)
         response = self.detail(past)
         self.assertContains(response, 'value="confirmed"')
-        self.assertContains(response, "Honoré")
+        self.assertContains(response, "Venu")
         self.assertNotContains(response, f"/gestion/reservations/{past.pk}/annuler/")
 
     def test_rendez_vous_annule_sans_action(self):
@@ -398,7 +398,7 @@ class DetailHistoriqueTests(StaffTestCase):
         self.assertEqual([item.action for item in history], ["Présence", "Réservation"])
         self.assertEqual(history[0].who, "Agent X")
         self.assertIn("À renseigner", history[0].lines[0])
-        self.assertIn("Honoré", history[0].lines[0])
+        self.assertIn("Venu", history[0].lines[0])
 
     def test_donnees_d_historique_inattendues_ne_cassent_pas_la_page(self):
         b = self.booking()

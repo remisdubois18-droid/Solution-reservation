@@ -206,7 +206,7 @@
           <div class="agenda-day-heading{% if day.is_today %} agenda-today{% endif %}"{% if day.is_today %} aria-current="date"{% endif %}>
             {# Nom et date sur une ligne quand la colonne le permet (tablette : en-tête moins haut, plus d'heures visibles). #}
             <span class="agenda-day-label"><span>{{ day.name }}</span> <strong>{{ day.short_label }}</strong></span>
-            {% if day.add_url %}<span class="agenda-day-tools"><small>{{ day.count }} RDV</small> <a class="agenda-day-add" href="{{ day.add_url }}" data-booking-link data-day-add="{{ day.date|date:'Y-m-d' }}" data-dialog-label="Ajouter dans l'agenda">{% icon "plus" %}Ajouter<span class="sr-only"> le {{ day.long_label }}</span></a></span>{% else %}<small>{{ day.count }} RDV</small>{% endif %}
+            {% if day.add_url %}<span class="agenda-day-tools"><small>{{ day.count }} rendez-vous</small> <a class="agenda-day-add" href="{{ day.add_url }}" data-booking-link data-day-add="{{ day.date|date:'Y-m-d' }}" data-dialog-label="Ajouter dans l'agenda">{% icon "plus" %}Ajouter<span class="sr-only"> le {{ day.long_label }}</span></a></span>{% else %}<small>{{ day.count }} rendez-vous</small>{% endif %}
           </div>
         {% endfor %}
       </div>
@@ -274,7 +274,7 @@
     <div class="agenda-day-list">
       {% for day in grid.days %}
         <section class="agenda-list-day" aria-labelledby="jour-{{ day.date|date:'Y-m-d' }}">
-          <h3 id="jour-{{ day.date|date:'Y-m-d' }}">{{ day.name }} {{ day.short_label }}{% if day.is_today %} (aujourd'hui){% endif %} <span class="count-pill">{{ day.count }} RDV</span>{% if day.add_url %} <a class="button quiet small-button agenda-list-add" href="{{ day.add_url }}" data-booking-link data-day-add="{{ day.date|date:'Y-m-d' }}" data-dialog-label="Ajouter dans l'agenda">{% icon "plus" %}Ajouter<span class="sr-only"> le {{ day.long_label }}</span></a>{% endif %}</h3>
+          <h3 id="jour-{{ day.date|date:'Y-m-d' }}">{{ day.name }} {{ day.short_label }}{% if day.is_today %} (aujourd'hui){% endif %} <span class="count-pill">{{ day.count }} rendez-vous</span>{% if day.add_url %} <a class="button quiet small-button agenda-list-add" href="{{ day.add_url }}" data-booking-link data-day-add="{{ day.date|date:'Y-m-d' }}" data-dialog-label="Ajouter dans l'agenda">{% icon "plus" %}Ajouter<span class="sr-only"> le {{ day.long_label }}</span></a>{% endif %}</h3>
           {% for row in day.entries %}
             {% if row.is_personal %}
               <a class="agenda-list-event agenda-personal{% if row.blocks %} is-blocking{% endif %}{{ row|case_look:look }}" href="{% url 'staff:personal_slot_detail' row.pk %}?{{ next_qs }}" data-booking-link data-dialog-label="Détail du créneau personnel" aria-label="{{ row.summary }}">

@@ -440,7 +440,8 @@ DEFAULT_PROFILES = {
 # profil (core.permissions.can_assign_profile).
 DPO_PROFILE = {
     "code": "dpo",
-    "name": "DPO",
+    # Audit UTI-04 : le nom en toutes lettres (base existante : migration core « libelles_agents_venu_desactivation »).
+    "name": "Délégué à la protection des données",
     "description": (
         "Délégué à la protection des données : demandes des familles, anonymisation, conservation, journal des "
         "consultations."
@@ -900,7 +901,7 @@ def new_reference():
 class Booking(models.Model):
     class Status(models.TextChoices):
         CONFIRMED = "confirmed", "À venir"
-        ATTENDED = "attended", "Honoré"
+        ATTENDED = "attended", "Venu"
         ABSENT = "absent", "Absent"
         CANCELLED = "cancelled", "Annulé"
         # Réservation en ligne qui attend que la famille clique sur le lien reçu par e-mail
@@ -1086,9 +1087,9 @@ class BookingEvent(models.Model):
         MOVED = "moved", "Déplacement"
         CANCELLED = "cancelled", "Annulation"
         ATTENDANCE = "attendance", "Présence"
-        LINK_REVOKED = "link_revoked", "Révocation du lien personnel"
+        LINK_REVOKED = "link_revoked", "Désactivation du lien personnel"
         LINK_SENT = "link_sent", "Envoi d'un nouveau lien personnel"
-        ANONYMIZED = "anonymized", "Anonymisation (durée de conservation)"
+        ANONYMIZED = "anonymized", "Anonymisation\u00a0: nom et coordonnées effacés (durée de conservation)"
         # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py).
         CONFIRMED = "confirmed", "Confirmation par la famille"
         EXPIRED = "expired", "Annulation faute de confirmation"
@@ -1650,7 +1651,7 @@ class AgendaDisplay(models.Model):
     color_confirmed = _agenda_color_field("couleur « à venir »")
     color_pending = _agenda_color_field("couleur « en attente de confirmation »")
     color_unrecorded = _agenda_color_field("couleur « à renseigner »")
-    color_attended = _agenda_color_field("couleur « honoré »")
+    color_attended = _agenda_color_field("couleur « venu »")
     color_absent = _agenda_color_field("couleur « absent »")
     color_cancelled = _agenda_color_field("couleur « annulé »")
     color_free = _agenda_color_field("couleur des créneaux libres")

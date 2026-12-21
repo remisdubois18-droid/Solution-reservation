@@ -76,7 +76,7 @@ Les coordonnées ne figurent dans row que si l'agent y a droit.
     {% csrf_token %}
     <input type="hidden" name="version" value="{{ row.version }}">
     {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-    <button class="button green small-button" type="submit" name="statut" value="attended"{% if row.status == "attended" %} disabled{% endif %}>{% icon "check" %} Honoré</button>
+    <button class="button green small-button" type="submit" name="statut" value="attended"{% if row.status == "attended" %} disabled{% endif %}>{% icon "check" %} Venu</button>
     <button class="button danger-quiet small-button" type="submit" name="statut" value="absent"{% if row.status == "absent" %} disabled{% endif %}>Absent</button>
     {% if row.status == "attended" or row.status == "absent" %}
       <button class="button quiet small-button" type="submit" name="statut" value="confirmed">Remettre à renseigner</button>

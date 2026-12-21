@@ -284,7 +284,10 @@ def site_settings(request):
     )
 
 
-NO_FULL_ACCESS = "Réservé au DPO et aux administrateurs qui ont le droit «\u00a0Toutes les coordonnées\u00a0»."
+NO_FULL_ACCESS = (
+    "Réservé au délégué à la protection des données et aux administrateurs qui ont le droit «\u00a0Toutes les "
+    "coordonnées\u00a0»."
+)
 
 
 def _requests_now(count):
