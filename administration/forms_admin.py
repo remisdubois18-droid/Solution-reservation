@@ -484,6 +484,10 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             if self.instance.pk is None and self.initial.get("profile") not in allowed:
                 self.initial["profile"] = next(iter(allowed), None)
         self.fields["teacher"].more_help = TEACHER_MORE_HELP
+        # Audit UTI-03 : pas de « (facultatif) » quand le profil choisi modifie « son agenda » (professeur) ; le script
+        # de la page le masque ou le remet quand on change de profil (attribut data-visible-for).
+        self.fields["teacher"].optional_for = " ".join(role for role in Role.values if role != Role.PROFESSOR)
+        self.fields["teacher"].optional_hidden = self.current_role() == Role.PROFESSOR
         self._describe_all_teachers()
         # Entrée de l'annuaire trouvée par clean() à la création d'un compte de l'annuaire (sinon None).
         self.directory_entry = None
@@ -597,7 +601,8 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             self.add_error(
                 "teacher",
                 f"Un compte avec le profil «{NBSP}{profile.name}{NBSP}» doit être associé à un professeur\u00a0: "
-                "choisissez son agenda.",
+                "choisissez son agenda. Nouveau professeur\u00a0? Ajoutez-le dans Professeurs\u00a0: son compte sera "
+                "créé en même temps.",
             )
 
         # Les champs qui ne concernent pas le rôle choisi sont remis à leur valeur neutre : ainsi la base

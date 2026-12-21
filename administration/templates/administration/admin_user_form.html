@@ -172,6 +172,10 @@ connexion » (élément details, sans script).
         {% include "administration/admin_field.html" with field=form.profile %}
         <p class="form-note">Ce que chaque profil peut lire ou modifier, élément par élément&nbsp;: <a href="{% url 'administration:roles' %}">page Profils</a>.</p>
         {% include "administration/admin_field.html" with field=form.teacher %}
+        {% if not account and access.teachers_admin_write and access.accounts_admin_write %}
+          {# Audit UTI-03 : un professeur absent de la liste s'ajoute dans Professeurs, qui crée son compte en même temps. #}
+          <p class="form-note{% if form.current_role != 'professor' %} hidden{% endif %}" data-visible-for="professor">Nouveau professeur&nbsp;? <a href="{% url 'administration:teacher_create' %}">Ajoutez-le dans Professeurs</a>&nbsp;: son compte sera créé en même temps.</p>
+        {% endif %}
       </section>
 
       <section class="form-section" aria-labelledby="scope-title">

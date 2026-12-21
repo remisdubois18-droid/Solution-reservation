@@ -34,7 +34,7 @@ Trois présentations : groupe de cases ou de boutons radio (fieldset), case à c
   </div>
 {% else %}
   <div class="field">
-    <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="optional">(facultatif)</span>{% endif %}</label>
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="optional{% if field.field.optional_hidden %} hidden{% endif %}"{% if field.field.optional_for %} data-visible-for="{{ field.field.optional_for }}"{% endif %}>(facultatif)</span>{% endif %}</label>
     {% if field.help_text %}<div class="field-help" id="aide-{{ field.html_name }}">{{ field.help_text }}</div>{% endif %}
     {% if field.errors %}
       <ul class="errorlist" id="erreur-{{ field.html_name }}">
