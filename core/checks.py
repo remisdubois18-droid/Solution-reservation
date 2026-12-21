@@ -10,14 +10,20 @@
   gardé par décision du propriétaire (version 0.4.1) : aucune restriction, les noms des élèves partent vers toutes les
   adresses enregistrées, messageries personnelles comprises. L'avertissement rend ce choix visible pour que la DSI le
   confirme ou indique le domaine de la collectivité ; il ne bloque rien.
+- resco.E203 : en production (RESCO_ENV=production), un compte d'agent ACTIF en @demo.invalid (seed_demo, test de
+  charge). En développement, ces comptes ont un mot de passe et un secret de double authentification publics (dans le
+  code) : arrivés en production avec une base de recette ou de développement, ils ouvriraient l'espace de gestion à
+  quiconque les lit (constat CHA-10 de l'audit du 21/12/2026). Une ERREUR : deploy/install.sh et deploy/upgrade.sh la
+  lancent (check_demo_accounts, scripts/lib/release.sh) et s'arrêtent avant de toucher au service.
 
-Des AVERTISSEMENTS, jamais des erreurs : une erreur bloquerait `migrate` et le démarrage du service, alors que ces
-réglages se corrigent dans l'administration, sans redémarrer. Comme le veut Django, ces contrôles ne lisent la base que
-si elle est demandée (`--database default`) : `check`, `migrate`, `runserver` et `scripts/check_deploy.sh` (variables
-factices, sans base) ne les lancent pas. Base injoignable ou pas encore migrée : rien n'est signalé ici (d'autres
-contrôles le disent).
+resco.W201 et W202 sont des AVERTISSEMENTS : ces réglages se corrigent dans l'administration, sans redémarrer.
+L'erreur resco.E203 ne bloque ni `migrate` ni le démarrage du service : comme le veut Django, ces contrôles ne lisent
+la base que si elle est demandée (`--database default`) ; `check`, `migrate`, `runserver` et `scripts/check_deploy.sh`
+(variables factices, sans base) ne les lancent pas. Base injoignable ou pas encore migrée : rien n'est signalé ici
+(d'autres contrôles le disent).
 """
 
+from django.conf import settings
 from django.core import checks
 from django.db import DEFAULT_DB_ALIAS, DatabaseError
 
@@ -30,6 +36,10 @@ DOMAINS_HINT = (
     "Administration → Données et sécurité, « Informations aux familles », champ « Domaines autorisés pour les "
     "adresses de notification des professeurs ». La règle s'applique à chaque envoi, adresses déjà enregistrées "
     "comprises, sans en modifier aucune."
+)
+DEMO_ACCOUNTS_HINT = (
+    "Supprimez-les sur le serveur : resco-manage seed_demo --retirer-comptes (ou désactivez-les dans Administration "
+    "→ Comptes), puis relancez l'installation ou la mise à jour."
 )
 
 
@@ -64,3 +74,33 @@ def check_opening_settings(app_configs=None, databases=None, **kwargs):
             )
         )
     return warnings
+
+
+@checks.register(checks.Tags.database, deploy=True)
+def check_demo_accounts(app_configs=None, databases=None, **kwargs):
+    """resco.E203 : en production, aucun compte actif en @demo.invalid (voir l'en-tête du module)."""
+    if not databases or DEFAULT_DB_ALIAS not in databases or settings.RESCO_ENV != "production":
+        return []
+    from core.management.commands.seed_demo import DEMO_ACCOUNT_DOMAIN
+    from core.models import StaffUser
+
+    try:
+        # Seules l'adresse et la case « actif » sont lues : contrôle possible par le code d'une nouvelle version sur
+        # une base pas encore migrée (deploy/upgrade.sh le lance avant les migrations).
+        emails = sorted(
+            StaffUser.objects.filter(is_active=True, email__iendswith=DEMO_ACCOUNT_DOMAIN).values_list(
+                "email", flat=True
+            )
+        )
+    except DatabaseError:
+        return []
+    if not emails:
+        return []
+    return [
+        checks.Error(
+            f"Comptes de démonstration actifs en production ({len(emails)}) : {', '.join(emails)}. Leurs identifiants "
+            "peuvent être connus de tous (seed_demo) : ils ouvriraient l'espace de gestion.",
+            hint=DEMO_ACCOUNTS_HINT,
+            id="resco.E203",
+        )
+    ]

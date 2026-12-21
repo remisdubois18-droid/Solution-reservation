@@ -170,6 +170,9 @@ trap abort_install ERR
 rm -rf -- "$NEW"
 install_release "$SRC_DIR"
 manage_in "$NEW" check
+# En production, pas de compte de démonstration actif (resco.E203, identifiants peut-être publics) : refus ici, avant
+# de toucher au service (l'ancienne version reste en place, sans rien modifier).
+check_demo_accounts "$NEW"
 trap - ERR
 
 # --- À partir d'ici, le service est touché : toute erreur déclenche le retour automatique. ---
