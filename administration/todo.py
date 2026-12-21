@@ -113,7 +113,7 @@ def _managed(request, accounts):
 
 
 def todo_count(request):
-    """Nombre de points à traiter (onglet « À traiter ») : huit requêtes courtes au plus, aucune coordonnée."""
+    """Nombre de points à traiter (onglet « À traiter ») : neuf requêtes courtes au plus, aucune coordonnée."""
     now = timeutils.now()
     access = _access(request)
     count = 0

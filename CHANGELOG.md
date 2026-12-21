@@ -25,14 +25,17 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 - Enquête après incident (audit du 21/12/2026, EXP-10) :
   - journal de sécurité : filtres par compte (événements qui le concernent ou qu'il a faits, comptes supprimés
-    compris), par adresse IP et par période, choix « Tous les échecs de connexion », 200 événements par page ;
+    compris), par adresse IP (IPv6 : préfixe /64, comme le journal) et par période, choix « Tous les échecs de
+    connexion », 200 événements par page ;
   - export CSV des événements filtrés, réservé aux administrateurs (POST avec jeton CSRF, 50 000 lignes et 10 exports
     par heure au plus, cellules de formule neutralisées, jamais mis en cache), noté dans le journal
     (`security_log_exported`, avec les filtres et le nombre de lignes) ;
   - ligne « Échecs de connexion inhabituels » dans « À traiter » (administrateurs) : au moins
     `RESCO_LOGIN_ALERT_FAILURES` échecs (20 par défaut, `0` pour désactiver) en 24 heures, avec le nombre de comptes
     visés et d'adresses IP ; elle reste affichée jusqu'à « Marquer comme vu » (`login_alert_seen`) ;
-  - à la connexion, l'agent voit le nombre de tentatives qui ont échoué sur son compte depuis sa dernière connexion.
+  - à la connexion, l'agent voit le nombre de tentatives qui ont échoué sur son compte depuis sa dernière connexion ;
+  - les pannes de l'annuaire ou du compte Microsoft (injoignable, mal réglé, étape expirée) restent au journal mais ne
+    comptent ni pour l'alerte ni pour ce message.
 - Journaux (EXP-08) : marche à suivre pour copier le journal système et le journal d'accès nginx vers le collecteur de
   la DSI (`docs/exploitation/supervision.md`, §8.4 ; geste de la DSI). Durées de conservation sur le serveur
   inchangées, à fixer avec le DPO et le RSSI.

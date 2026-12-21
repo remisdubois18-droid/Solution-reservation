@@ -94,6 +94,36 @@ class SecurityLogFilterTests(AdminTestCase):
         shown, _ = self.shown(compte=key)
         self.assertEqual(shown, {gone.pk})
 
+    def test_adresse_ipv6_ramenee_au_prefixe_du_journal(self):
+        # Le journal ne garde que le préfixe /64 d'une adresse IPv6 (core.security._normalize).
+        stored = event("login_failed", user=self.agent, ip="2001:db8:1:2::")
+        shown, _ = self.shown(ip="2001:db8:1:2:abcd::1234")
+        self.assertEqual(shown, {stored.pk})
+
+    def test_compte_supprime_avec_ce_qu_il_a_fait(self):
+        target = event("admin_user_updated", user=self.agent, by=999999)
+        SecurityEvent.objects.filter(pk=target.pk).update(by_name="Ancien Admin")
+        own = event("login_success", ip="192.0.2.51")
+        SecurityEvent.objects.filter(pk=own.pk).update(user_name="Ancien Admin", user_email="ancien.admin@example.invalid")
+        response = self.client.get(url("security"))
+        choices = dict(response.context["filter_form"].fields["compte"].choices)
+        key = next(value for value, label in choices.items() if "Ancien Admin" in label)
+        shown, _ = self.shown(compte=key)
+        self.assertEqual(shown, {own.pk, target.pk})
+
+    def test_date_extreme_refusee_sans_erreur_serveur(self):
+        shown, response = self.shown(au="9999-12-31")
+        self.assertEqual(shown, set())
+        self.assertContains(response, "Choisissez une date entre l&#x27;an 2000")
+        self.assertEqual(self.export_status(au="9999-12-31"), 302)
+
+    def export_status(self, **data):
+        return self.client.post(url("security_export"), data).status_code
+
+    def test_type_inconnu_ignore_comme_avant(self):
+        shown, _ = self.shown(kind="type-disparu", ip="203.0.113.9")
+        self.assertEqual(shown, {self.recent.pk, self.other.pk})
+
     def test_adresse_ip_invalide_message_et_aucune_ligne(self):
         shown, response = self.shown(ip="pas-une-adresse")
         self.assertEqual(shown, set())
@@ -153,6 +183,12 @@ class SecurityLogExportTests(AdminTestCase):
         self.assertEqual(logged.user, self.admin)
         self.assertEqual(logged.detail["rows"], 2)
         self.assertEqual(logged.detail["ip"], "203.0.113.9")
+
+    def test_journal_de_l_export_sans_adresse_e_mail(self):
+        self.export(compte=str(self.agent.pk))
+        logged = SecurityEvent.objects.get(kind="security_log_exported")
+        self.assertEqual(logged.detail["account"], self.agent.full_name)
+        self.assertNotIn(self.agent.email, str(logged.detail))
 
     def test_aucune_formule_de_tableur(self):
         rows = csv_rows(self.export())
@@ -300,6 +336,19 @@ class LoginAlertTests(AdminTestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             LoginFailureAlert.objects.create(window_start=timeutils.now())
 
+    def test_pannes_de_l_annuaire_non_comptees(self):
+        request = mock.Mock(client_ip="203.0.113.9")
+        for reason in ("ldap_unavailable", "ldap_misconfigured", "oidc_unavailable", "oidc_state"):
+            security.log_event("login_failed", request, user=self.agent, reason=reason, source="ldap")
+        self.assertIsNone(login_alerts.open_alert())
+        self.assertEqual(login_alerts.failures().count(), 0)
+        self.assertEqual(SecurityEvent.objects.filter(kind="login_failed").count(), 4)  # toujours au journal
+
+    def test_erreur_du_controle_sans_effet_sur_le_journal(self):
+        with mock.patch.object(login_alerts, "check", side_effect=RuntimeError("panne")):
+            self.fail(self.agent)  # ne lève rien
+        self.assertEqual(SecurityEvent.objects.filter(kind="login_failed").count(), 1)
+
     def test_seuil_zero_desactive(self):
         with override_settings(RESCO_LOGIN_ALERT_FAILURES=0):
             for _ in range(5):
@@ -368,6 +417,14 @@ class FailuresAtLoginTests(AccountsTestCase):
         self.post_password(password="faux-mot-de-passe")
         self.full_login(at=FIXED_TIME)  # premier message : 1 échec
         self.logout()
+        response = self.login_response(FIXED_TIME + 120)
+        self.assertEqual(self.warnings(response), [])
+
+    def test_pannes_et_codes_de_secours_non_comptes(self):
+        self.full_login(at=FIXED_TIME)
+        self.logout()
+        event("login_failed", user=self.user, reason="ldap_unavailable", source="ldap")
+        event("mfa_failed", user=self.user, context="recovery_codes")
         response = self.login_response(FIXED_TIME + 120)
         self.assertEqual(self.warnings(response), [])
 

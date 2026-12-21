@@ -20,7 +20,7 @@ import datetime as dt
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 
 from core import timeutils
 from core.models import LoginFailureAlert, SecurityEvent
@@ -29,6 +29,19 @@ from core.models import LoginFailureAlert, SecurityEvent
 # authentification (faux, déjà utilisé ; code de secours compris). « account_locked » n'est qu'une conséquence d'échecs
 # déjà comptés.
 FAILURE_KINDS = ("login_failed", "mfa_failed", "mfa_replay")
+# Motifs de login_failed qui disent une panne ou un réglage fautif, pas un mot de passe ou un code refusé : annuaire ou
+# compte Microsoft injoignable, mal réglé, étape expirée. Ils ne comptent ni pour l'alerte, ni dans le message à
+# l'agent (une panne d'une matinée ne doit pas faire croire à une attaque). Ils restent dans le journal de sécurité.
+SYSTEM_REASONS = (
+    "ldap_unavailable",
+    "ldap_misconfigured",
+    "ldap_service_rejected",
+    "oidc_unavailable",
+    "oidc_misconfigured",
+    "oidc_provider_error",
+    "oidc_state",
+    "oidc_no_flow",
+)
 WINDOW = dt.timedelta(hours=24)
 
 
@@ -38,7 +51,12 @@ def threshold():
 
 
 def failures():
-    return SecurityEvent.objects.filter(kind__in=FAILURE_KINDS)
+    """Échecs de connexion du journal, sans les pannes (SYSTEM_REASONS). « @> » (contains) : jamais NULL, donc un
+    événement sans motif n'est pas écarté par erreur."""
+    system = Q()
+    for reason in SYSTEM_REASONS:
+        system |= Q(detail__contains={"reason": reason})
+    return SecurityEvent.objects.filter(kind__in=FAILURE_KINDS).exclude(system)
 
 
 def open_alert():
@@ -56,7 +74,7 @@ def check(now=None):
     last_seen = LoginFailureAlert.objects.aggregate(last=Max("seen_at"))["last"]
     if last_seen is not None and last_seen > since:
         since = last_seen  # échecs déjà vus par un administrateur : ils ne rouvrent pas d'alerte
-    if failures().filter(at__gt=since, at__lte=now).count() < limit:
+    if failures().filter(at__gt=since, at__lte=now)[:limit].count() < limit:
         return None
     try:
         # Point de sauvegarde : deux échecs simultanés ne peuvent ouvrir qu'une alerte (contrainte loginalert_one_open),
@@ -88,8 +106,11 @@ def mark_seen(alert, now=None):
 
 
 def failures_since_last_login(user, last_login):
-    """Échecs sur le compte `user` depuis sa dernière connexion (`last_login`, None : depuis toujours)."""
-    events = failures().filter(user=user)
+    """Échecs sur le compte `user` depuis sa dernière connexion (`last_login`, None : depuis toujours).
+
+    Sans les codes refusés sur la page « Codes de secours » (`context` « recovery_codes ») : l'agent était déjà
+    connecté, c'est lui qui a mal saisi son code."""
+    events = failures().filter(user=user).exclude(detail__contains={"context": "recovery_codes"})
     if last_login is not None:
         events = events.filter(at__gt=last_login)
     return events.count()

@@ -9,6 +9,7 @@ Principes :
   uniquement par accounts.services : ce fichier ne parle jamais à l'annuaire lui-même.
 """
 
+import datetime as dt
 import hashlib
 import re
 
@@ -19,7 +20,7 @@ from django.db.models import Max
 from django.utils.html import format_html
 
 from accounts import services as account_services
-from core import permissions
+from core import permissions, security
 from core.forms import AccessibleFormMixin
 from core.instruments import comparable_label, same_label
 from core.models import OutboundEmail, Profile, SecurityEvent, SiteSettings, StaffUser, Teacher
@@ -1879,6 +1880,9 @@ class MailFilterForm(forms.Form):
 
 # Choix du filtre « Type d'événement » qui regroupe tous les échecs de connexion (core.login_alerts.FAILURE_KINDS).
 LOGIN_FAILURES_CHOICE = "echecs-connexion"
+# Bornes des dates des filtres : une date extrême (9999-12-31) ferait déborder le calcul de la fin de journée.
+SECURITY_LOG_FIRST_DAY = dt.date(2000, 1, 1)
+SECURITY_LOG_LAST_DAY = dt.date(2100, 12, 31)
 
 
 class SecurityFilterForm(AccessibleFormMixin, forms.Form):
@@ -1888,6 +1892,10 @@ class SecurityFilterForm(AccessibleFormMixin, forms.Form):
     choisi retient les événements qui le concernent ET ceux qu'il a faits sur d'autres comptes (« by » du détail).
     Comptes supprimés : leurs événements restent sous le nom recopié (SecurityEvent.user_name) ; valeur du choix :
     une empreinte courte, pour ne pas mettre l'adresse dans l'adresse de la page (comme le journal des consultations).
+    Un type d'événement inconnu (lien ancien, type purgé) est ignoré, comme avant ; un autre filtre invalide n'affiche
+    rien, avec son message : une enquête ne doit pas lire « tout le journal » en croyant lire un extrait.
+    Adresse IPv6 : le journal n'en garde que le préfixe /64 (core.security._normalize) ; l'adresse saisie est ramenée
+    à ce préfixe.
     """
 
     kind = forms.ChoiceField(label="Type d'événement", choices=[("", "Tous les types")], required=False)
@@ -1901,6 +1909,7 @@ class SecurityFilterForm(AccessibleFormMixin, forms.Form):
         required=False,
         unpack_ipv4=True,
         error_messages={"invalid": "Saisissez une adresse IP complète (IPv4 ou IPv6)."},
+        help_text="IPv6\u00a0: le journal ne garde que le préfixe /64 de l'adresse.",
     )
     du = forms.DateField(label="Du", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     au = forms.DateField(label="Au", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
@@ -1912,6 +1921,10 @@ class SecurityFilterForm(AccessibleFormMixin, forms.Form):
         self.fields["kind"].choices = (
             [("", "Tous les types"), (LOGIN_FAILURES_CHOICE, "Tous les échecs de connexion")] + list(kind_choices)
         )
+        kind = self.data.get("kind") if self.is_bound else ""
+        if kind and kind not in dict(self.fields["kind"].choices):
+            self.data = self.data.copy()
+            self.data["kind"] = ""
         agents = StaffUser.objects.order_by("full_name", "pk").values_list("pk", "full_name", "email")
         self.deleted_accounts = {
             deleted_agent_key(name, email): (name, email)
@@ -1937,8 +1950,16 @@ class SecurityFilterForm(AccessibleFormMixin, forms.Form):
         value = self.cleaned_data.get(name) or ""
         return dict(self.fields[name].choices).get(value, "") if value else ""
 
+    def clean_ip(self):
+        value = self.cleaned_data.get("ip") or ""
+        return security.normalize_ip(value) if value else ""
+
     def clean(self):
         cleaned = super().clean()
+        for name in ("du", "au"):
+            day = cleaned.get(name)
+            if day and not SECURITY_LOG_FIRST_DAY <= day <= SECURITY_LOG_LAST_DAY:
+                self.add_error(name, "Choisissez une date entre l'an 2000 et l'an 2100.")
         if cleaned.get("du") and cleaned.get("au") and cleaned["du"] > cleaned["au"]:
             self.add_error("au", "La date de fin doit être après la date de début.")
         return cleaned

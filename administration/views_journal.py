@@ -829,8 +829,11 @@ def filtered_events(form):
         events = events.filter(kind=data["kind"])
     deleted = form.deleted_account()
     if deleted:
-        # Compte supprimé : ses événements, sous le nom et l'adresse recopiés à la suppression.
-        events = events.filter(user__isnull=True, user_name=deleted[0], user_email=deleted[1])
+        # Compte supprimé : ses événements, sous le nom et l'adresse recopiés à la suppression, et ce qu'il a fait sur
+        # d'autres comptes (auteur recopié dans by_name : seul le nom est gardé, un homonyme supprimé s'y mêlerait).
+        events = events.filter(
+            Q(user__isnull=True, user_name=deleted[0], user_email=deleted[1]) | Q(by_name=deleted[0])
+        )
     elif data["compte"]:
         pk = int(data["compte"])
         events = events.filter(Q(user_id=pk) | Q(detail__by=pk))
@@ -913,21 +916,28 @@ def security_log_export(request):
     query = {name: request.POST[name] for name in form.fields if request.POST.get(name)}
     if query:
         back = f"{back}?{urlencode(query)}"  # retour à la page, avec les mêmes filtres
-    events = filtered_events(form)
-    total = events.count()
-    if total > SECURITY_EXPORT_MAX_ROWS:
-        messages.error(
-            request,
-            f"Plus de {SECURITY_EXPORT_MAX_ROWS:,} événements : choisissez une période plus courte.".replace(",", NBSP),
-        )
-        return redirect(back)
+    # Limite avant le comptage : des demandes répétées ne relancent pas sans fin un comptage du journal entier.
     if not security.allow(f"security-export:{request.user.pk}", SECURITY_EXPORTS_PER_HOUR, 3600):
         messages.error(request, "Trop d'exports en peu de temps. Patientez avant de réessayer.")
         return redirect(back)
+    events = filtered_events(form)
+    total = events.count()
+    if total > SECURITY_EXPORT_MAX_ROWS:
+        limit = f"{SECURITY_EXPORT_MAX_ROWS:,}".replace(",", NBSP)
+        messages.error(request, f"Plus de {limit}\u00a0événements\u00a0: choisissez une période plus courte.")
+        return redirect(back)
     data = form.cleaned_data
+    # Compte filtré : son nom seulement (le détail est recopié dans le journal du système, envoyé au collecteur).
+    deleted = form.deleted_account()
+    if deleted:
+        account = deleted_account_label(deleted[0])
+    elif data["compte"]:
+        account = StaffUser.objects.filter(pk=int(data["compte"])).values_list("full_name", flat=True).first() or ""
+    else:
+        account = ""
     filters = {
         "kind": form.choice_label("kind"),
-        "account": form.choice_label("compte"),
+        "account": account,
         "ip": data["ip"] or "",
         "from_day": data["du"].strftime("%d/%m/%Y") if data["du"] else "",
         "to_day": data["au"].strftime("%d/%m/%Y") if data["au"] else "",
