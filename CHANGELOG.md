@@ -20,6 +20,35 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- **Signalement des failles** (audit du 21/12/2026, CHA-06) : `SECURITY.md` dit comment signaler une faille, et le
+  site sert `/.well-known/security.txt` (RFC 9116 : contact, date d'expiration, langue fr) depuis
+  `/etc/nginx/snippets/resco-security.txt`, fichier du site jamais remplacé par les mises à jour. L'assistant (et
+  `deploy/regler-ouverture.sh`) demande l'adresse et sa date de validité (questions `SIGNALEMENT_CONTACT` et
+  `SIGNALEMENT_EXPIRATION`, sans valeur proposée) ; tant qu'aucune adresse n'a été donnée, rien n'est publié (404).
+  Le bilan signale une adresse absente, valable moins de 30 jours ou périmée.
+
+### Sécurité
+
+- **Comptes de démonstration en production** (audit du 21/12/2026, CHA-10) : nouveau contrôle `resco.E203` de
+  `check --deploy --database default`, une erreur en production pour tout compte actif en `@demo.invalid` (identifiants
+  peut-être publics). `deploy/install.sh` et `deploy/upgrade.sh` le lancent avant de basculer vers la nouvelle version
+  et s'arrêtent, l'ancienne version restant en service, avec la commande `resco-manage seed_demo --retirer-comptes`.
+- **Chaîne de construction** (CHA-09) : actions GitHub épinglées par empreinte de commit et images de conteneur par
+  empreinte `sha256` (relevées à la source officielle) ; outils de développement générés par pip-compile avec leurs
+  empreintes (`requirements-dev.in` → `requirements-dev.txt`, à installer avec `--require-hashes`). Les workflows
+  restent lancés à la demande seulement.
+
+### Modifié
+
+- Documentation des risques de la chaîne logicielle : `ldap3` sans version stable depuis 2021, décision attendue
+  (`docs/securite/mesures.md`, §5 point 29, CHA-07) ; bibliothèques natives embarquées par `psycopg-binary` hors des
+  mises à jour de Debian, règle de livraison et variante préparée avec la libpq du système, non appliquée
+  (`docs/exploitation/mise-a-jour.md`, §8 ; `THIRD-PARTY-NOTICES.md`, §11 point 1 ; CHA-08).
+
+### Mise à jour
+
+- Aucune migration. Une mise à jour s'arrête (sans rien modifier) si la base de production contient encore un compte de
+  démonstration actif : `resco-manage seed_demo --retirer-comptes`, puis relancer.
 
 ## [1.4.2] - 2026-12-18
 
