@@ -392,7 +392,7 @@ if "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 
     # que si RESCO_LDAP_URI est renseignée, mais on vérifie ici qu'ils s'importent. Ne pas ajouter
     # « -W error » : ldap3 2.9.1 provoque à l'import un avertissement d'obsolescence de pyasn1, sans gravité.
     "$WORK/essai-venv/bin/python" -I -c \
-        'import django, psycopg, argon2, gunicorn, segno, ldap3, pyasn1; print("Django", django.get_version(), "- psycopg", psycopg.__version__, "- ldap3", ldap3.__version__)'
+        'import django, psycopg, argon2, gunicorn, segno, ldap3, pyasn1, markdown_it, mdurl; print("Django", django.get_version(), "- psycopg", psycopg.__version__, "- ldap3", ldap3.__version__)'
 else
     log_warn "L'interpréteur $PYTHON n'est pas en version 3.13 : essai d'installation sauté (il aura lieu à l'installation)."
 fi

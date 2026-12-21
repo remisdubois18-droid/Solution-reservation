@@ -1709,6 +1709,21 @@ propriété `is_directory`, qui mentirait le jour où une autre source (OIDC) ex
 - **E-mails** : la page s'ouvre sur « À traiter » (`views_mail.todo_filter` : en échec, ou en attente depuis plus de
   `LATE_MINUTES`) ; `?state=tous` montre tout. `todo.py` reprend `failed_mails` / `late_mails` de `views_mail`.
 
+### Aide intégrée : les guides d'utilisation dans l'application (chantier 20 de l'audit du 21/12/2026)
+
+- `core/guides.py` : liste fermée des guides (`docs/utilisateur/guide-*.md`), qui lit quoi (`guides_for`, `own_guide`)
+  et conversion. Seul fichier qui importe `markdown_it` : option `html` coupée (le HTML d'un guide est échappé), images
+  coupées, liens réécrits (titre de la page, autre guide lisible par l'agent, https/http/mailto ; le reste devient du
+  texte), identifiants de titres calculés comme GitHub (les liens `#…` écrits dans les guides marchent sur les deux).
+  Le résultat est gardé en mémoire (`lru_cache`, clé : guide, modes de connexion, guides lisibles, date du fichier).
+- `staff/aide.py`, `staff/templates/staff/guide.html` : pages `/gestion/aide/` (guide du profil) et
+  `/gestion/aide/<nom>/`. Ouvertes aux profils sans agenda (`core.middleware.AgendaAccessMiddleware.ALLOWED`).
+- Dans un guide, une fiche `## L'essentiel en une page` (« En deux minutes » pour les familles) est mise en tête de page.
+- Passages propres à un mode de connexion facultatif : lignes seules `<!-- connexion:annuaire -->` …
+  `<!-- /connexion:annuaire -->` (ou `microsoft`), ou balise en fin d'une ligne (ligne de tableau). Retirés si
+  `RESCO_LDAP_URI` (ou `RESCO_OIDC_ISSUER`) est vide. Une balise mal formée fait échouer `staff/tests/test_aide.py`,
+  qui vérifie aussi que chaque lien interne des guides mène à un titre.
+
 ### Les noms d'adresses à ne pas renommer
 
 Les gabarits communs et les autres modules s'appuient sur : `public:home`, `personal:open`, `accounts:login`,

@@ -5,6 +5,7 @@ Inventaire établi le 16 octobre 2026 pour la version 0.3.0 du code (dépôt au 
 **Mis à jour le 16 octobre 2026** pour la connexion facultative des agents par l'annuaire (LDAP / Active Directory) : ajout de `ldap3` 2.9.1 et de sa dépendance `pyasn1` 0.6.4, soit **14 roues** (`requirements.txt` du commit `f1eb2b1`) ; les deux nouvelles roues ont été téléchargées depuis PyPI, contrôlées par leurs empreintes SHA-256 et examinées fichier par fichier (§10).
 **Mis à jour le 4 novembre 2026** : `pyasn1` passe de 0.6.4 à 0.6.5 (correctifs de sécurité, §10.3) ; même licence, mêmes fichiers et mêmes en-têtes que la 0.6.4, toujours **14 roues**.
 **Mis à jour le 14 décembre 2026** : `Django` passe de 5.2.19 à 5.2.20 (correctifs de sécurité) ; même licence (`BSD-3-Clause`). Les fichiers de licence de la roue 5.2.20 (et ceux de ses sous-dossiers) sont identiques à ceux de la 5.2.19 ; seule la liste des auteurs (`AUTHORS`) compte un contributeur de plus.
+**Mis à jour pour la version suivant la 1.4.2 (chantier 20 de l'audit du 21 décembre 2026, aide intégrée)** : ajout de `markdown-it-py` 4.4.0 (direct) et de sa dépendance `mdurl` 0.1.2, toutes deux pur Python et sous licence `MIT`, soit **15 roues** (7 directes, 8 indirectes). Les deux roues ont été téléchargées depuis PyPI et contrôlées par leurs empreintes SHA-256 (celles de `requirements.txt`) ; leurs textes de licence sont reproduits en annexes A28 et A29.
 
 **Mis à jour le 27 novembre 2026** : `Django` passe de 5.2.18 à 5.2.19 et `gunicorn` de 23.0.0 à 27.0.1 (correctifs de sécurité) ; mêmes licences (`BSD-3-Clause`, `MIT`). Depuis sa version 26.1, gunicorn ne dépend plus d'aucune bibliothèque : `packaging` n'est plus livré, soit **13 roues**. Les fichiers de licence de la roue Django 5.2.19 (et ceux de ses sous-dossiers) sont identiques à ceux de la 5.2.18 ; dans la roue gunicorn 27.0.1, seule l'année du premier copyright change (2009-2026, annexe A4), et le fichier est rangé dans `dist-info/licenses/`.
 
@@ -27,7 +28,7 @@ Seul élément tiers contenu **dans les fichiers du dépôt lui-même** : les tr
 
 | Question | Réponse |
 |---|---|
-| Combien de paquets Python sont livrés dans l'archive ? | **13** roues (6 directes, 7 indirectes), toutes **identiques aux fichiers officiels de PyPI** (leurs empreintes SHA-256 sont celles de `requirements.txt`). |
+| Combien de paquets Python sont livrés dans l'archive ? | **15** roues (7 directes, 8 indirectes), toutes **identiques aux fichiers officiels de PyPI** (leurs empreintes SHA-256 sont celles de `requirements.txt`). |
 | Une licence interdit-elle de les redistribuer dans l'archive ? | **Non.** Aucune licence « non commerciale », « sans redistribution » ou « copyleft fort » (GPL, AGPL) parmi les composants livrés. |
 | Quelles licences ? | MIT, MIT-0, BSD à 2 et 3 clauses, **LGPL-3.0 pour `psycopg` et `psycopg-binary`**, **LGPL-3.0 ou toute version ultérieure pour `ldap3`**. |
 | Connexion par l'annuaire ? | `ldap3` (LGPL, **remplaçable comme `psycopg`**, §5) et `pyasn1` (`BSD-2-Clause`), pur Python. Livrés dans toutes les archives, mais chargés seulement si la fonction est configurée (§10). |
@@ -55,6 +56,8 @@ Source : `requirements.txt` (`requirements.in` pour les bibliothèques directes)
 | pycparser | 3.11 | indirect (cffi) | `BSD-3-Clause` | Eli Bendersky | Oui | Annexe A7. |
 | gunicorn | 27.0.1 | direct : serveur d'application | `MIT` | Benoît Chesneau, Paul J. Davis | Oui | Annexe A4. |
 | segno | 1.6.6 | direct : codes QR de la double authentification | `BSD-3-Clause` (déduit du texte ; la métadonnée ne donne que « BSD License ») | Lars Heuer | Oui | Annexe A8. |
+| markdown-it-py | 4.4.0 | direct : conversion des guides d'utilisation (`docs/utilisateur/*.md`) en pages de l'aide intégrée ; importé par le seul fichier `core/guides.py`, HTML brut désactivé | `MIT` (`dist-info/licenses/LICENSE`) ; reprend markdown-it (JavaScript), `MIT` (`dist-info/licenses/LICENSE.markdown-it`) | ExecutableBookProject ; markdown-it : Vitaly Puzrin, Alex Kocharin | Oui | Conserver les deux mentions de copyright et le texte (annexe A28). |
+| mdurl | 0.1.2 | indirect (markdown-it-py) : décodage et encodage des adresses des liens | `MIT` ; la fonction `parse` reprend du code de node.js, `MIT` (même fichier `dist-info/LICENSE`) | Vitaly Puzrin, Alex Kocharin, Taneli Hukkinen ; Joyent, Inc. et contributeurs de node.js | Oui | Conserver les mentions de copyright et le texte (annexe A29). |
 | ldap3 | 2.9.1 | direct : connexion facultative des agents par l'annuaire LDAP / Active Directory ; importé par le seul fichier `accounts/directory.py`, et seulement si `RESCO_LDAP_URI` est renseignée | `LGPL-3.0-or-later` (en-tête de chaque fichier : « version 3 of the License, or (at your option) any later version » ; la métadonnée ne donne que « LGPL v3 ») ; quelques extraits tiers, §10.2 | Giovanni Cannata et contributeurs (dont Azaria Zornberg) | Oui, **avec conditions** | Voir §5 (texte LGPL, GPL, remplacement, sources) ; notices en annexe A27. |
 | pyasn1 | 0.6.5 | indirect (ldap3) : codage ASN.1 des échanges LDAP ; borné dans `requirements.in` (§10.3) | `BSD-2-Clause` | Ilya Etingof ; maintenu par l'organisation « pyasn1 » | Oui | Conserver le copyright, les conditions et l'avertissement (annexe A26). |
 
@@ -3332,4 +3335,110 @@ If not, see <http://www.gnu.org/licenses/>.
 #     WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 #     FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 #     OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### A28. MIT : markdown-it-py 4.4.0
+
+Source du texte : roue markdown_it_py-4.4.0, dist-info/licenses/LICENSE puis dist-info/licenses/LICENSE.markdown-it (tels quels).
+
+```text
+MIT License
+
+Copyright (c) 2020 ExecutableBookProject
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+```text
+Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### A29. MIT : mdurl 0.1.2
+
+Source du texte : roue mdurl-0.1.2, dist-info/LICENSE (tel quel).
+
+```text
+Copyright (c) 2015 Vitaly Puzrin, Alex Kocharin.
+Copyright (c) 2021 Taneli Hukkinen
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+.parse() is based on Joyent's node.js `url` code:
+
+Copyright Joyent, Inc. and other Node contributors. All rights reserved.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to
+deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+IN THE SOFTWARE.
 ```

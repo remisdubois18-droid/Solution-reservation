@@ -1671,3 +1671,132 @@ a.agenda-event.agenda-free-slot:hover {
 .repeat-fields {
   margin-top:12px;
 }
+/* Aide intégrée (chantier 20, UTI-01 ; staff/templates/staff/guide.html) : un guide d'utilisation en page lisible.
+   Texte à 1 rem au moins, lignes de 75 caractères environ, liens du sommaire et des guides de 44 px de haut. */
+.guide-switch ul {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:0 0 18px;
+  padding:0;
+  list-style:none;
+}
+.guide-switch a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  padding:8px 14px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--white);
+  color:var(--plum-dark);
+  font-size:1rem;
+  text-decoration:none;
+}
+.guide-switch a[aria-current="page"] {
+  border-color:var(--plum);
+  background:var(--plum-wash);
+  font-weight:600;
+}
+.guide-switch a:hover,.guide-switch a:focus-visible {
+  text-decoration:underline;
+}
+.guide-own {
+  margin-left:4px;
+  color:var(--muted);
+  font-weight:400;
+}
+.guide-essential {
+  max-width:760px;
+  margin:0 0 22px;
+  padding:16px 20px;
+  background:var(--plum-wash);
+  border:1px solid #dccbd7;
+  border-left:5px solid var(--plum);
+  border-radius:var(--radius);
+  font-size:1rem;
+}
+.guide-essential h2 {
+  margin:0 0 8px;
+  font-size:1.25rem;
+}
+.guide-essential ul,.guide-essential ol {
+  margin:0;
+  padding-left:1.25rem;
+}
+.guide-essential li + li {
+  margin-top:6px;
+}
+.guide-toc {
+  max-width:760px;
+  margin:0 0 26px;
+  padding:14px 20px;
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  background:var(--white);
+}
+.guide-toc h2 {
+  margin:0 0 6px;
+  font-size:1.25rem;
+}
+.guide-toc ul {
+  margin:0;
+  padding-left:0;
+  list-style:none;
+}
+.guide-toc ul ul {
+  padding-left:1.25rem;
+}
+.guide-toc a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  color:var(--plum-dark);
+  font-size:1rem;
+}
+.guide-body {
+  font-size:1rem;
+  line-height:1.6;
+}
+.guide-body h2,.guide-body h3,.guide-body h4 {
+  /* Un lien du sommaire n'amène pas le titre sous le bord de la fenêtre. */
+  scroll-margin-top:16px;
+}
+.guide-body h3 {
+  margin-top:1.25rem;
+}
+.guide-intro {
+  font-size:1rem;
+}
+.guide-intro blockquote,.guide-body blockquote {
+  margin:0 0 16px;
+  padding:10px 16px;
+  border-left:4px solid var(--line);
+  color:var(--ink);
+  background:var(--white);
+}
+.guide-body code {
+  overflow-wrap:anywhere;
+}
+.guide-body pre {
+  overflow-x:auto;
+  padding:10px 12px;
+  border-radius:8px;
+  background:var(--white);
+  border:1px solid var(--line);
+}
+.guide-table {
+  max-width:100%;
+  margin:0 0 16px;
+}
+.guide-table table {
+  font-size:1rem;
+}
+.guide-table th,.guide-table td {
+  vertical-align:top;
+}
+@media print {
+  .guide-switch,.guide-toc {
+    display:none;
+  }
+}

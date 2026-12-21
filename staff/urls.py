@@ -10,6 +10,7 @@ from staff import (
     actions,
     agenda_edit,
     agenda_moves,
+    aide,
     bulk,
     categories,
     outlook,
@@ -56,6 +57,10 @@ urlpatterns = [
     path("agenda/dupliquer/<slug:kind_slug>/<int:pk>/", agenda_moves.agenda_copy, name="agenda_copy"),
     # Changer la durée d'un rendez-vous (poignée du bas de la case, ou bouton du détail) : confirmation, écriture.
     path("agenda/duree/<slug:kind_slug>/<int:pk>/", agenda_moves.agenda_duration, name="agenda_duration"),
+    # Aide intégrée (chantier 20, UTI-01) : « Mon compte » → « Aide » mène au guide du profil de l'agent ; chaque guide
+    # en page lisible, avec son sommaire (staff/aide.py, core/guides.py).
+    path("aide/", aide.help_home, name="help"),
+    path("aide/<slug:name>/", aide.guide, name="guide"),
     path("reservations", views.bookings, name="bookings"),
     path("reservations/nouveau/", actions.booking_create, name="booking_create"),
     path("reservations/<int:pk>/", views.booking_detail, name="booking_detail"),

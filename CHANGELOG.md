@@ -16,6 +16,16 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ### Ajouté
 
+- Aide intégrée (audit du 21/12/2026, chantier 20, constat UTI-01) : les guides d'utilisation se lisent en page
+  lisible dans l'espace agents, avec un sommaire et, en tête, une fiche « L'essentiel en une page » tirée de chaque
+  guide. Lien **« Aide »** dans le menu « Mon compte » pour **tous** les agents (professeur, lecteur et DPO compris) :
+  chacun arrive sur son guide et lit aussi ceux du professeur, du gestionnaire et des familles ; le guide de
+  l'administrateur reste réservé à qui entre dans l'administration. Les parties propres à la connexion par l'annuaire
+  ou par le compte Microsoft ne s'affichent que si l'installation a mis ce mode en service. Le Markdown est converti
+  côté serveur par `markdown-it-py` (nouvelle dépendance pur Python, licence MIT, avec `mdurl` ; empreintes dans
+  `requirements.txt`, licences dans `THIRD-PARTY-NOTICES.md`) ; tout HTML écrit dans un guide est affiché comme du
+  texte, sans image ni lien autre qu'interne, vers un autre guide ou en https. L'ancienne adresse
+  `/gestion/administration/guides/<nom>` (texte brut) renvoie vers la nouvelle page `/gestion/aide/<nom>/`.
 - Dossier de projet en Word, selon la charte DSI, dans `docs/projet/` : conception fonctionnelle, architecture
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
