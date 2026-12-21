@@ -96,6 +96,20 @@ class SecretKeyLeakFactsTests(TestCase):
         with override_settings(SECRET_KEY="cle-changee-apres-la-fuite-" + "w" * 40, SECRET_KEY_FALLBACKS=[]):
             self.assertNotContains(self.merci(forged), "Zoé", status_code=302)
 
+    def test_la_cle_seule_permet_de_detourner_l_adresse_d_une_reservation_en_ligne(self):
+        # Réglage par défaut (pas de confirmation par e-mail) : l'adresse n'est jamais « vérifiée », toute réservation
+        # en ligne à venir est concernée.
+        forged = protection.new_success_token(self.booking.pk)
+        response = Client().post(
+            "/integre/merci/corriger-adresse/",
+            {"r": forged, "email": "tiers@example.com", "email_confirmed": "on", "version": self.booking.version},
+            HTTP_ORIGIN="http://testserver",
+        )
+        self.assertEqual(response.status_code, 302)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.email, "tiers@example.com")
+        self.assertTrue(SecurityEvent.objects.filter(kind="public_email_corrected").exists())
+
     def test_l_ancienne_cle_dans_secret_key_fallbacks_reste_acceptee(self):
         old_key = settings.SECRET_KEY
         forged = protection.new_success_token(self.booking.pk)
@@ -231,6 +245,8 @@ class ReissueLinksCommandTests(TestCase):
                 "confirmation_requests": 1,
                 "without_email": 1,
                 "revoked_by_staff": 1,
+                "already_reissued": 0,
+                "changed_meanwhile": 0,
                 "other_links_revoked": 0,
                 "failed": 0,
             },
@@ -250,6 +266,80 @@ class ReissueLinksCommandTests(TestCase):
                     self.run_command("--yes")
         self.assertIsNone(tokens.resolve(self.confirmed_token))
         self.assertIsNotNone(tokens.resolve(self.pending_token))  # en échec : inchangé, signalé
+
+    def test_reservation_dont_l_echeance_est_passee_non_reemise(self):
+        expired = make_booking(
+            self.teacher,
+            next_weekday(4, hour=14),
+            status=Booking.Status.PENDING,
+            source=Booking.Source.PUBLIC,
+            email="echue@example.invalid",
+            confirm_by=timezone.now() - dt.timedelta(minutes=5),
+        )
+        token = tokens.issue_link(expired)
+        self.run_command("--yes")
+        self.assertIsNotNone(tokens.resolve(token))  # sans l'option : laissée telle quelle (« Réserver de nouveau »)
+        self.assertFalse(OutboundEmail.objects.filter(booking=expired).exists())
+        self.run_command("--yes", "--revoquer-les-autres")
+        self.assertIsNone(tokens.resolve(token))
+        self.assertFalse(OutboundEmail.objects.filter(booking=expired).exists())
+
+    def test_rendez_vous_annule_et_rendez_vous_efface(self):
+        cancelled = make_booking(self.teacher, next_weekday(4, hour=15), status=Booking.Status.CANCELLED)
+        cancelled_token = tokens.issue_link(cancelled)
+        erased = make_booking(self.teacher, next_weekday(4, hour=16), anonymized_at=timezone.now())
+        erased_token = tokens.issue_link(erased)
+        self.run_command("--yes")
+        self.assertFalse(OutboundEmail.objects.filter(booking__in=[cancelled, erased]).exists())
+        self.assertEqual(active_links(erased).count(), 1)  # effacé : jamais réémis
+        self.run_command("--yes", "--revoquer-les-autres")
+        self.assertIsNone(tokens.resolve(cancelled_token))
+        self.assertIsNone(tokens.resolve(erased_token))
+        self.assertFalse(erased.events.filter(action=BookingEvent.Action.LINK_REVOKED).exists())
+        self.assertFalse(OutboundEmail.objects.filter(booking__in=[cancelled, erased]).exists())
+
+    def test_lien_revoque_par_un_agent_pendant_l_operation(self):
+        real_lock = links_reissue.lock_booking
+
+        def agent_first(booking_id):
+            if booking_id == self.confirmed.pk:
+                tokens.revoke_links(self.confirmed)  # l'agent a cliqué « Révoquer le lien » juste avant
+            return real_lock(booking_id)
+
+        with mock.patch.object(links_reissue, "lock_booking", side_effect=agent_first):
+            self.run_command("--yes")
+        self.assertFalse(active_links(self.confirmed).exists())  # la révocation de l'agent l'emporte
+        self.assertFalse(OutboundEmail.objects.filter(booking=self.confirmed).exists())
+        self.assertEqual(SecurityEvent.objects.get(kind="personal_links_reissued").detail["changed_meanwhile"], 1)
+
+    def test_reprise_apres_interruption_sans_second_lien(self):
+        start = timezone.now()
+        real = links_reissue.booking_service.revoke_link
+
+        def interrupted(*, booking_id, actor, send_new):
+            if booking_id != self.confirmed.pk:
+                raise RuntimeError("coupure simulée")
+            return real(booking_id=booking_id, actor=actor, send_new=send_new)
+
+        with mock.patch.object(links_reissue.booking_service, "revoke_link", side_effect=interrupted):
+            with self.assertRaisesMessage(CommandError, "--depuis"):
+                with self.assertLogs("core.services.links_reissue", "ERROR"):
+                    self.run_command("--yes")
+        first_token = tokens.email_token(self.confirmed)
+        out = self.run_command("--yes", "--depuis", start.isoformat())
+        self.assertEqual(tokens.email_token(self.confirmed), first_token)  # pas de second lien
+        self.assertEqual(OutboundEmail.objects.filter(booking=self.confirmed, kind="family_new_link").count(), 1)
+        self.assertIsNone(tokens.resolve(self.pending_token))  # traitée à la reprise
+        self.assertTrue(OutboundEmail.objects.filter(booking=self.pending, kind=confirmation.REQUEST_KIND).exists())
+        self.assertIn("1 rendez-vous déjà servis", out)
+
+    def test_depuis_illisible_ou_futur(self):
+        with self.assertRaisesMessage(CommandError, "illisible"):
+            self.run_command("--yes", "--depuis", "hier soir")
+        future = (timezone.now() + dt.timedelta(hours=1)).isoformat()
+        with self.assertRaisesMessage(CommandError, "futur"):
+            self.run_command("--yes", "--depuis", future)
+        self.assertIsNotNone(tokens.resolve(self.confirmed_token))
 
     def test_avertit_si_la_cle_des_liens_est_vide(self):
         err = StringIO()

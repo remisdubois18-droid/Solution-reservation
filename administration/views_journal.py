@@ -252,6 +252,8 @@ EVENT_DETAIL_LABELS = {
         "confirmation_requests": "Réservations en attente : nouvelle demande de confirmation",
         "without_email": "Liens réémis sans adresse e-mail (rien envoyé)",
         "revoked_by_staff": "Rendez-vous au lien révoqué par un agent (laissés tels quels)",
+        "already_reissued": "Rendez-vous déjà servis avant une reprise (laissés tels quels)",
+        "changed_meanwhile": "Rendez-vous changés pendant l'opération (laissés tels quels)",
         "other_links_revoked": "Rendez-vous passés ou annulés : lien révoqué sans envoi",
         "failed": "Rendez-vous en échec",
     },

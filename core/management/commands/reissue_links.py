@@ -5,6 +5,10 @@ Usage :
     resco-manage reissue_links [--yes]                 révoque et réémet les liens des rendez-vous à venir
     resco-manage reissue_links --revoquer-les-autres   en plus, révoque sans nouvel envoi les liens encore actifs des
                                                        rendez-vous passés ou annulés
+    resco-manage reissue_links --depuis 'AAAA-MM-JJTHH:MM:SS+01:00'
+                                                       reprise après une interruption : laisse tels quels les
+                                                       rendez-vous dont le lien a été réémis depuis cet instant
+                                                       (affiché par la commande au début de l'opération)
 
 À lancer APRÈS avoir changé RESCO_LINK_KEY dans /etc/resco/resco.env et redémarré le service (procédure :
 docs/exploitation/incident.md, §6.3, ligne « Fuite de /etc/resco/resco.env avec la base »). Changer la clé seule ne
@@ -12,6 +16,8 @@ coupe AUCUN lien déjà calculé : la vérification d'un lien se fait par l'empr
 pas. Seule la révocation coupe un lien ; la nouvelle clé garantit que les nouveaux liens ne peuvent pas être recalculés
 avec l'ancienne. Détail : core/services/links_reissue.py.
 """
+
+import datetime as dt
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -35,18 +41,26 @@ class Command(BaseCommand):
             action="store_true",
             help="Révoquer aussi, sans nouvel envoi, les liens encore actifs des rendez-vous passés ou annulés.",
         )
+        parser.add_argument(
+            "--depuis",
+            metavar="INSTANT",
+            help=(
+                "Reprise après une interruption : instant de début affiché par la commande interrompue ; les "
+                "rendez-vous dont le lien a été réémis depuis ne reçoivent pas de second lien."
+            ),
+        )
         parser.add_argument("--yes", action="store_true", help="Ne pas demander de confirmation.")
 
     def handle(self, *args, **options):
         dry_run = options["essai"]
         revoke_others = options["revoquer_les_autres"]
+        since = self._instant(options["depuis"]) if options["depuis"] else None
         if not settings.RESCO_LINK_KEY:
             self.stderr.write(
                 "Attention : RESCO_LINK_KEY est vide, les liens sont calculés avec RESCO_SECRET_KEY. Après une fuite, "
                 "renseignez d'abord une NOUVELLE RESCO_LINK_KEY dans /etc/resco/resco.env et redémarrez le service."
             )
-        now = timezone.now()
-        preview = links_reissue.reissue(dry_run=True, revoke_others=revoke_others, now=now)
+        preview = links_reissue.reissue(dry_run=True, revoke_others=revoke_others, since=since)
         self._write_counts(preview, title="Essai : rien n'a été modifié ni envoyé." if dry_run else "À faire :")
         if dry_run:
             return
@@ -55,14 +69,36 @@ class Command(BaseCommand):
             return
         if not options["yes"] and not self.confirmed():
             raise CommandError("Opération annulée : aucun lien n'a été révoqué, aucun e-mail n'est parti.")
-        report = links_reissue.reissue(revoke_others=revoke_others, now=now)
+        # Instant pris APRÈS la confirmation : un rendez-vous commencé pendant l'attente n'est plus « à venir ».
+        started = timezone.now()
+        self.stdout.write(
+            f"Début de l'opération : {started.isoformat(timespec='seconds')}. Si elle est interrompue, relancez-la "
+            f"avec --depuis '{started.isoformat(timespec='seconds')}' : les familles déjà servies ne recevront pas "
+            "de second lien."
+        )
+        report = links_reissue.reissue(revoke_others=revoke_others, now=started, since=since or started)
         self._write_counts(report, title="Fait :")
         if report.failed:
             raise CommandError(
-                f"{len(report.failed)} rendez-vous en échec (liens inchangés) : {', '.join(report.failed)}. Pour "
-                "eux seulement, utilisez « Révoquer le lien », avec l'envoi d'un nouveau lien, sur leur fiche : "
-                "relancer la commande enverrait un nouveau lien à TOUTES les familles."
+                f"{len(report.failed)} rendez-vous en échec (liens inchangés) : {', '.join(report.failed)}. Relancez "
+                f"avec --depuis '{(since or started).isoformat(timespec='seconds')}' (seuls les rendez-vous pas "
+                "encore servis sont traités), ou utilisez « Révoquer le lien », avec l'envoi d'un nouveau lien, sur "
+                "leur fiche."
             )
+
+    @staticmethod
+    def _instant(text):
+        try:
+            value = dt.datetime.fromisoformat(text)
+        except ValueError:
+            raise CommandError(
+                f"--depuis : instant illisible ({text!r}) ; recopiez celui affiché par la commande."
+            ) from None
+        if timezone.is_naive(value):
+            value = timezone.make_aware(value)
+        if value > timezone.now():
+            raise CommandError("--depuis : cet instant est dans le futur ; recopiez celui affiché par la commande.")
+        return value
 
     def _write_counts(self, report, *, title):
         write = self.stdout.write
@@ -76,6 +112,13 @@ class Command(BaseCommand):
             write(
                 f"  {report.without_email} rendez-vous sans adresse e-mail : lien révoqué et réémis, rien n'est envoyé "
                 "(la famille l'obtient auprès du conservatoire)."
+            )
+        if report.already_reissued:
+            write(f"  {report.already_reissued} rendez-vous déjà servis depuis --depuis : laissés tels quels.")
+        if report.changed_meanwhile:
+            write(
+                f"  {report.changed_meanwhile} rendez-vous changé(s) pendant l'opération (lien révoqué par un agent, "
+                "annulation…) : laissés tels quels."
             )
         if report.revoked_by_staff:
             write(

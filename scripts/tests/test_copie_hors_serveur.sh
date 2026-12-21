@@ -121,6 +121,18 @@ printf '%b' "\\$(printf '%03o' $(((OCTET + 1) % 256)))" | dd of="$WORK/modifiee.
 PHRASE_UTILISEE="$PHRASE_BASE" copie --ouvrir "$WORK/modifiee.chiffre"
 [[ "$RC" -ne 0 && "$OUT" == *"modifié"* ]] && rien_d_ouvert &&
     ok "copie modifiée (un octet) : refusée, rien n'est extrait" || fail "copie modifiée acceptée : $RC $OUT"
+# Copie remplacée par un message OpenPGP NON chiffré (gpg --store), que gpg --decrypt sort sans erreur quelle que soit
+# la phrase : refus, rien d'extrait ; idem s'il est mis devant une vraie copie chiffrée.
+GNUPG_ESSAI="$(mktemp -d)"
+tar -C / -cf "$WORK/piege.tar" "${WORK#/}/etc"
+gpg --homedir "$GNUPG_ESSAI" --batch --quiet --store --output "$WORK/rendevo-cles-piege.chiffre" "$WORK/piege.tar"
+PHRASE_UTILISEE="n'importe quelle phrase" copie --ouvrir "$WORK/rendevo-cles-piege.chiffre"
+[[ "$RC" -ne 0 && "$OUT" == *"pas une copie chiffrée intacte"* ]] && rien_d_ouvert &&
+    ok "copie remplacée par un fichier non chiffré (gpg --store) : refusée, rien n'est extrait" || fail "fichier non chiffré accepté : $RC $OUT"
+cat "$WORK/rendevo-cles-piege.chiffre" "$CLES" >"$WORK/rendevo-cles-piege2.chiffre"
+PHRASE_UTILISEE="$PHRASE_CLES" copie --ouvrir "$WORK/rendevo-cles-piege2.chiffre"
+[[ "$RC" -ne 0 ]] && rien_d_ouvert && ok "fichier non chiffré mis devant une vraie copie : refusé" || fail "fichier non chiffré devant une copie accepté : $RC $OUT"
+rm -rf -- "$GNUPG_ESSAI"
 head -c $((TAILLE * 3 / 4)) "$SAUV" >"$WORK/tronquee.chiffre"
 PHRASE_UTILISEE="$PHRASE_BASE" copie --ouvrir "$WORK/tronquee.chiffre"
 [[ "$RC" -ne 0 ]] && rien_d_ouvert && ok "copie tronquée : refusée, rien n'est extrait" || fail "copie tronquée acceptée : $RC $OUT"

@@ -30,8 +30,8 @@
 # (--ouvrir, la phrase du fichier ouvert). Notez chaque phrase sur papier, rangée à l'abri par une personne différente :
 # sans elle, la copie correspondante est illisible. Chiffrement avec contrôle d'intégrité : gpg (paquet Debian « gpg »,
 # installé par install.sh ; sur un serveur plus ancien : apt-get install gpg), AES-256, clé dérivée de la phrase
-# (S2K itéré, SHA-512), paquet chiffré avec code de détection des modifications (MDC) : un fichier abîmé ou modifié
-# est refusé à l'ouverture. Les copies faites avant cette version (openssl, une seule phrase, sans contrôle
+# (S2K itéré, SHA-512), paquet chiffré avec code de détection des modifications (MDC) : un fichier abîmé, modifié ou
+# remplacé par un fichier non chiffré est refusé à l'ouverture (ligne d'état de gpg vérifiée). Les copies faites avant cette version (openssl, une seule phrase, sans contrôle
 # d'intégrité) s'ouvrent encore avec --ouvrir, avec un avertissement.
 #
 # La date de la dernière copie est notée dans /var/backups/resco/derniere-copie-hors-serveur : l'assistant
@@ -113,15 +113,36 @@ ancien_format() {
     [[ "$(head -c 8 -- "$1" 2>/dev/null)" == "Salted__" ]]
 }
 
+# dechiffrement_verifie FICHIER_ETAT : 0 si la ligne d'état de gpg montre UN seul contenu, lu À L'INTÉRIEUR d'un
+# paquet chiffré par phrase de passe, déchiffré et dont le code de détection des modifications (MDC) est bon. Sans ce
+# contrôle, un message OpenPGP NON chiffré (gpg --store), mis à la place d'une copie, sortirait avec le code 0 quelle
+# que soit la phrase tapée.
+dechiffrement_verifie() {
+    awk '
+        $1 != "[GNUPG:]" { next }
+        $2 == "BEGIN_DECRYPTION" { begun = 1 }
+        $2 == "PLAINTEXT" { plain++; if (!begun) bad = 1 }
+        $2 == "DECRYPTION_OKAY" { okay = 1 }
+        $2 == "GOODMDC" { mdc = 1 }
+        $2 == "BADMDC" || $2 == "DECRYPTION_FAILED" || $2 == "ERROR" || $2 == "FAILURE" { bad = 1 }
+        END { exit !(begun && okay && mdc && plain == 1 && !bad) }
+    ' "$1"
+}
+
 # dechiffrer DOSSIER_GPG FICHIER PHRASE : écrit le contenu déchiffré sur la sortie standard. Code de sortie non nul
-# si la phrase est fausse ou si le fichier a été abîmé ou modifié (gpg ne le dit qu'À LA FIN : ne rien utiliser de ce
-# qui est sorti avant d'avoir vérifié le code de sortie).
+# si la phrase est fausse, si le fichier a été abîmé ou modifié, ou s'il n'est pas chiffré (gpg ne le dit qu'À LA
+# FIN : ne rien utiliser de ce qui est sorti avant d'avoir vérifié le code de sortie).
 dechiffrer() {
     if ancien_format "$2"; then
         require_command openssl
         openssl enc -d "${LEGACY_CIPHER[@]}" -pass fd:3 -in "$2" 3<<<"$3"
     else
-        gpg_cmd "$1" --decrypt -- "$2" 3<<<"$3"
+        rm -f -- "$1/etat"
+        gpg_cmd "$1" --status-file "$1/etat" --decrypt -- "$2" 3<<<"$3" || return 1
+        dechiffrement_verifie "$1/etat" || {
+            log_warn "$(basename -- "$2") : ce fichier n'est pas une copie chiffrée intacte (contrôle d'intégrité absent ou faux)."
+            return 1
+        }
     fi
 }
 
@@ -143,6 +164,9 @@ preparer() {
         "Phrase de passe de la SAUVEGARDE, fichier rendevo-sauvegarde (12 caractères au moins, rien ne s'affiche) : ")"
     [[ "$phrase_cles" != "$phrase_base" ]] ||
         die "Les deux phrases de passe sont identiques : choisissez-en deux différentes, gardées par deux personnes différentes. Rien n'a été préparé."
+    # Les phrases sont lues : elles ne passent pas dans l'environnement des programmes lancés ensuite (backup.sh et
+    # pg_dump tournent sous le compte resco, qui pourrait lire leur environnement).
+    unset RESCO_COPIE_PHRASE_CLES RESCO_COPIE_PHRASE_BASE RESCO_COPIE_PHRASE
 
     step "Sauvegarde de la base, à l'instant"
     if ! backup="$(run_as_resco "$SCRIPT_DIR/backup.sh" --type manuelle | tail -n 1)" || [[ ! -f "$backup" ]]; then
