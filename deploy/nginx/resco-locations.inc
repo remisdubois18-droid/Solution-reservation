@@ -150,6 +150,24 @@ location ^~ /static/ {
     gzip_types text/css application/javascript image/svg+xml;
 }
 
+# --- Signalement des failles de sécurité (RFC 9116) : /.well-known/security.txt -----------------------------------
+# Fichier propre à chaque site, écrit par l'assistant d'installation à partir de ses réponses (questions
+# SIGNALEMENT_CONTACT et SIGNALEMENT_EXPIRATION ; plus tard : deploy/regler-ouverture.sh ; SECURITY.md) dans
+# /etc/nginx/snippets/resco-security.txt, que l'installation et les mises à jour ne remplacent jamais. Tant qu'il n'a
+# pas été écrit : 404 (aucun contact n'est inventé). Lu à chaque demande : aucun rechargement de nginx à prévoir.
+location = /.well-known/security.txt {
+    alias /etc/nginx/snippets/resco-security.txt;
+    types { }
+    default_type "text/plain; charset=utf-8";
+    add_header Cache-Control "max-age=86400" always;
+    add_header Content-Security-Policy "default-src 'none'; sandbox" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Permitted-Cross-Domain-Policies "none" always;
+    access_log off;
+    # Fichier absent (pas encore écrit) : pas de ligne au journal d'erreurs à chaque robot qui le cherche.
+    error_log /var/log/nginx/resco-error.log crit;
+}
+
 # --- Contrôle de santé : réservé au serveur et au réseau de supervision -------------------------------------------
 # Les adresses de la supervision de la DSI sont dans un fichier À PART, resco-supervision.inc (« allow 192.0.2.0/24; »),
 # que l'installation et les mises à jour ne remplacent jamais : ce fichier-ci peut ainsi être mis à jour sans perdre

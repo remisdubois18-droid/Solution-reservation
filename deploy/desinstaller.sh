@@ -224,6 +224,12 @@ EOF
         if [[ "$contact" == *"|"* ]]; then
             printf 'CONTACT_TELEPHONE=%s\nCONTACT_EMAIL=%s\n' "${contact#*|}" "${contact%%|*}"
         fi
+        # Adresse publiée pour signaler une faille (/.well-known/security.txt, écrit par l'assistant) : proposée de
+        # nouveau, avec sa date de validité (redemandée si elle est passée).
+        if [[ -n "$(security_txt_champ Contact)" ]]; then
+            printf 'SIGNALEMENT_CONTACT=%s\nSIGNALEMENT_EXPIRATION=%s\n' "$(security_txt_champ Contact | sed 's/^mailto://')" \
+                "$(security_txt_champ Expires | cut -c1-10)"
+        fi
         # Réglages ajoutés à la main dans resco.env (nom de la collectivité, durées des sauvegardes…), sans secret.
         printf '\n# Réglages supplémentaires, recopiés tels quels dans /etc/resco/resco.env après la réinstallation :\n'
         for cle in $(grep -oE '^[[:space:]]*RESCO_[A-Z0-9_]+[[:space:]]*=' "$RESCO_ENV_FILE" 2>/dev/null |

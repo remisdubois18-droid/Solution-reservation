@@ -10,7 +10,10 @@
 #   /usr/share/nginx/resco/maintenance.html                      idem ;
 #   /etc/nginx/snippets/resco-supervision.inc                   réseaux autorisés à lire /sante : fichier du SITE, créé
 #                                                                s'il manque, JAMAIS remplacé ;
-#   /etc/nginx/sites-available/resco-noms-inconnus              refus des noms inconnus (mode standard seulement).
+#   /etc/nginx/sites-available/resco-noms-inconnus              refus des noms inconnus (mode standard seulement) ;
+#   /etc/nginx/snippets/resco-security.txt                      signalement des failles, servi à
+#                                                                /.well-known/security.txt : fichier du SITE, écrit
+#                                                                par l'assistant d'après ses réponses, JAMAIS remplacé.
 #
 # « Adapté à la main » = différent de toutes les versions livrées : deploy/nginx/modeles-livres.sha256 garde l'empreinte
 # de chaque version livrée de ces fichiers. Un fichier identique à l'une d'elles n'a pas été modifié sur le serveur : il
@@ -24,6 +27,31 @@
 RESCO_NGINX_DIR="${RESCO_NGINX_DIR:-/etc/nginx}"
 RESCO_NGINX_PAGES="${RESCO_NGINX_PAGES:-/usr/share/nginx/resco}"
 RESCO_NGINX_MANAGED=(resco-http.inc resco-locations.inc maintenance.html)
+# Signalement des failles de sécurité (RFC 9116), servi à /.well-known/security.txt (deploy/nginx/resco-locations.inc).
+RESCO_SECURITY_TXT="${RESCO_SECURITY_TXT:-$RESCO_NGINX_DIR/snippets/resco-security.txt}"
+
+# security_txt_champ CHAMP : valeur du premier champ CHAMP (Contact, Expires…) de security.txt (rien s'il n'y est pas).
+security_txt_champ() {
+    [[ -r "$RESCO_SECURITY_TXT" ]] || return 0
+    sed -n "s/^$1:[[:space:]]*//p" "$RESCO_SECURITY_TXT" | head -n 1 | tr -d '\r'
+}
+
+# security_txt_ecrire CONTACT AAAA-MM-JJ : écrit security.txt (RFC 9116) : un champ Contact (une adresse e-mail devient
+# « mailto: »), un champ Expires (la date donnée, à 23:59:59, heure du serveur) et la langue des échanges. Écriture
+# d'un seul coup (fichier temporaire renommé) : nginx ne sert jamais un fichier à moitié écrit. Les valeurs ont déjà été
+# contrôlées (deploy/assistant.sh : valide_signalement, valide_expiration).
+security_txt_ecrire() {
+    local contact="$1" expires tmp
+    if [[ "$contact" != *://* && "$contact" != mailto:* ]]; then contact="mailto:$contact"; fi
+    expires="$(date -d "$2 23:59:59" '+%Y-%m-%dT%H:%M:%S%:z')" || return 1
+    install -d -m 0755 "$(dirname "$RESCO_SECURITY_TXT")"
+    tmp="$(mktemp "$RESCO_SECURITY_TXT.XXXXXX")"
+    printf '# Signalement des failles de sécurité de ce site (RFC 9116), écrit par deploy/assistant.sh le %s.\n' \
+        "$(date '+%d/%m/%Y')" >"$tmp"
+    printf 'Contact: %s\nExpires: %s\nPreferred-Languages: fr\n' "$contact" "$expires" >>"$tmp"
+    chmod 0644 "$tmp"
+    mv -f -- "$tmp" "$RESCO_SECURITY_TXT"
+}
 
 # nginx_target NOM : chemin, sur le serveur, d'un fichier livré.
 nginx_target() {
