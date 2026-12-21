@@ -791,7 +791,7 @@ class GrilleTests(SimpleTestCase):
             self.assertIn(f".ag-cols{count}>.agenda-grid-head,.ag-cols{count}>.agenda-grid-body{{", sheet)
         for name, per_minute in agenda.SCALES.items():
             if name != "normal":
-                self.assertIn(f".agenda-scale-{name}{{--ag-ppm:{per_minute:g}px}}", sheet)
+                self.assertIn(f".agenda-scale-{name}{{--ag-ppm:{agenda.rem(per_minute)}}}", sheet)
 
     def test_un_creneau_libre_ou_une_fermeture_ne_force_pas_le_jour(self):
         rows = [_Row(far(6, 10), is_free_slot=True), _Row(far(5, 10), is_closure=True)]

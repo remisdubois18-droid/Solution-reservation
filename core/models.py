@@ -1623,7 +1623,8 @@ class AgendaDisplay(models.Model):
       (8 h – 19 h), un créneau libre ou des heures fermées en dehors ne sont pas dessinés : l'agenda les nomme, avec un
       lien pour afficher toutes les heures. Avec les heures d'origine, la grille s'agrandit aussi pour eux.
     - Hauteur des heures (`scale`) : « normal » (la valeur d'origine) passe d'elle-même à « Très grande » les semaines
-      de rendez-vous ou de créneaux de moins de 25 minutes (staff.affichage.AgendaLook.week_scale) ; « fixe »
+      de rendez-vous ou de créneaux de moins de 25 minutes, sur un écran tactile seulement depuis l'audit du
+      21 décembre 2026, constat DES-01 (staff.affichage.AgendaLook.touch_enlarged) ; « fixe »
       (« Normale, sans agrandissement », choix du propriétaire du 1er décembre 2026) garde l'échelle normale toutes
       les semaines. « fixe » n'est PAS une échelle de staff.agenda.SCALES : seule AgendaLook la traduit en « normal ».
       Le code de la version 0.7.0-rc1 ne la connaît pas : la migration qui l'ajoute la remet à « normal » au retour.
@@ -1638,7 +1639,7 @@ class AgendaDisplay(models.Model):
         LIST = "liste", "Liste"
 
     class Scale(models.TextChoices):
-        NORMAL = "normal", "Normale, agrandie les semaines de créneaux courts"
+        NORMAL = "normal", "Normale, agrandie au doigt les semaines de créneaux courts"
         FIXED = "fixe", "Normale, sans agrandissement"
         LARGE = "large", "Grande"
         XLARGE = "xlarge", "Très grande"

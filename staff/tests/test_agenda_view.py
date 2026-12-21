@@ -108,7 +108,8 @@ class AgendaContentTests(StaffTestCase):
         self.assertIn('<span class="event-time">14:00<span class="event-end"> – 14:30</span></span>', event)
         self.assertIn('<span class="event-status">À venir</span>', head.group(0))
         self.assertLess(event.index("event-status"), event.index("<strong>"))
-        self.assertIn('aria-label="14:00 – 14:30 · ', event)
+        # Nom lu : le texte visible de la case, puis les précisions (constat ACC-02, staff/tests/test_agenda_nom_lu.py).
+        self.assertNotIn("aria-label=", event.split(">", 1)[0])
         self.assertIn('title="14:00 – 14:30 · ', event)
 
     def test_statut_en_attente_abrege_dans_la_case(self):
@@ -122,7 +123,8 @@ class AgendaContentTests(StaffTestCase):
         event = next(match for match in re.findall(r'<a class="agenda-event .*?</a>', html, re.S) if "Alicia" in match)
         self.assertIn('<span class="event-status">En attente</span>', event)
         self.assertRegex(event, r'title="[^"]*· En attente de confirmation"')
-        self.assertRegex(event, r'aria-label="[^"]*· En attente de confirmation"')
+        # Nom lu : le texte visible, puis le statut complet dans les précisions (constat ACC-02).
+        self.assertIn('<span class="sr-only"> · statut\u00a0: en attente de confirmation</span>', event)
         list_part = html[html.index('class="agenda-day-list"') :]
         self.assertIn(">En attente de confirmation</span>", list_part)
         # Les autres statuts gardent leur libellé.

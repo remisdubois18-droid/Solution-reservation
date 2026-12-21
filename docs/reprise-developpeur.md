@@ -643,7 +643,12 @@ lui-même (aucun réglage commun). Page « Personnaliser mon agenda » (`staff:a
   640 px, là où la liste remplace la grille). Un jour masqué qui compte un rendez-vous ou un
   créneau personnel est **affiché quand même** (`WeekGrid.forced_days`, phrase sous le titre), les autres sont dans
   `hidden_days` (phrase, avec un lien vers la page de réglage, `display_url`). Ces phrases sont `screen-only` : la feuille imprimée ne change pas. Moins de 7 jours : classe `ag-cols<n>` ; hauteur : classe `agenda-scale-<nom>` (variable
-  `--ag-ppm`, quadrillage) ; `SCALES` ; tout dans la feuille produite `agenda-grille.css` (à régénérer).
+  `--ag-ppm`, quadrillage) ; `SCALES` ; tout dans la feuille produite `agenda-grille.css` (à régénérer). Les mesures
+  de la grille y sont en rem (elle suit la taille du texte) ; `agenda.js` lit `--ag-ppm` calculé
+  (`rendevoAgenda.pixelsPerMinute`), `data-pixels-per-minute` n'est plus qu'un repli. Hauteur « Normale » et semaine
+  de cases courtes : classe `agenda-scale-doigt` (`AgendaLook.grid_scale_class`), agrandie seulement sous
+  `@media (pointer:coarse)` ; à la souris, cases `compact-event` dont le détail paraît au focus clavier (au survol :
+  l'info-bulle seulement, pour ne pas couvrir la case suivante).
 - **Vue** (`staff.views.agenda`) : `annules` et `vue` de l'adresse priment ; absents, ceux de l'agent.
   `agenda_query(..., look)` n'écrit `annules` / `vue` que s'ils diffèrent de l'ouverture de l'agent (`annules=0` quand
   l'agent les affiche d'habitude) : sans réglage, les adresses sont celles d'avant. Depuis la version 0.7.0, les

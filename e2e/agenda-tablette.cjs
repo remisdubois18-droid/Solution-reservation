@@ -34,7 +34,8 @@
 // - (relecture de la version candidate 0.7.0-rc2) la barre prend plus de deux lignes de commandes sur une tablette de
 //   10,9 pouces en portrait (820 × 1180 au doigt) ou dans une fenêtre de 900 × 800 ; dans l'agenda d'un professeur
 //   qui reçoit en créneaux de 15 minutes, le nom de l'élève d'un rendez-vous de 15 minutes n'est pas entier dans sa
-//   case (case compacte, nom coupé), ou les créneaux libres font moins de 44 px de haut ;
+//   case ; au doigt, la case ou les créneaux libres font moins de 44 px de haut ; à la souris (case compacte de
+//   l'échelle normale), les créneaux libres font moins de 24 px ou la case ne s'agrandit pas au focus clavier ;
 // - (choix du propriétaire du 1er décembre 2026) le même agenda, pour un agent qui a choisi la hauteur « Normale, sans
 //   agrandissement », n'est pas dessiné à l'échelle normale (une classe agenda-scale-*, autre chose que 2,4 px par
 //   minute, des cases de 15 minutes qui ne font pas 36 px), ou ses cases de 15 minutes se chevauchent ou sortent de
@@ -306,10 +307,13 @@ async function checkMenuBox(page, where, device, menu, list) {
   }
 }
 
-// Rendez-vous de 15 minutes (créneaux de 15 minutes) : la case n'est pas compacte, le nom de l'élève y est entier, et
-// les créneaux libres qui suivent font 44 px de haut au moins (cibles au doigt).
-async function checkShortCases(page, where, short) {
-  const facts = await page.evaluate((short) => {
+// Rendez-vous de 15 minutes (créneaux de 15 minutes), hauteur « Normale » : le nom de l'élève est entier dans sa case.
+// Au doigt, la semaine est agrandie : la case et les créneaux libres qui suivent font 44 px de haut au moins (cibles
+// au doigt). À la souris, la semaine reste à l'échelle normale : la case est compacte (36 px), les créneaux libres
+// font 24 px au moins, et la case s'agrandit au focus clavier pour montrer
+// son détail (au survol, seule l'info-bulle : la case ne couvre pas la suivante).
+async function checkShortCases(page, where, device, short) {
+  const measure = (short) => {
     const cases = [...document.querySelectorAll('.agenda-grid-body .agenda-event')];
     const booking = cases.find((e) => (e.getAttribute('title') || '').startsWith(short.booking));
     if (!booking || !booking.getClientRects().length) return { missing: true };
@@ -327,10 +331,28 @@ async function checkShortCases(page, where, short) {
       whole: !!n && n.top >= box.top - 0.5 && n.bottom <= box.bottom + 0.5 && n.width > 0,
       free,
     };
-  }, short);
+  };
+  const facts = await page.evaluate(measure, short);
   if (facts.missing) { bad(`${where} — rendez-vous de 15 minutes absent de la grille`); return; }
-  check(where, !facts.compact && facts.whole, `rendez-vous de 15 minutes : « ${short.name} » entier dans sa case`, facts);
-  check(where, facts.free.every(([, h]) => h >= 44), 'créneaux libres de 15 minutes de 44 px de haut au moins', facts.free);
+  check(where, facts.whole, `rendez-vous de 15 minutes : « ${short.name} » entier dans sa case`, facts);
+  if (device.hasTouch) {
+    check(where, facts.height >= 44, 'au doigt : rendez-vous de 15 minutes de 44 px de haut au moins', facts.height);
+    check(where, facts.free.every(([, h]) => h >= 44), 'au doigt : créneaux libres de 15 minutes de 44 px de haut au moins', facts.free);
+    return;
+  }
+  check(where, facts.compact && Math.abs(facts.height - 36) <= 1, 'à la souris : rendez-vous de 15 minutes compact, de 36 px', facts);
+  check(where, facts.free.every(([, h]) => h >= 24), 'à la souris : créneaux libres de 15 minutes de 24 px de haut au moins', facts.free);
+  const booking = page.locator('.agenda-grid-body .agenda-event.compact-event', { hasText: short.name }).first();
+  await booking.scrollIntoViewIfNeeded();
+  await booking.hover();
+  const hovered = await page.evaluate(measure, short);
+  check(where, hovered.height === facts.height, 'à la souris : la case compacte ne s\'agrandit pas au survol', [facts.height, hovered.height]);
+  await page.mouse.move(0, 0);
+  await page.keyboard.press('Shift');
+  await booking.focus();
+  const focused = await page.evaluate(measure, short);
+  await booking.blur();
+  check(where, focused.height > facts.height && focused.whole, 'à la souris : la case compacte s\'agrandit au focus clavier', [facts.height, focused.height]);
 }
 
 // Hauteur « Normale, sans agrandissement » : la semaine de créneaux de 15 minutes reste à l'échelle normale (aucune
@@ -555,7 +577,7 @@ async function checkWithoutScript(browser, target, folder) {
         await page.waitForTimeout(250);
         await checkToolbar(page, where, device, target);
         if (device.key !== 'telephone') await checkHiddenDays(page, where);
-        if (target.short && device.key !== 'telephone') await checkShortCases(page, where, target.short);
+        if (target.short && device.key !== 'telephone') await checkShortCases(page, where, device, target.short);
         if (target.fixed && device.key !== 'telephone') await checkFixedScale(page, where, target.fixed);
         if (target.order) {
           await checkMenuOverReminders(page, where, device);
