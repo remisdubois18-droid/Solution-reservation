@@ -39,8 +39,6 @@ from .booking_common import Actor, lock_booking, record_event
 logger = logging.getLogger(__name__)
 
 ACTOR_LABEL = "Système (réémission des liens après une fuite des clés)"
-# Statuts dont la famille a encore l'usage de son lien pour un rendez-vous à venir.
-REISSUED_STATUSES = (Booking.Status.CONFIRMED, *Booking.AWAITING_STATUSES)
 
 
 @dataclass

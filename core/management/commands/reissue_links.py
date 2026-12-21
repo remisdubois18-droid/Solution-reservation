@@ -11,7 +11,7 @@ Usage :
                                                        (affiché par la commande au début de l'opération)
 
 À lancer APRÈS avoir changé RESCO_LINK_KEY dans /etc/resco/resco.env et redémarré le service (procédure :
-docs/exploitation/incident.md, §6.3, ligne « Fuite de /etc/resco/resco.env avec la base »). Changer la clé seule ne
+docs/exploitation/incident.md, §6.3, ligne « Fuite de /etc/resco/resco.env »). Changer la clé seule ne
 coupe AUCUN lien déjà calculé : la vérification d'un lien se fait par l'empreinte gardée en base, que la clé ne change
 pas. Seule la révocation coupe un lien ; la nouvelle clé garantit que les nouveaux liens ne peuvent pas être recalculés
 avec l'ancienne. Détail : core/services/links_reissue.py.
