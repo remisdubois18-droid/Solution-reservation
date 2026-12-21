@@ -250,15 +250,17 @@ def notify_password_changed(user, request=None):
     mail.enqueue("staff_password_changed", user.email, context, key)
 
 
-def notify_phone_changed(user):
+def notify_phone_changed(user, sessions_closed=0):
     """E-mail d'information « le téléphone de votre double authentification a été changé » (page « Changer de
     téléphone », accounts/views_security.py). Sans lien secret, comme pour un mot de passe modifié : si l'agent n'est
-    pas à l'origine du changement, il le découvre aussitôt et prévient l'administrateur."""
+    pas à l'origine du changement, il le découvre aussitôt et prévient l'administrateur. `sessions_closed` : nombre
+    d'autres sessions fermées par ce changement (constat d'audit AUT-08), dit dans l'e-mail."""
     context = {
         "site": SiteSettings.load(),
         "site_url": settings.RESCO_SITE_URL,
         "user": user,
         "changed_at": timeutils.now(),
+        "sessions_closed": sessions_closed,
     }
     key = f"staff_mfa_phone_changed:{user.pk}:{secrets.token_hex(6)}"
     mail.enqueue("staff_mfa_phone_changed", user.email, context, key)
