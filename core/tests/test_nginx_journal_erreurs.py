@@ -95,7 +95,9 @@ class ConfigurationTests(SimpleTestCase):
         self.assertIn(f"style-src 'sha256-{digest}'", (NGINX_DIR / "resco-locations.inc").read_text(encoding="utf-8"))
 
     def test_les_autres_pages_gardent_leur_journal(self):
-        for path in ("/rendez-vous/deplacer/", "/rendez-vous/", "/gestion/connexion", "/gestion/agenda", "/professeur/1/reserver/2026-01-01T10:00/"):
+        # L'espace de gestion (/gestion/…) n'en fait plus partie : ses adresses portent les recherches des agents, son
+        # journal d'erreurs ne garde que le niveau « crit » (SRV-06, core/tests/test_nginx_durcissement.py).
+        for path in ("/rendez-vous/deplacer/", "/rendez-vous/", "/professeur/1/reserver/2026-01-01T10:00/"):
             body = first_regex_location(path)
             self.assertNotIn("crit", body or "")
 

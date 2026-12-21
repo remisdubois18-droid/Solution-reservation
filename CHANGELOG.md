@@ -20,6 +20,54 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- Relance automatique de l'application après une mise à jour des paquets Debian (audit du 21/12/2026, SRV-12) :
+  l'assistant, avec les mises à jour automatiques, pose `/etc/apt/apt.conf.d/85resco-relance`, qui lance
+  `scripts/relance_apres_paquets.sh` après chaque installation de paquets (posé aussi par `deploy/upgrade.sh` sur les
+  serveurs déjà installés dont les mises à jour automatiques sont actives) ; `resco.service` est relancé s'il utilise
+  encore une bibliothèque ou un interpréteur remplacé. Le **serveur n'est jamais redémarré automatiquement** : un
+  redémarrage demandé par Debian (`/run/reboot-required`) est écrit au journal, signalé par `/sante`
+  (`"reboot_required": true`, sans changer `status`) et par une remarque des vérifications de l'assistant. Retiré
+  par `deploy/desinstaller.sh`.
+
+### Sécurité
+
+Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
+
+- INJ-01 : en production et en recette, l'application refuse de démarrer si `RESCO_DEBUG` vaut vrai
+  (`ImproperlyConfigured`, comme pour une clé secrète absente) ; `deploy/upgrade.sh` lance `manage.py check --deploy`
+  sur la nouvelle version avant de la mettre en service, et s'arrête, sans rien modifier, si `resco.env` donne à
+  `RESCO_ENV` une autre valeur que production (ou rien) ou recette.
+- SRV-06 : l'espace de gestion (`/gestion/…`, connexion comprise, ainsi que `/couleurs-professeurs.css`, chargée par
+  l'agenda avec l'adresse de la page en « referrer ») n'écrit plus au journal d'erreurs de nginx que le niveau « crit » : les recherches des agents (nom d'élève, adresse e-mail) n'y sont plus citées en clair quand
+  l'application est lente ou arrêtée. Une panne reste visible dans le journal d'accès (paramètres masqués), dans celui
+  de gunicorn et par les pages publiques.
+- SRV-07 : `resco-copie-hors-serveur` (lancé en root) n'écrit plus rien dans le dossier des sauvegardes, qui appartient
+  au compte de l'application : témoin de la dernière copie et empreinte manquante sont écrits avec les droits de ce
+  compte, par un fichier temporaire renommé (un lien symbolique posé à ce nom est remplacé, jamais suivi) ; la copie en
+  attente est notée dans `/etc/resco`, et `--fait` ne supprime qu'un dossier de dépôt créé par root ; une sauvegarde
+  annoncée hors du dossier des sauvegardes est ignorée, et l'empreinte manquante est calculée avec les droits du compte.
+  `rendevo-fiche-infos.sh` ne lit plus le témoin s'il est un lien symbolique.
+- SRV-08 : `server_tokens off` au niveau « http » (`resco-http.inc`) : le port 80 (redirection) ne donne plus la
+  version de nginx ni le nom du système.
+- SRV-09 : la limitation de débit de nginx regroupe toutes les adresses IPv6 d'un même bloc /64, y compris quand
+  nginx écrit le préfixe sous forme abrégée (`2001:db8::…`) ; avant, chaque adresse d'un tel bloc avait sa propre limite.
+  Une adresse IPv4 écrite à la mode IPv6 (`::ffff:a.b.c.d`) garde sa propre clé.
+- SRV-10 : plus de compression gzip des pages de l'application (attaque BREACH : jeton CSRF et texte choisi par le
+  visiteur dans la même réponse) ; les fichiers statiques restent compressés.
+- SRV-14 : l'assistant refuse pour `RESEAU_ADMIN` et `RESEAU_SUPERVISION` un réseau plus large qu'un /16 (IPv4) ou
+  qu'un /32 (IPv6), donc aussi `0.0.0.0/0` et `::/0`, sauf confirmation explicite (« oui » à l'écran, ou
+  `RESEAUX_LARGES=oui` dans le fichier de réponses) ; le frontal de la DSI (`FRONTAL`, `install.sh --frontal`) ne
+  s'indique plus que par des adresses IP précises, jamais par un réseau. Un site nginx qui croit encore un réseau
+  (`set_real_ip_from`) est signalé à chaque mise à jour.
+
+### Modifié
+
+- SRV-13 : les mises à jour remplacent aussi le fichier du site nginx (`/etc/nginx/sites-available/resco` : TLS,
+  ports, redirection) s'il n'a pas été adapté à la main, en gardant le nom du site, le chemin du certificat (DSI ou
+  Let's Encrypt) et les adresses du relais ; l'ancien est gardé à côté (`resco.avant-<version>`). Un site adapté est
+  conservé, et le nouveau modèle, déjà rempli de ces valeurs, déposé à côté (`resco.nouveau`). Si nginx refuse la
+  nouvelle configuration, les anciens fichiers sont remis (mise à jour, et désormais réinstallation par `install.sh`). Empreintes des modèles
+  `resco.conf` et `resco-frontal.conf` ajoutées à `deploy/nginx/modeles-livres.sha256`.
 
 ## [1.4.2] - 2026-12-18
 

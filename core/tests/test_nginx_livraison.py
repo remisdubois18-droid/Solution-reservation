@@ -19,7 +19,15 @@ from django.conf import settings
 from django.test import SimpleTestCase
 
 NGINX_DIR = Path(settings.BASE_DIR) / "deploy" / "nginx"
-REPLACED_FILES = ("resco-http.inc", "resco-locations.inc", "maintenance.html", "resco-noms-inconnus.conf")
+# Modèles du fichier du site (resco.conf, resco-frontal.conf) : remplacés eux aussi depuis SRV-13 (scripts/lib/nginx.sh).
+REPLACED_FILES = (
+    "resco-http.inc",
+    "resco-locations.inc",
+    "maintenance.html",
+    "resco-noms-inconnus.conf",
+    "resco.conf",
+    "resco-frontal.conf",
+)
 # Traces internes interdites dans ce que voit le public : identifiants d'exigences, paragraphes, noms de fichiers.
 INTERNAL_TRACES = re.compile(r"\bE?NF-\d|\bEF-\d|§|\.py\b|\.md\b|\.inc\b|deploy/|core/|<!--")
 

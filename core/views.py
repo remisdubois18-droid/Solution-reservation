@@ -2,6 +2,7 @@
 
 import datetime as dt
 import time
+from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import DisallowedHost
@@ -16,6 +17,11 @@ from django.views.decorators.http import require_GET, require_safe
 from core import antirobot, retention, security, teacher_colors
 from core import third_party as third_party_list
 from core.models import OutboundEmail, SecurityEvent
+
+# Fichier posé par Debian quand une mise à jour demande un redémarrage du SERVEUR (noyau, bibliothèque C…). /sante le
+# signale à la supervision (SRV-12), sans changer « status » : rien n'est jamais redémarré automatiquement, la DSI le
+# planifie. Lisible par le service malgré son bac à sable (ProtectSystem=strict : lecture seule).
+REBOOT_REQUIRED_FILE = Path("/run/reboot-required")
 
 
 @never_cache
@@ -63,6 +69,10 @@ def health(request):
         expires = _oidc_secret_days_left(settings.RESCO_OIDC_SECRET_EXPIRES)
         if expires is not None:
             checks["oidc_secret_days_left"] = expires
+    # Information seulement (clé absente quand aucun redémarrage n'est demandé) : les correctifs concernés n'agissent
+    # qu'après le redémarrage du serveur, que la DSI planifie.
+    if REBOOT_REQUIRED_FILE.exists():
+        checks["reboot_required"] = True
     return JsonResponse({"status": "ok" if healthy else "degraded", "checks": checks}, status=200)
 
 

@@ -224,6 +224,7 @@ EOF
     mkdir -p "$S/timesyncd"
     printf '# Écrit par deploy/assistant.sh (Rendevo)\n[Time]\nNTP=ntp1.ville.local ntp2.ville.local\n' >"$S/timesyncd/resco.conf"
     printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >"$S/20auto-upgrades"
+    printf 'DPkg::Post-Invoke { "true"; };\n' >"$S/85resco-relance"  # relance après les paquets (SRV-12)
 
     mkdir -p "$S/root/kit-RESCO-$version/resco-$version" "$S/root/rendevo-a-copier"
     echo kit >"$S/root/kit-RESCO-$version.zip"
@@ -251,7 +252,8 @@ faux_serveur() {
         RESCO_NGINX_DIR="$S/nginx" RESCO_NGINX_PAGES="$S/pages" RESCO_NGINX_LOG_DIR="$S/log/nginx" \
         RESCO_TLS_DIR="$S/tls" RESCO_LETSENCRYPT_DIR="$S/letsencrypt" RESCO_HOSTS_FILE="$S/hosts" \
         RESCO_NFT_FILE="$S/nftables.conf" RESCO_TIMESYNCD_FILE="$S/timesyncd/resco.conf" \
-        RESCO_APT_AUTO_FILE="$S/20auto-upgrades" RESCO_MAJ_WORK="$S/var/lib/resco-mise-a-jour" \
+        RESCO_APT_AUTO_FILE="$S/20auto-upgrades" RESCO_APT_RELANCE_FILE="$S/85resco-relance" \
+        RESCO_MAJ_WORK="$S/var/lib/resco-mise-a-jour" \
         RESCO_MAJ_LOG_DIR="$S/var/log/resco-mise-a-jour" RESCO_LIEUX_DES_KITS="$S/root" \
         RESCO_REGLAGES_GARDES="$S/root/rendevo-reglages-gardes.conf" \
         RESCO_ANNUAIRE_GARDEE="$S/root/rendevo-annuaire-ca.pem" RESCO_ENV_FILE="$S/etc/resco/resco.env" \
@@ -297,7 +299,7 @@ for p in opt/resco var/lib/resco var/backups/resco var/lib/resco-mise-a-jour var
     sbin/resco-manage sbin/resco-infos-relais nginx/sites-available/resco nginx/sites-enabled/resco \
     nginx/sites-available/resco-noms-inconnus nginx/sites-enabled/resco-noms-inconnus nginx/snippets/resco-http.inc \
     nginx/snippets/resco-locations.inc nginx/snippets/resco-locations.inc.avant-0.6.0 \
-    nginx/snippets/resco-supervision.inc pages log/nginx/resco-access.log; do
+    nginx/snippets/resco-supervision.inc pages log/nginx/resco-access.log 85resco-relance; do
     if [[ -e "$S/$p" || -L "$S/$p" ]]; then restes+=" $p"; fi
 done
 [[ -z "$restes" ]] && ok "application, données, sauvegardes, services, site nginx, journaux et commandes supprimés" ||

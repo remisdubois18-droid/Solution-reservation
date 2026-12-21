@@ -290,6 +290,73 @@ PATH="$WORK/faux-mv:$PATH" copie_nobody
 [[ -z "$(find /var/tmp -maxdepth 1 -name 'rendevo-copie.*' -newer "$WORK/cible" 2>/dev/null)" ]] &&
     ok "aucun dossier de travail laissé dans /var/tmp" || fail "dossier de travail laissé dans /var/tmp"
 
+echo "== 5. Dossier des sauvegardes au compte de l'application : aucun lien suivi par root (SRV-07)"
+# Sur le serveur, /var/backups/resco appartient au compte « resco » (0700) : ce compte (joué par « nobody ») peut y poser
+# des liens symboliques aux noms que le programme, lancé en root, écrit ou lit. Rien ne doit en sortir hors de ce dossier.
+B_R="$WORK/backups-resco"
+mkdir -m 700 "$B_R"
+chown nobody: "$B_R"
+copie_resco() {  # copie_resco ARGUMENTS… : comme « copie », compte de l'application = nobody, sauvegardes dans $B_R
+    OUT="$(RESCO_ETC="$WORK/etc" RESCO_BACKUP_DIR="$B_R" RESCO_USER=nobody RESCO_COPIE_DESTINATION="$HOME_N" \
+        RESCO_COPIE_PHRASE="$PHRASE" "$WORK/scripts/copie_hors_serveur.sh" "$@" 2>&1)"
+    RC=$?
+}
+pieger() {  # pieger NOM CIBLE : lien posé par le compte de l'application dans son dossier
+    rm -f -- "${B_R:?}/$1"
+    comme_nobody ln -s "$2" "$B_R/$1"
+}
+TEMOIN_R="$B_R/derniere-copie-hors-serveur"
+pieger derniere-copie-hors-serveur "$WORK/cible"
+copie_resco --dsi
+[[ "$RC" -eq 0 ]] && intacts && [[ ! -L "$TEMOIN_R" && "$(head -n 1 "$TEMOIN_R")" == "dsi $(date -u +%F)" ]] &&
+    ok "--dsi : lien posé à la place du témoin remplacé, jamais suivi (fichier de root intact)" ||
+    fail "--dsi : $RC $(cat "$WORK/cible") $(ls -la "$B_R") $OUT"
+pieger derniere-copie-hors-serveur "$WORK/cible"
+pieger .copie-hors-serveur-en-attente "$WORK/cible"
+copie_resco --fait
+[[ "$RC" -eq 0 ]] && intacts && [[ ! -L "$TEMOIN_R" && "$(head -n 1 "$TEMOIN_R")" == "$(date -u +%F)" ]] &&
+    ok "--fait : témoin écrit sans suivre le lien (fichier de root intact)" ||
+    fail "--fait : $RC $(cat "$WORK/cible") $(ls -la "$B_R") $OUT"
+# Ancien emplacement de la copie en attente, écrit par le compte de l'application : il désigne un dossier de root au
+# nom attendu, que root ne doit pas supprimer.
+mkdir -m 755 "$WORK/dossier-de-root/rendevo-a-copier"
+rm -f -- "$B_R/.copie-hors-serveur-en-attente"
+# shellcheck disable=SC2016  # texte d'un programme lancé par sh
+comme_nobody sh -c 'printf "%s\n" "$1" >"$2"' _ "$WORK/dossier-de-root/rendevo-a-copier" "$B_R/.copie-hors-serveur-en-attente"
+copie_resco --fait
+[[ -d "$WORK/dossier-de-root/rendevo-a-copier" ]] && ok "--fait : un chemin écrit par le compte de l'application n'est pas supprimé" ||
+    fail "--fait a supprimé un dossier désigné par le compte de l'application : $OUT"
+rmdir -- "$WORK/dossier-de-root/rendevo-a-copier"
+# Préparation : empreinte manquante remplacée par un lien vers un fichier de root absent (root l'aurait créé), lien posé
+# à l'ancien nom de la copie en attente.
+cp -p "$WORK/scripts/backup.sh" "$WORK/backup-normal.sh"
+cat >"$WORK/scripts/backup.sh" <<EOF
+#!/usr/bin/env bash
+f="\$RESCO_BACKUP_DIR/resco-\$(date -u +%Y%m%dT%H%M%SZ)-manuelle.dump"
+head -c 4096 /dev/urandom >"\$f"
+ln -s "$WORK/cree-par-root" "\$f.sha256"
+echo "\$f"
+EOF
+pieger .copie-hors-serveur-en-attente "$WORK/cible"
+copie_resco --pour nobody
+[[ "$RC" -eq 0 && ! -e "$WORK/cree-par-root" && ! -L "$WORK/cree-par-root" ]] && intacts &&
+    [[ -n "$(find "$DIR_N" -name 'rendevo-sauvegarde-*.chiffre' -type f 2>/dev/null)" ]] &&
+    ok "préparation : empreinte écrite sans suivre le lien, rien créé hors du dossier, copie faite" ||
+    fail "préparation (empreinte piégée) : $RC $(ls -la "$WORK" "$B_R") $OUT"
+copie_resco --fait >/dev/null
+[[ ! -e "$DIR_N" ]] && ok "copie en attente retrouvée et retirée par --fait (dossier de root)" || fail "dossier de dépôt laissé : $(ls -la "$HOME_N")"
+# Sauvegarde annoncée hors du dossier des sauvegardes (fichier de root) : refusée, la plus récente du dossier est prise.
+cat >"$WORK/scripts/backup.sh" <<EOF
+#!/usr/bin/env bash
+echo "$WORK/cible"
+EOF
+copie_resco --pour nobody
+[[ "$RC" -eq 0 && ! -e "$WORK/cible.sha256" && "$OUT" == *"la plus récente est copiée"* ]] && intacts &&
+    ok "sauvegarde annoncée hors du dossier des sauvegardes : ignorée, rien écrit à côté d'elle" ||
+    fail "sauvegarde hors du dossier : $RC $(ls -la "$WORK") $OUT"
+copie_resco --fait >/dev/null
+cp -p "$WORK/backup-normal.sh" "$WORK/scripts/backup.sh"
+
 echo
 if [[ "$FAILURES" -eq 0 ]]; then
     echo "TOUS LES CONTRÔLES PASSENT"

@@ -90,6 +90,44 @@ for v in 587 465 0587; do yes_no "valide_port '$v'" && ok "port $v" || fail "por
 for v in 0 70000 abc ""; do yes_no "valide_port '$v'" && fail "port « $v » accepté" || ok "port « $v » refusé"; done
 for v in "192.0.2.0/24" "192.0.2.7" "2001:db8::/32" "192.0.2.0/24, 198.51.100.0/24"; do yes_no "reseaux_valides '$v'" && ok "réseau « $v »" || fail "réseau « $v » refusé"; done
 for v in "192.0.2.0/33" "bastion" "192.0.2.300" ","; do yes_no "reseaux_valides '$v'" && fail "réseau « $v » accepté" || ok "réseau « $v » refusé"; done
+# SRV-14 : relais de la DSI = adresses précises seulement ; réseaux très larges refusés sans confirmation explicite.
+for v in "192.0.2.10" "192.0.2.10/32" "2001:db8::10" "2001:db8::10/128" "192.0.2.10, 2001:db8::10"; do
+    yes_no "adresses_precises '$v'" && ok "relais « $v » : adresse précise" || fail "relais « $v » refusé"
+done
+for v in "192.0.2.0/24" "0.0.0.0/0" "::/0" "0.0.0.0" "::" "2001:db8::/64" "192.0.2.300" "relais" "," "192.0.2.10, 10.0.0.0/8" \
+    "1:2:3:4:5:6:7:8:9" "12345::1" "1::2::3" ":1:" "000.0.0.0" "1:2:3:4:5:6:7"; do
+    yes_no "adresses_precises '$v'" && fail "relais « $v » accepté" || ok "relais « $v » refusé (pas une adresse précise)"
+done
+for v in "0.0.0.0/0" "10.0.0.0/8" "::/0" "2000::/3" "2001:db8::/31" "192.0.2.0/24, 0.0.0.0/1"; do
+    run "reseaux_larges '$v'"
+    [[ -n "$OUT" ]] && ok "réseau très large détecté : « $v » ($OUT)" || fail "réseau très large non détecté : « $v »"
+done
+for v in "192.0.2.0/24" "172.16.0.0/16" "192.0.2.7" "2001:db8::/32" "2001:db8:1::/48" "2001:db8::10"; do
+    run "reseaux_larges '$v'"
+    [[ -z "$OUT" ]] && ok "réseau « $v » : pas trop large" || fail "réseau « $v » jugé trop large : $OUT"
+done
+printf 'DOMAINE=rdv.ville.fr\nFRONTAL=\nRESEAU_SUPERVISION=0.0.0.0/0\nSMTP_HOTE=\nADMIN_EMAIL=\n' >"$WORK/r10.conf"
+OUT="$(F="$WORK/r10.conf" bash -c '. "$1/deploy/assistant.sh"; PREPARATION=0; lire_reponses "$F"; poser_les_questions' _ "$REPO" 2>&1 </dev/null)"; RC=$?
+[[ "$RC" -ne 0 && "$OUT" == *"RESEAU_SUPERVISION=0.0.0.0/0"*"RESEAUX_LARGES=oui"* ]] &&
+    ok "fichier de réponses : supervision ouverte à Internet entier refusée sans RESEAUX_LARGES=oui" || fail "0.0.0.0/0 accepté : $RC $OUT"
+printf 'RESEAUX_LARGES=oui\n' >>"$WORK/r10.conf"
+OUT="$(F="$WORK/r10.conf" bash -c '. "$1/deploy/assistant.sh"; PREPARATION=0; lire_reponses "$F"; poser_les_questions; printf "[%s]" "${REP[RESEAU_SUPERVISION]}"' _ "$REPO" 2>&1 </dev/null)"; RC=$?
+[[ "$RC" -eq 0 && "$OUT" == *"[0.0.0.0/0]" && "$OUT" == *"confirmé par RESEAUX_LARGES=oui"* ]] &&
+    ok "fichier de réponses : réseau très large gardé avec RESEAUX_LARGES=oui, avertissement affiché" || fail "confirmation : $RC $OUT"
+printf 'DOMAINE=rdv.ville.fr\nPARE_FEU=oui\nRESEAU_ADMIN=0.0.0.0/0\nSERVEURS_NTP=\n' >"$WORK/r11.conf"
+OUT="$(F="$WORK/r11.conf" bash -c '. "$1/deploy/assistant.sh"; PREPARATION=1; lire_reponses "$F"; poser_les_questions' _ "$REPO" 2>&1 </dev/null)"; RC=$?
+[[ "$RC" -ne 0 && "$OUT" == *"RESEAU_ADMIN=0.0.0.0/0"*"RESEAUX_LARGES=oui"* ]] &&
+    ok "fichier de réponses : SSH ouvert à Internet entier refusé sans RESEAUX_LARGES=oui" || fail "RESEAU_ADMIN 0.0.0.0/0 accepté : $RC $OUT"
+printf 'DOMAINE=rdv.ville.fr\nFRONTAL=192.0.2.0/24\nRESEAU_SUPERVISION=\nSMTP_HOTE=\nADMIN_EMAIL=\n' >"$WORK/r12.conf"
+OUT="$(F="$WORK/r12.conf" bash -c '. "$1/deploy/assistant.sh"; PREPARATION=0; lire_reponses "$F"; poser_les_questions' _ "$REPO" 2>&1 </dev/null)"; RC=$?
+[[ "$RC" -ne 0 && "$OUT" == *"FRONTAL"*"PRÉCISES"* ]] && ok "fichier de réponses : relais donné comme un réseau refusé" || fail "FRONTAL réseau accepté : $RC $OUT"
+QS="Réseau de la supervision"
+OUT="$(printf '0.0.0.0/0\nnon\n192.0.2.0/24\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander RESEAU_SUPERVISION "$2" "" v_reseaux; confirmer_reseaux_larges RESEAU_SUPERVISION "$2"; printf "[%s]" "${REP[RESEAU_SUPERVISION]}"' _ "$REPO" "$QS" 2>&1)"
+[[ "$OUT" == *"très large"*"[192.0.2.0/24]" ]] && ok "à l'écran : réseau très large signalé, « non » repose la question" || fail "à l'écran (non) : $OUT"
+OUT="$(printf '::/0\noui\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander RESEAU_SUPERVISION "$2" "" v_reseaux; confirmer_reseaux_larges RESEAU_SUPERVISION "$2"; printf "[%s]" "${REP[RESEAU_SUPERVISION]}"' _ "$REPO" "$QS" 2>&1)"
+[[ "$OUT" == *"[::/0]" ]] && ok "à l'écran : réseau très large gardé sur confirmation explicite (oui)" || fail "à l'écran (oui) : $OUT"
+OUT="$(printf '0.0.0.0/0\n\n192.0.2.0/24\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander RESEAU_SUPERVISION "$2" "" v_reseaux; confirmer_reseaux_larges RESEAU_SUPERVISION "$2"; printf "[%s]" "${REP[RESEAU_SUPERVISION]}"' _ "$REPO" "$QS" 2>&1)"
+[[ "$OUT" == *"[192.0.2.0/24]" ]] && ok "à l'écran : Entrée vaut « non » (pas de confirmation implicite)" || fail "à l'écran (Entrée) : $OUT"
 for v in "ne-pas-repondre@rdv.ville.fr" "Conservatoire de Montluçon <ne-pas-repondre@rdv.ville.fr>"; do yes_no "valide_expediteur '$v'" && ok "expéditeur « $v »" || fail "expéditeur « $v » refusé"; done
 for v in "Conservatoire" "Nom <pas-une-adresse>"; do yes_no "valide_expediteur '$v'" && fail "expéditeur « $v » accepté" || ok "expéditeur « $v » refusé"; done
 for v in relais relais.ville.fr 192.0.2.25; do yes_no "valide_hote '$v'" && ok "relais « $v »" || fail "relais « $v » refusé"; done

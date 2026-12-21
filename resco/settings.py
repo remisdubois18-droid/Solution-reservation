@@ -41,6 +41,13 @@ if RESCO_ENV not in {"production", "recette", "dev", "test"}:
 IS_PRODUCTION_LIKE = RESCO_ENV in {"production", "recette"}
 
 DEBUG = env_bool("RESCO_DEBUG", RESCO_ENV == "dev")
+# Sur un serveur, le mode de débogage afficherait aux visiteurs le détail des erreurs (réglages, requêtes SQL,
+# données des familles) : on refuse de démarrer, comme pour une clé secrète absente.
+if DEBUG and IS_PRODUCTION_LIKE:
+    raise ImproperlyConfigured(
+        "RESCO_DEBUG ne doit jamais valoir vrai en production ni en recette : retirez-le du fichier "
+        "d'environnement (ou mettez RESCO_DEBUG=false). En développement, définissez RESCO_ENV=dev."
+    )
 
 SECRET_KEY = env("RESCO_SECRET_KEY")
 if not SECRET_KEY:
