@@ -3,7 +3,7 @@
 Une famille qui a ouvert son lien personnel peut demander une copie de ses données, la correction d'une information
 ou leur effacement (personal/views_privacy.py). La demande :
 - vise la fiche de l'inscrit, c'est-à-dire tous les rendez-vous non anonymisés de la même adresse e-mail
-  (notifications.services.erasure_queryset), comme la fiche de l'administration (administration/families.py) ;
+  (core.services.erasure.erasure_queryset), comme la fiche de l'administration (administration/families.py) ;
 - n'est pas enregistrée deux fois : une demande du même type encore en attente pour la même fiche suffit ;
 - prévient par e-mail les administrateurs qui ont toutes les coordonnées, seuls à pouvoir la traiter. Le message ne
   donne ni nom ni coordonnée : le type de demande, sa date, la date limite de réponse et l'adresse de l'administration.
@@ -23,6 +23,7 @@ from django.db import transaction
 from core import timeutils
 from core.models import Booking, FamilyRequest, SiteSettings, StaffUser
 from core.services import mail
+from core.services.erasure import erasure_queryset
 
 STAFF_KIND = "staff_family_request"
 
@@ -39,9 +40,6 @@ def answer_by(created_at):
 
 def family_bookings(booking):
     """Rendez-vous de la fiche de l'inscrit : ceux, non anonymisés, de la même adresse e-mail que `booking`."""
-    # Import ici : le module des notifications s'appuie sur les services de core, pas l'inverse au chargement.
-    from notifications.services import erasure_queryset
-
     return erasure_queryset(email=booking.email)
 
 

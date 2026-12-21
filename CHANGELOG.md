@@ -20,6 +20,25 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- Audit du 21/12/2026, chantier 18 : `RESCO_NAVIGATEUR_REQUIS=1` fait échouer les six tests Django qui pilotent
+  Chromium (`*_js.py`) quand Node, Playwright, axe-core ou Chromium manquent, au lieu de les ignorer
+  (`core/tests/navigateur.py`, COD-02). Guide développeur : section « Modèle des droits » (profils, calcul des droits,
+  revérifications par page, « Voir comme », tests garants), guide rangé par sujet, notes par version en annexe
+  (`docs/developpeur/notes-par-version.md`) (COD-03). Fiche de correspondance des modules de sécurité avec Activités
+  Seniors et règle « vérifier chaque correctif de sécurité dans les deux dépôts »
+  (`docs/securite/correspondance-activites-seniors.md`) (COD-04).
+
+### Corrigé
+
+- Page « Profils » : le cadre du tableau a son propre nom (sa légende), distinct de celui de la section, et les
+  actions Modifier, Copier, Voir comme font 24 px de haut au moins (cible au doigt).
+- Liste de la cloche des rappels, jusqu'à 1000 px de large : elle s'ouvre sous l'en-tête, contre son bord droit ; elle
+  ne laisse plus du lien « Rapports » qu'une bande trop étroite pour le doigt.
+- Scénarios de bout en bout à jour de la version 1.4.2 : `e2e/agenda-tablette.cjs` attend « Un professeur » dans
+  « Ajouter ou modifier » pour qui peut en ajouter ; `e2e/csp.cjs` lit l'échelle de l'agenda choisie par l'agent ;
+  axe-core est trouvé comme tout module Node. Les dix scénarios passent en local.
+- Code : `core` n'importe plus aucun autre module (`erasure_queryset` déplacée dans `core/services/erasure.py`,
+  toujours importable depuis `notifications.services`) ; un test le vérifie.
 
 ## [1.4.2] - 2026-12-18
 

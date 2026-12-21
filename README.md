@@ -103,7 +103,7 @@ deploy/              installation et exploitation : assistant.sh (installe tout,
 scripts/             backup.sh, restore.sh, copie_hors_serveur.sh, build_release.sh, check_deploy.sh, manage.sh, lib/,
                      banc-ldap/ (banc OpenLDAP de test, jamais en production ni dans l'archive d'installation)
 docs/                cadrage/ (exigences, architecture), exploitation/, utilisateur/, securite/,
-                     reprise-developpeur.md, maquette/ (ancien aperçu 0.2.1)
+                     reprise-developpeur.md, developpeur/ (notes par version), maquette/ (ancien aperçu 0.2.1)
 .github/             intégration continue, audit des failles, Dependabot (lancés à la demande seulement)
 requirements.in      les bibliothèques d'exécution (bornes de versions)
 requirements.txt     idem, toutes épinglées avec empreintes SHA-256 (généré)
