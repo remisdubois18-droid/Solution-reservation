@@ -8,6 +8,8 @@ Documentation=file:///opt/resco/current/docs/securite/registre-rgpd.md
 After=network.target postgresql.service
 Wants=postgresql.service
 ConditionPathExists=/etc/resco/resco.env
+# Échec (état « failed ») : un e-mail prévient l'exploitant, directement par le relais SMTP (audit EXP-02).
+OnFailure=resco-alerte@%n.service
 
 [Service]
 Type=oneshot

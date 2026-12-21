@@ -184,7 +184,7 @@ class HealthLdapTests(TestCase):
             self.event(kind)
         data = self.health()
         self.assertEqual(data["status"], "ok")
-        self.assertEqual(set(data["checks"]), {"database", "mail_queue_late", "mail_failed_24h"})
+        self.assertEqual(set(data["checks"]), {"database", "mail_queue_late", "mail_failed_24h", "security_alerts_15min"})
         self.assertNotIn("ldap", str(data).lower())
 
     @override_settings(RESCO_LDAP_URI=URI)

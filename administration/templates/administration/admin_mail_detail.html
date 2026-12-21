@@ -47,10 +47,12 @@
               <form method="post" action="{% url 'administration:mail_retry' pk=mail.pk %}">{% csrf_token %}<button class="button" type="submit">Renvoyer</button></form>
             </li>
             {% endif %}
+            {% if row.can_cancel %}
             <li>
               <div><strong>Annuler l'envoi</strong><p>Le message ne sera pas envoyé&nbsp;: il passe à l'état «&nbsp;Annulé&nbsp;», sans retour possible.</p></div>
               <a class="button danger-quiet" href="{% url 'administration:mail_cancel' pk=mail.pk %}">Annuler l'envoi&hellip;</a>
             </li>
+            {% endif %}
           </ul>
         </section>
       {% endif %}

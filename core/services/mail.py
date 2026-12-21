@@ -61,6 +61,9 @@ FAMILY_CANCELLATION_KINDS = (FAMILY_CANCELLED_KIND, FAMILY_REPLACED_KIND)
 # un agent sur un rendez-vous encore remplaçable (core.services.booking.warn_answer_no).
 FAMILY_PRIORITY_DEADLINE_KIND = "family_priority_deadline"
 TEACHER_EVENT_KIND = "teacher_event"
+# Alerte de sécurité aux administrateurs (core/security_alerts.py) : l'administration ne peut pas l'annuler (un compte
+# d'administrateur détourné ne doit pas faire taire l'alerte qui le concerne).
+SECURITY_ALERT_KIND = "staff_security_alert"
 # Notifications au professeur qui annoncent un rendez-vous de son agenda ou son horaire : fausses dès que le rendez-vous
 # est annulé, effacé, parti chez un collègue ou commencé. « cancelled » et « moved_out » restent vraies.
 TEACHER_SCHEDULE_EVENTS = ("created", "moved", "moved_in")

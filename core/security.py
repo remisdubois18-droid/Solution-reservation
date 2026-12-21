@@ -86,9 +86,13 @@ def _window_start(window_seconds):
 
 def count(key, window_seconds):
     """Valeur actuelle du compteur `key` pour la fenêtre courante, SANS l'incrémenter (0 s'il n'existe pas)."""
+    return count_raw(_preview_key(key), window_seconds)
+
+
+def count_raw(key, window_seconds):
+    """Comme `count`, sans le compteur d'un aperçu « Voir comme » (compteurs du site, core/security_alerts.py)."""
     from core.models import RateLimitBucket
 
-    key = _preview_key(key)
     row = RateLimitBucket.objects.filter(key=key[:200], window_start=_window_start(window_seconds)).first()
     return row.count if row is not None else 0
 
@@ -97,7 +101,11 @@ def hit(key, window_seconds):
     """Incrémente le compteur `key` pour la fenêtre courante et renvoie sa valeur. Pendant un aperçu « Voir comme »
     (core/preview.py), les compteurs sont ceux de l'administrateur : l'aperçu n'épuise jamais les limites du
     collègue vu."""
-    key = _preview_key(key)
+    return hit_raw(_preview_key(key), window_seconds)
+
+
+def hit_raw(key, window_seconds):
+    """Comme `hit`, sans le compteur d'un aperçu « Voir comme » (compteurs du site, core/security_alerts.py)."""
     window_start = _window_start(window_seconds)
     with connection.cursor() as cursor:
         cursor.execute(
@@ -128,8 +136,13 @@ def log_event(kind, request=None, user=None, **detail):
     ip = getattr(request, "client_ip", None) if request is not None else None
     if user is not None and not getattr(user, "pk", None):
         user = None
-    SecurityEvent.objects.create(kind=kind[:40], user=user, ip=ip, detail=detail)
+    event = SecurityEvent.objects.create(kind=kind[:40], user=user, ip=ip, detail=detail)
     logger.info("security %s user=%s ip=%s %s", kind, getattr(user, "pk", None), ip, system_log_detail(user, detail))
+    # Événement « à signaler » (audit EXP-04) : e-mail aux administrateurs et à l'adresse de sécurité. Ne lève jamais
+    # d'exception (point de sauvegarde) et n'appelle jamais log_event.
+    from core import security_alerts
+
+    security_alerts.consider(event)
 
 
 # Clés du détail d'un événement qui portent un numéro de rendez-vous : « booking » (le rendez-vous concerné),

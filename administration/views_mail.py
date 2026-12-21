@@ -93,6 +93,7 @@ MAIL_KIND_LABELS = {
     "family_email_changed": "Adresse corrigée par la famille (avis à l'ancienne adresse)",
     "teacher_erasure_cancelled": "Annulation après effacement des données (professeur)",
     "staff_family_request": "Demande d'une famille sur ses données (administrateurs)",
+    "staff_security_alert": "Alerte de sécurité (administrateurs et adresse de sécurité)",
 }
 
 
@@ -128,6 +129,8 @@ def mail_row(email, can_see_families, now=None):
         "unsent": unsent,
         # Renvoyer : un message pas encore parti et encore à jour (la vue mail_retry revérifie tout).
         "can_retry": unsent and not stale,
+        # Annuler : jamais une alerte de sécurité (un compte d'administrateur détourné ne doit pas la faire taire).
+        "can_cancel": unsent and email.kind != mail_service.SECURITY_ALERT_KIND,
     }
 
 
@@ -381,6 +384,10 @@ def mail_cancel(request, pk):
     """
     email = get_object_or_404(OutboundEmail, pk=pk)
     detail_url = reverse("administration:mail_detail", kwargs={"pk": pk})
+    if email.kind == mail_service.SECURITY_ALERT_KIND:
+        # Alerte de sécurité : jamais annulée depuis l'administration (audit EXP-04, relecture).
+        messages.error(request, "Une alerte de sécurité ne peut pas être annulée : elle part avec les autres e-mails.")
+        return redirect(return_url(request, detail_url))
     if request.method == "POST":
         updated = mail_service.cancel_unsent(OutboundEmail.objects.filter(pk=pk))
         if updated:

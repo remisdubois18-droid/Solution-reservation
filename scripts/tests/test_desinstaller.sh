@@ -157,7 +157,7 @@ EOF
     mkdir -p "$S/systemd/timers.target.wants" "$S/systemd/resco-backup.service.d"
     local u
     for u in resco.service resco-backup.service resco-backup.timer resco-ldap-check.service resco-ldap-check.timer \
-        autre.service; do
+        resco-alerte@.service autre.service; do
         echo "[Unit]" >"$S/systemd/$u"
     done
     echo "[Service]" >"$S/systemd/resco-backup.service.d/base-distante.conf"
@@ -293,7 +293,7 @@ desinstaller "reservation.ville.fr"
 restes=""
 for p in opt/resco var/lib/resco var/backups/resco var/lib/resco-mise-a-jour var/log/resco-mise-a-jour \
     etc/resco/resco.env etc/resco/ldap-ca.pem systemd/resco.service systemd/resco-backup.timer \
-    systemd/resco-ldap-check.timer systemd/resco-backup.service.d systemd/timers.target.wants/resco-backup.timer \
+    systemd/resco-ldap-check.timer systemd/resco-alerte@.service systemd/resco-backup.service.d systemd/timers.target.wants/resco-backup.timer \
     sbin/resco-manage sbin/resco-infos-relais nginx/sites-available/resco nginx/sites-enabled/resco \
     nginx/sites-available/resco-noms-inconnus nginx/sites-enabled/resco-noms-inconnus nginx/snippets/resco-http.inc \
     nginx/snippets/resco-locations.inc nginx/snippets/resco-locations.inc.avant-0.6.0 \
@@ -308,6 +308,10 @@ grep -q "userdel $USAGER" "$NOTES/commandes" && ! grep -qx "$USAGER" "$NOTES/usa
     ok "utilisateur système supprimé" || fail "utilisateur : $(cat "$NOTES/commandes")"
 grep -q "systemctl disable --now" "$NOTES/commandes" && grep -q "systemctl reload nginx" "$NOTES/commandes" &&
     ok "services arrêtés, nginx relu" || fail "commandes : $(cat "$NOTES/commandes")"
+# Un gabarit d'unité ne s'arrête pas par son nom : systemctl refuserait toute la commande (audit EXP-02).
+grep "systemctl disable --now" "$NOTES/commandes" | grep -q "resco-backup.timer" &&
+    ! grep "systemctl" "$NOTES/commandes" | grep -qF "resco-alerte@.service" &&
+    ok "gabarit resco-alerte@.service supprimé sans être passé à systemctl" || fail "commandes : $(cat "$NOTES/commandes")"
 gardes=""
 for p in systemd/autre.service nginx/sites-available/autre nginx/snippets/autre.inc log/nginx/access.log \
     sbin/resco-backup sbin/autre-outil nftables.conf timesyncd/resco.conf 20auto-upgrades tls/fullchain.pem \

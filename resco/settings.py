@@ -275,6 +275,29 @@ EMAIL_HOST_PASSWORD = env("RESCO_SMTP_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("RESCO_SMTP_STARTTLS", EMAIL_PORT == 587)
 EMAIL_USE_SSL = env_bool("RESCO_SMTP_SSL", EMAIL_PORT == 465)
 EMAIL_TIMEOUT = 20
+
+# --- Alertes par e-mail (audit EXP-02 et EXP-04) -------------------------------------------------------------------
+# Adresses qui reçoivent les alertes EN PLUS des administrateurs actifs, séparées par des virgules (vide par défaut :
+# administrateurs actifs seulement). Aucune adresse n'est fixée par l'application : à donner par la DSI et le RSSI.
+# - RESCO_SECURITY_ALERT_EMAILS : événements de sécurité graves (core/security_alerts.py), mis en file d'e-mails ;
+# - RESCO_OPS_ALERT_EMAILS : tâche planifiée en échec (sauvegarde, envoi des e-mails, purge), envoyé directement par
+#   le relais SMTP ci-dessus, sans passer par la file (manage.py unit_failure_alert, unité resco-alerte@.service).
+RESCO_SECURITY_ALERT_EMAILS = env_list("RESCO_SECURITY_ALERT_EMAILS")
+RESCO_OPS_ALERT_EMAILS = env_list("RESCO_OPS_ALERT_EMAILS")
+
+
+def _env_count(name, default):
+    """Nombre entier positif ou nul lu dans resco.env ; une valeur illisible vaut la valeur par défaut (le site
+    démarre toujours)."""
+    try:
+        return max(0, int(env(name, str(default))))
+    except ValueError:
+        return default
+
+
+# Plafond d'alertes de sécurité envoyées par heure (les suivantes restent comptées dans /sante et au journal).
+RESCO_SECURITY_ALERT_MAX_PER_HOUR = _env_count("RESCO_SECURITY_ALERT_MAX_PER_HOUR", 20)
+
 if RESCO_ENV == "dev" and not env("RESCO_SMTP_HOST"):
     # En développement, les e-mails sont écrits dans var/mail au lieu d'être envoyés.
     EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"

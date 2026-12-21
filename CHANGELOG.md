@@ -20,6 +20,47 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- Alerte d'exploitation par e-mail (audit EXP-02) : les unités `resco`, `resco-scheduler`, `resco-backup`,
+  `resco-purge` et `resco-ldap-check` lancent en cas d'échec la nouvelle unité gabarit `resco-alerte@.service`
+  (`OnFailure=`), qui envoie un message **directement** par le relais SMTP de `resco.env` (commande
+  `unit_failure_alert`), sans la file d'e-mails : il part même si `resco-scheduler` est en panne. Un message par
+  destinataire, au plus un toutes les 55 minutes et par unité ; base de données injoignable abandonnée au bout de
+  5 secondes. Destinataires : `RESCO_OPS_ALERT_EMAILS` (nouvelle variable, vide par défaut) puis les administrateurs
+  actifs (lus dans la base : base en panne et variable vide, personne n'est prévenu). Essai :
+  `resco-manage unit_failure_alert --essai`. L'unité est installée par `install_units` (liste `RESCO_UNITS`, donc par
+  l'assistant, l'installation et la mise à jour), qui remet aussi à jour `resco-ldap-check.service` et son minuteur
+  quand ils sont déjà en place.
+- `/sante` ajoute `checks.security_alerts_15min` (alertes de sécurité des 15 dernières minutes), à titre
+  d'information : `status` ne change pas.
+
+### Sécurité
+
+- Alertes de sécurité par e-mail (audit EXP-04) : rafale d'échecs de connexion (10 échecs sur au moins 3 comptes en
+  10 minutes, hors pannes de l'annuaire et connexion Microsoft : seule parade à l'essai d'un mot de passe courant sur
+  beaucoup de comptes locaux), blocage d'un compte administrateur (une fois par heure et par compte), `mfa_reset`,
+  invitation ou réactivation d'un compte administrateur ou DPO, changement de droits ou de profil qui donne le rôle
+  administrateur ou les droits du DPO, `preview_started`, `export_all`, `admin_created`, désactivation de la
+  confirmation des réservations par e-mail. Un e-mail sans donnée de famille est mis en file pour les administrateurs
+  actifs et les adresses de `RESCO_SECURITY_ALERT_EMAILS` (vide par défaut) ; l'administration ne peut pas l'annuler.
+  Plafond `RESCO_SECURITY_ALERT_MAX_PER_HOUR` (20) par heure, compté à part pour ce qu'une personne non connectée peut
+  provoquer, pour qu'elle ne fasse pas taire les autres alertes. Une alerte en panne ne fait jamais échouer l'action
+  journalisée (point de sauvegarde de la transaction) et reste comptée. Lignes `security_alert …` au journal du
+  système.
+
+### Modifié
+
+- Supervision et relecture du journal de sécurité (audit EXP-09) : `docs/exploitation/supervision.md` ajoute les
+  contrôles de sécurité n° 9 à 12 (dont les trois alertes du journal du système à régler par la DSI), les alertes
+  par e-mail (§4.2) et une consigne de relecture par rôle (§8.4 : administrateur fonctionnel chaque jour ouvré, RSSI
+  chaque mois), à valider par le RSSI avant l'ouverture. `incident.md` §0 : contacts et réglages de supervision « à
+  remplir par la DSI » ; §5 : conduite à tenir sur alerte. Mêmes consignes dans le dossier d'exploitation (source de
+  la procédure Word, à régénérer). `installation.md` et `configuration.md` : nouvelles variables.
+- Retour arrière vers une version sans `resco-alerte@.service` (1.4.2 et avant) : l'unité est retirée au lieu
+  d'arrêter `rollback.sh` ; la désinstallation ne passe plus de gabarit d'unité à `systemctl`.
+
+### Mise à jour
+
+- Aucune migration de base de données.
 
 ## [1.4.2] - 2026-12-18
 
