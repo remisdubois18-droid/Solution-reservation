@@ -197,6 +197,7 @@ Ils ne figurent ni dans `requirements.txt` ni dans `wheelhouse/` ; l'archive d'i
 |---|---|---|---|
 | ruff | 0.17.0 | `MIT` | Analyse statique. |
 | pip-audit | 2.10.1 | `Apache-2.0` | Dépendances installées avec lui, vérifiées : CacheControl, cyclonedx-python-lib, license-expression, msgpack, py-serializable, pip-api, requests, sortedcontainers (`Apache-2.0`) ; boolean.py, Pygments (`BSD-2-Clause`) ; idna (`BSD-3-Clause`) ; packageurl-python, pip-requirements-parser, platformdirs, charset-normalizer, urllib3, rich, markdown-it-py, mdurl, pyparsing, filelock, tomli, tomli-w (`MIT`) ; defusedxml (`PSF-2.0`) ; **certifi (`MPL-2.0`)**. |
+| cyclonedx-bom | 9.0.2 | `Apache-2.0` | Inventaire CycloneDX des bibliothèques, joint au kit : il décrit les composants, sans aucun code de l'outil. |
 | coverage | 7.16.2 | `Apache-2.0` | Mesure de couverture. |
 | pip-tools | 7.6.2 | `BSD-3-Clause` | Régénération de `requirements.txt`. Dépendances non inventoriées. |
 | shellcheck-py | 0.11.0.1 | Enveloppe `MIT` ; **le binaire ShellCheck qu'elle contient est sous `GPL-3.0-or-later`** (constaté dans le binaire) | Programme séparé exécuté sur les scripts ; aucun effet sur le code. Ne jamais l'inclure dans l'archive. |

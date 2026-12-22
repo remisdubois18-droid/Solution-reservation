@@ -38,7 +38,9 @@
 #                                                      GUIDE-TOUT-EFFACER-ET-REINSTALLER.md, GUIDE-ADMINISTRATEUR.md), et
 #                                                      le dossier de projet en Word (docs/projet/PRJ-RESCO_*_v1.0.docx :
 #                                                      conception fonctionnelle, DAT, guide développeur, guide
-#                                                      utilisateur, RGPD, sauvegarde et restauration) et
+#                                                      utilisateur, RGPD, sauvegarde et restauration),
+#                                                      inventaire-logiciel-CycloneDX.json (les bibliothèques de
+#                                                      l'archive, avec cyclonedx-bom de requirements-dev.txt) et
 #                                                      code-source/ (le code source complet, à conserver).
 #
 # La version vient du fichier VERSION à la racine du dépôt.
@@ -545,6 +547,29 @@ for doc in "${DOSSIER_PROJET[@]}"; do
     [[ -f "$REPO_DIR/$doc" ]] || die "Document du dossier de projet absent : $doc."
     cp "$REPO_DIR/$doc" "$KIT_DOC/"
 done
+# Inventaire des bibliothèques (CycloneDX, JSON) : exactement celles de requirements.txt, donc des roues de l'archive
+# d'installation, avec leurs empreintes. Reproductible (ni date du jour, ni numéro tiré au hasard).
+INVENTAIRE="$KIT_DOC/inventaire-logiciel-CycloneDX.json"
+"$PYTHON" -m cyclonedx_py requirements --output-reproducible --mc-type application --of JSON \
+    -o "$WORK/inventaire.json" "$STAGE/requirements.txt" ||
+    die "Inventaire des bibliothèques impossible (cyclonedx-bom absent ? .venv/bin/pip install --require-hashes -r requirements-dev.txt)."
+"$PYTHON" -I - "$WORK/inventaire.json" "$INVENTAIRE" "$VERSION" <<'PYEOF'
+import json
+import sys
+
+source, destination, version = sys.argv[1:4]
+with open(source, encoding="utf-8") as fichier:
+    bom = json.load(fichier)
+# L'application elle-même, sujet de l'inventaire.
+bom.setdefault("metadata", {})["component"] = {
+    "type": "application", "bom-ref": f"rendevo@{version}", "name": "Rendevo", "version": version,
+}
+if not bom.get("components"):
+    sys.exit("Inventaire CycloneDX vide.")
+with open(destination, "w", encoding="utf-8") as fichier:
+    json.dump(bom, fichier, ensure_ascii=False, indent=2, sort_keys=True)
+    fichier.write("\n")
+PYEOF
 cat >"$KIT_DIR/LISEZMOI.txt" <<EOF
 Rendevo $VERSION : le kit complet
 =================================
@@ -595,6 +620,9 @@ Le kit est rangé en deux parties :
                     la fiche du registre RGPD et les éléments pour le DPO
     PRJ-RESCO_Fiche_Sauvegarde_Restauration_v1.0.docx
                     la sauvegarde, la restauration et la reprise après incident
+    inventaire-logiciel-CycloneDX.json
+                    l'inventaire des bibliothèques de l'application (format CycloneDX, lisible par machine), avec
+                    leurs versions et leurs empreintes
     code-source/    le code source complet, remis à chaque version : à conserver, inutile pour installer
 
 Sur le serveur, en root (su -), toujours dans cet ordre :

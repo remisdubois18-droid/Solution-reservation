@@ -27,6 +27,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   (`Rendevo-mise-a-jour-application-<version>.sh`, `deploy/upgrade.sh`). Une réponse remplit `RESCO_OPS_ALERT_EMAILS` et
   `RESCO_SECURITY_ALERT_EMAILS`. L'adresse entre crochets n'est qu'une proposition : sans écran, avec `--oui` ou sans
   réponse dans le fichier, rien n'est écrit. Deux listes différentes, réglées à la main, sont gardées.
+- Kit : `documentation/inventaire-logiciel-CycloneDX.json`, l'inventaire des bibliothèques de l'application (format
+  CycloneDX), produit par `cyclonedx-bom` (outil de développement) depuis `requirements.txt`.
 - Aide intégrée (audit du 21/12/2026, chantier 20, constat UTI-01) : les guides d'utilisation se lisent en page
   lisible dans l'espace agents, avec un sommaire et, en tête, une fiche « L'essentiel en une page » tirée de chaque
   guide. Lien **« Aide »** dans le menu « Mon compte » pour **tous** les agents (professeur, lecteur et DPO compris) :
