@@ -314,7 +314,10 @@ EMAIL_HOST_USER = env("RESCO_SMTP_USER", "")
 EMAIL_HOST_PASSWORD = env("RESCO_SMTP_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("RESCO_SMTP_STARTTLS", EMAIL_PORT == 587)
 EMAIL_USE_SSL = env_bool("RESCO_SMTP_SSL", EMAIL_PORT == 465)
-EMAIL_TIMEOUT = 20
+# Délai d'attente de chaque commande SMTP (MET-04) : 20 s ne suffisaient pas à un relais lent, qui gardait le message
+# (et le remettait) pendant que l'application notait un échec puis le renvoyait. Un délai dépassé arrête aussi l'envoi
+# pour l'exécution en cours (notifications/services.py, _send_batch).
+EMAIL_TIMEOUT = 60
 
 # --- Alertes par e-mail (audit EXP-02 et EXP-04) -------------------------------------------------------------------
 # Adresses qui reçoivent les alertes EN PLUS des administrateurs actifs, séparées par des virgules (vide par défaut :

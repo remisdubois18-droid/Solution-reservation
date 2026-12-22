@@ -16,56 +16,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 > Chantier 14 de l'audit du 21/12/2026 (données personnelles, part technique). **Deux migrations, réversibles**
 > (`core 0039`, `core 0040` ; numéros à reprendre à la réunion des chantiers).
+## [Non publié]
 
-### Sécurité
-
-- **Anonymisation** (RGP-06) : un rendez-vous anonymisé ne garde plus sa référence (remplacée par une valeur
-  aléatoire qui commence par « 0 »), ni son heure (début ramené au premier jour du mois, durée gardée ; annulation et
-  confirmation au mois ; création, modification et anonymisation au jour), ni son historique (réduit à la ligne
-  « anonymisé », plus la dernière annulation et l'expiration, sans nom ni valeur, pour les rapports). Le jour de
-  l'anonymisation est lui aussi ramené au mois (il redonnait le jour du rendez-vous). Le lien « remplacé par un élève
-  prioritaire » est rompu dans les deux sens et la référence d'origine effacée de l'historique de l'autre rendez-vous ;
-  la clé anti-double envoi, les rappels d'agenda des agents, et le numéro du rendez-vous et l'adresse IP des actions
-  de la famille au journal de sécurité sont effacés. Effacement d'un rendez-vous à venir : la référence change tout
-  de suite, les dates restent exactes 24 h pour que le récapitulatif du professeur dise l'annulation. Les rendez-vous
-  anonymisés par une version antérieure sont repris une fois par la purge de nuit. Le reçu et la commande gardent la
-  référence d'origine.
-- **Demandes des familles** (RGP-10) : l'alerte part à tout compte actif qui peut les traiter (« Données
-  personnelles » en Modification et toutes les coordonnées : le DPO, plus seulement les administrateurs).
-
-### Corrigé
-
-- **Demande en attente** (RGP-08) : la purge de nuit n'anonymise plus un rendez-vous dont une demande de la famille
-  attend d'être traitée (elle la supprimait sans réponse), ni les autres rendez-vous de la même adresse (la demande
-  vise toute la fiche) ; elle les reprend après le traitement. « À traiter » le signale.
-- **Mention sous le formulaire de réservation** (RGP-11) : elle nomme le responsable du traitement réglé
-  (« Montluçon Communauté » au départ), plus le nom de l'établissement.
-- **Commande `erase_personal_data`** (RGP-12) : `--dossier` obligatoire ; elle crée le même reçu que la page de
-  l'administration et affiche les références d'origine à garder pour refaire l'effacement après une restauration.
-
-### Modifié
-
-- **Fermetures et créneaux ponctuels** (RGP-13) : supprimés par la purge de nuit quand ils sont terminés depuis la
-  durée de conservation des données personnelles (comme les créneaux personnels). Le taux de remplissage d'une
-  période plus ancienne n'en tient plus compte. L'aide du motif dit : « N'indiquez pas la raison d'une absence
-  (santé, vie privée). »
-- **Lien personnel** (RGP-15) : nouveau réglage « Validité du lien personnel après le rendez-vous (jours) »
-  (Réglages → Conservation des données). Vide par défaut : le lien vaut jusqu'à l'anonymisation, comme avant.
-- La grille de l'agenda et la page d'une journée ne dessinent plus les rendez-vous anonymisés (ils n'ont plus de
-  date réelle) ; les rapports les comptent toujours, au mois : un rapport par jour ou par semaine sur une période
-  anonymisée les met tous au 1er du mois.
-- Pour les développeurs (RGP-09) : `core.journal_droits.RightsJournal` inscrit au journal de sécurité chaque compte
-  dont une migration change les droits (`rights_migration`), à employer dans toute future migration de droits
-  (`docs/reprise-developpeur.md`, §4).
-
-### Mise à jour
-
-- `core 0039` : la contrainte « jamais deux rendez-vous qui se chevauchent » laisse de côté les rendez-vous
-  anonymisés. Réversible : au retour arrière, la base garde la nouvelle contrainte (l'ancienne ne pourrait plus être
-  posée sur des rendez-vous anonymisés superposés), qui protège tout autant l'ancien code.
-- `core 0040` : ajout du réglage `personal_link_days` (vide). Réversible.
-- La première purge de nuit après la mise à jour reprend tous les rendez-vous déjà anonymisés (une transaction par
-  rendez-vous) : elle peut durer plus longtemps que d'habitude.
+> Chantier 17 (audit du 21/12/2026) : fiabilité des règles. **Deux migrations, réversibles** (`core 0039`, contrôles
+> en base, qui s'arrête sans rien modifier si une donnée existante est invalide ; `core 0040`, colonne facultative).
+> Numéros provisoires : renumérotés à la réunion des chantiers.
 
 ### Ajouté
 
@@ -130,9 +85,29 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `SIGNALEMENT_EXPIRATION`, sans valeur proposée) ; tant qu'aucune adresse n'a été donnée, rien n'est publié (404).
   Le bilan signale une adresse absente, valable moins de 30 jours ou périmée, ou un fichier que nginx ne sert pas
   (`resco-locations.inc` adapté à la main). « aucun » à l'écran retire une adresse déjà publiée.
+- **Fermeture de l'établissement** (MET-02) : une période fermée pour tous les professeurs en une seule saisie
+  (Disponibilités → « fermetures de l'établissement »), avec l'aperçu des rendez-vous concernés de tous les
+  professeurs et le choix de les garder ou de les annuler. Réservée aux agents qui gèrent les disponibilités de tous
+  les professeurs. Une fermeture ordinaire est créée chez chaque professeur (reliées par `school_closure`), sans
+  doublon si un professeur est déjà fermé ; « Rouvrir pour tous » (une fermeture déjà commencée s'arrête maintenant,
+  sa partie passée reste). Une fermeture déplacée ou redimensionnée dans l'agenda devient celle de son seul professeur.
+- **Jours fériés français pré-remplis** (MET-02) : ceux des 12 prochains mois, calculés sans réseau
+  (`core/services/holidays.py`, date de Pâques), à cocher. Pas d'import des vacances scolaires.
 
 ### Modifié
 
+- **Fermetures et créneaux ponctuels** (RGP-13) : supprimés par la purge de nuit quand ils sont terminés depuis la
+  durée de conservation des données personnelles (comme les créneaux personnels). Le taux de remplissage d'une
+  période plus ancienne n'en tient plus compte. L'aide du motif dit : « N'indiquez pas la raison d'une absence
+  (santé, vie privée). »
+- **Lien personnel** (RGP-15) : nouveau réglage « Validité du lien personnel après le rendez-vous (jours) »
+  (Réglages → Conservation des données). Vide par défaut : le lien vaut jusqu'à l'anonymisation, comme avant.
+- La grille de l'agenda et la page d'une journée ne dessinent plus les rendez-vous anonymisés (ils n'ont plus de
+  date réelle) ; les rapports les comptent toujours, au mois : un rapport par jour ou par semaine sur une période
+  anonymisée les met tous au 1er du mois.
+- Pour les développeurs (RGP-09) : `core.journal_droits.RightsJournal` inscrit au journal de sécurité chaque compte
+  dont une migration change les droits (`rights_migration`), à employer dans toute future migration de droits
+  (`docs/reprise-developpeur.md`, §4).
 - Supervision et relecture du journal de sécurité (audit EXP-09) : `docs/exploitation/supervision.md` ajoute les
   contrôles de sécurité n° 9 à 12 (dont les trois alertes du journal du système à régler par la DSI), les alertes
   par e-mail (§4.2) et une consigne de relecture par rôle (§8.4 : administrateur fonctionnel chaque jour ouvré, RSSI
@@ -155,9 +130,43 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   (`docs/securite/mesures.md`, §5 point 29, CHA-07) ; bibliothèques natives embarquées par `psycopg-binary` hors des
   mises à jour de Debian, règle de livraison et variante préparée avec la libpq du système, non appliquée
   (`docs/exploitation/mise-a-jour.md`, §8 ; `THIRD-PARTY-NOTICES.md`, §11 point 1 ; CHA-08).
+- **Export complet réellement complet** (constat EXP-07 de l'audit du 21/12/2026) : **`format_version` passe à 3**.
+  Cinq listes ajoutées à la fin du JSON et cinq fichiers CSV : profils de droits (`profiles`,
+  `profils-de-droits.csv`), textes du site modifiés (`site_texts`, `textes-du-site.csv`), adresses et domaines
+  bloqués (`blocked_emails`, `adresses-bloquees.csv` : adresses e-mail), demandes des familles en attente ou traitées
+  (`family_requests`, `demandes-des-familles.csv`) et demandes RGPD traitées (`privacy_requests`,
+  `demandes-rgpd-traitees.csv`) ; profil de chaque compte (`profile_id`, dernière colonne de `comptes-agents.csv`).
+  Rien n'est renommé ni retiré. Les tables jamais exportées sont nommées une à une, avec leur raison, dans
+  `reports/EXPORT.md` (dont le journal des consultations et les annulations en masse) ; un test échoue pour toute
+  table ajoutée sans être rangée (`reports/tests/test_export_complet.py`). La page « Export complet » le dit ; le
+  journal des consultations note en plus le nombre d'adresses bloquées exportées (comme la page de la liste de
+  blocage). Un outil qui lit l'export et vérifie `format_version == 2` est à adapter. **À faire valider par le DPO**
+  avant publication : l'export contient désormais les adresses bloquées et les précisions écrites par les familles
+  (registre des activités de traitement non modifié ici).
+- **Désinstallation : les sauvegardes du serveur sont gardées par défaut** (constat EXP-11) :
+  `deploy/desinstaller.sh` ne supprime plus `/var/backups/resco` sans l'option **`--supprimer-sauvegardes`** et une
+  seconde confirmation (taper `SUPPRIMER LES SAUVEGARDES` ; toute autre réponse annule tout). Avec cette option, il
+  rappelle la date de la dernière copie hors du serveur et propose d'en faire d'abord une copie chiffrée
+  (`resco-copie-hors-serveur --pour root`). Sauvegardes gardées : annoncées avant et après, avec la date à laquelle
+  la plus ancienne atteint la durée de conservation annoncée aux familles ; relancé, le script les signale et les
+  supprime sur demande. `--garder-sauvegardes` reste accepté (sans effet : c'est le défaut). La réinstallation
+  (`deploy/install.sh`) rend les sauvegardes gardées à l'utilisateur `resco`, pour que la sauvegarde horaire, la
+  purge par âge et la restauration les reprennent (restaurer l'une d'elles demande aussi les clés de la copie hors du
+  serveur). Guides : `docs/exploitation/desinstallation.md`, `repartir-de-zero.md`, `dossier-exploitation.md` (B1,
+  B7). **À faire valider par le DPO** avant publication : sans réinstallation, plus rien ne purge les sauvegardes
+  gardées (le script donne la date limite, mais la suppression est à faire à la main), alors que la page
+  « Confidentialité » annonce leur effacement au bout de 35 jours au plus et que le registre (§8) dit que la
+  désinstallation les efface. Une archive de 0.7.0-rc5 à 1.4.2 les supprime encore par défaut.
 
 ### Corrigé
 
+- **Demande en attente** (RGP-08) : la purge de nuit n'anonymise plus un rendez-vous dont une demande de la famille
+  attend d'être traitée (elle la supprimait sans réponse), ni les autres rendez-vous de la même adresse (la demande
+  vise toute la fiche) ; elle les reprend après le traitement. « À traiter » le signale.
+- **Mention sous le formulaire de réservation** (RGP-11) : elle nomme le responsable du traitement réglé
+  (« Montluçon Communauté » au départ), plus le nom de l'établissement.
+- **Commande `erase_personal_data`** (RGP-12) : `--dossier` obligatoire ; elle crée le même reçu que la page de
+  l'administration et affiche les références d'origine à garder pour refaire l'effacement après une restauration.
 - Documentation de `RESCO_LINK_KEY` (`configuration.md`, `reprise-developpeur.md`, `mesures.md`, audit AUT-05) : la
   changer ne coupe pas les liens déjà envoyés (un lien est reconnu par l'empreinte gardée en base) ; elle casse les
   liens des e-mails suivants tant qu'ils ne sont pas réémis. Pour couper un lien : « Révoquer le lien », ou
@@ -167,9 +176,31 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   (AUT-12).
 - `installation.md` §11 et `sauvegarde-restauration.md` §4 : `/etc/resco` va vers un stockage distinct de celui des
   sauvegardes de la base (AUT-13).
+- **E-mails en double avec un relais lent** (MET-04) : délai d'attente SMTP porté de 20 à 60 s ; au premier délai
+  dépassé, l'envoi s'arrête et la file est suspendue 5 minutes (les messages réservés mais pas encore essayés sont
+  rendus sans compter de tentative) ; plus aucun message n'est commencé après 3 minutes d'envoi, pour tenir dans la
+  durée maximale de la tâche (`TimeoutStartSec=15min`) ; un refus définitif du destinataire (codes étendus 5.1.1,
+  5.1.2, 5.1.3, 5.1.6, 5.1.10, 5.2.1) met aussitôt le message « en échec » au lieu de 8 essais. Les autres refus 5xx
+  (sans code étendu, expéditeur ou relais refusé : souvent un réglage qui toucherait toute la file) restent retentés.
+- **Contrôles en base** (MET-05) : durée habituelle d'un professeur entre 5 et 240 minutes, statut d'un rendez-vous
+  et d'un e-mail parmi les valeurs permises, jour de la semaine ≤ 6, heure du récapitulatif ≤ 23. Garde-fou dans le
+  calcul des créneaux : une durée nulle ne fait plus tourner la boucle sans fin.
 
 ### Sécurité
 
+- **Anonymisation** (RGP-06) : un rendez-vous anonymisé ne garde plus sa référence (remplacée par une valeur
+  aléatoire qui commence par « 0 »), ni son heure (début ramené au premier jour du mois, durée gardée ; annulation et
+  confirmation au mois ; création, modification et anonymisation au jour), ni son historique (réduit à la ligne
+  « anonymisé », plus la dernière annulation et l'expiration, sans nom ni valeur, pour les rapports). Le jour de
+  l'anonymisation est lui aussi ramené au mois (il redonnait le jour du rendez-vous). Le lien « remplacé par un élève
+  prioritaire » est rompu dans les deux sens et la référence d'origine effacée de l'historique de l'autre rendez-vous ;
+  la clé anti-double envoi, les rappels d'agenda des agents, et le numéro du rendez-vous et l'adresse IP des actions
+  de la famille au journal de sécurité sont effacés. Effacement d'un rendez-vous à venir : la référence change tout
+  de suite, les dates restent exactes 24 h pour que le récapitulatif du professeur dise l'annulation. Les rendez-vous
+  anonymisés par une version antérieure sont repris une fois par la purge de nuit. Le reçu et la commande gardent la
+  référence d'origine.
+- **Demandes des familles** (RGP-10) : l'alerte part à tout compte actif qui peut les traiter (« Données
+  personnelles » en Modification et toutes les coordonnées : le DPO, plus seulement les administrateurs).
 - Alertes de sécurité par e-mail (audit EXP-04) : rafale d'échecs de connexion (10 échecs sur au moins 3 comptes en
   10 minutes, hors pannes de l'annuaire et connexion Microsoft : seule parade à l'essai d'un mot de passe courant sur
   beaucoup de comptes locaux), blocage d'un compte administrateur (une fois par heure et par compte), `mfa_reset`,
@@ -277,27 +308,6 @@ Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
   empreinte `sha256` (relevées à la source officielle) ; outils de développement générés par pip-compile avec leurs
   empreintes (`requirements-dev.in` → `requirements-dev.txt`, à installer avec `--require-hashes`). Les workflows
   restent lancés à la demande seulement.
-
-### Mise à jour
-
-- Aucune migration de base de données.
-- **Une migration de structure, réversible** (`core 0039_declaration_accessibilite_mentions_rgaa`, numéro à revoir à
-  la réunion des chantiers) : cinq colonnes vides ajoutées aux réglages, rien n'est modifié dans les données.
-- Après la mise à jour, si la liste des contenus non accessibles avait été collée dans « Résultats de l'audit »,
-  la déplacer dans le nouveau champ « Contenus non accessibles » (Réglages → « Déclaration d'accessibilité »).
-- Deux migrations (`core`), à renuméroter à la réunion des chantiers : `0039_periode_mot_de_passe_seul_24_heures`
-  (données : périodes « mot de passe seul » déjà ouvertes ramenées à 24 heures ; retour arrière sans effet) et
-  `0040_profil_saisie_rendez_vous` (colonne `can_book` des profils, ajoutée si absente et gardée au retour arrière, comme en 0037).
-- Nouvelles empreintes des modèles nginx `resco-http.inc` et `resco-locations.inc` dans
-  `deploy/nginx/modeles-livres.sha256`.
-- Paquet Debian `gpg` ajouté à ceux qu'installent `install.sh` et l'assistant (chiffrement des copies hors du
-  serveur). Sur un serveur déjà installé qui utilise `resco-copie-hors-serveur` : `apt-get install gpg` (la commande
-  le dit si `gpg` manque). Aucune migration.
-- Aucune migration. Une mise à jour s'arrête (sans rien modifier) si la base de production contient encore un compte de
-  démonstration actif : `resco-manage seed_demo --retirer-comptes`, puis relancer.
-
-### Sécurité
-
 - Enquête après incident (audit du 21/12/2026, EXP-10) :
   - journal de sécurité : filtres par compte (événements qui le concernent ou qu'il a faits, comptes supprimés
     compris), par adresse IP (IPv6 : préfixe /64, comme le journal) et par période, choix « Tous les échecs de
@@ -317,39 +327,33 @@ Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
 
 ### Mise à jour
 
+- `core 0039` : la contrainte « jamais deux rendez-vous qui se chevauchent » laisse de côté les rendez-vous
+  anonymisés. Réversible : au retour arrière, la base garde la nouvelle contrainte (l'ancienne ne pourrait plus être
+  posée sur des rendez-vous anonymisés superposés), qui protège tout autant l'ancien code.
+- `core 0040` : ajout du réglage `personal_link_days` (vide). Réversible.
+- La première purge de nuit après la mise à jour reprend tous les rendez-vous déjà anonymisés (une transaction par
+  rendez-vous) : elle peut durer plus longtemps que d'habitude.
+- Aucune migration de base de données.
+- **Une migration de structure, réversible** (`core 0039_declaration_accessibilite_mentions_rgaa`, numéro à revoir à
+  la réunion des chantiers) : cinq colonnes vides ajoutées aux réglages, rien n'est modifié dans les données.
+- Après la mise à jour, si la liste des contenus non accessibles avait été collée dans « Résultats de l'audit »,
+  la déplacer dans le nouveau champ « Contenus non accessibles » (Réglages → « Déclaration d'accessibilité »).
+- Deux migrations (`core`), à renuméroter à la réunion des chantiers : `0039_periode_mot_de_passe_seul_24_heures`
+  (données : périodes « mot de passe seul » déjà ouvertes ramenées à 24 heures ; retour arrière sans effet) et
+  `0040_profil_saisie_rendez_vous` (colonne `can_book` des profils, ajoutée si absente et gardée au retour arrière, comme en 0037).
+- Nouvelles empreintes des modèles nginx `resco-http.inc` et `resco-locations.inc` dans
+  `deploy/nginx/modeles-livres.sha256`.
+- Paquet Debian `gpg` ajouté à ceux qu'installent `install.sh` et l'assistant (chiffrement des copies hors du
+  serveur). Sur un serveur déjà installé qui utilise `resco-copie-hors-serveur` : `apt-get install gpg` (la commande
+  le dit si `gpg` manque). Aucune migration.
+- Aucune migration. Une mise à jour s'arrête (sans rien modifier) si la base de production contient encore un compte de
+  démonstration actif : `resco-manage seed_demo --retirer-comptes`, puis relancer.
 - **Une migration, réversible** : nouvelle table des alertes d'échecs de connexion (`core`, nom
   `alerte_echecs_connexion` ; numéro à revoir à la réunion des chantiers). Nouveau réglage facultatif
   `RESCO_LOGIN_ALERT_FAILURES` (`docs/exploitation/configuration.md`).
-
-### Modifié
-
-- **Export complet réellement complet** (constat EXP-07 de l'audit du 21/12/2026) : **`format_version` passe à 3**.
-  Cinq listes ajoutées à la fin du JSON et cinq fichiers CSV : profils de droits (`profiles`,
-  `profils-de-droits.csv`), textes du site modifiés (`site_texts`, `textes-du-site.csv`), adresses et domaines
-  bloqués (`blocked_emails`, `adresses-bloquees.csv` : adresses e-mail), demandes des familles en attente ou traitées
-  (`family_requests`, `demandes-des-familles.csv`) et demandes RGPD traitées (`privacy_requests`,
-  `demandes-rgpd-traitees.csv`) ; profil de chaque compte (`profile_id`, dernière colonne de `comptes-agents.csv`).
-  Rien n'est renommé ni retiré. Les tables jamais exportées sont nommées une à une, avec leur raison, dans
-  `reports/EXPORT.md` (dont le journal des consultations et les annulations en masse) ; un test échoue pour toute
-  table ajoutée sans être rangée (`reports/tests/test_export_complet.py`). La page « Export complet » le dit ; le
-  journal des consultations note en plus le nombre d'adresses bloquées exportées (comme la page de la liste de
-  blocage). Un outil qui lit l'export et vérifie `format_version == 2` est à adapter. **À faire valider par le DPO**
-  avant publication : l'export contient désormais les adresses bloquées et les précisions écrites par les familles
-  (registre des activités de traitement non modifié ici).
-- **Désinstallation : les sauvegardes du serveur sont gardées par défaut** (constat EXP-11) :
-  `deploy/desinstaller.sh` ne supprime plus `/var/backups/resco` sans l'option **`--supprimer-sauvegardes`** et une
-  seconde confirmation (taper `SUPPRIMER LES SAUVEGARDES` ; toute autre réponse annule tout). Avec cette option, il
-  rappelle la date de la dernière copie hors du serveur et propose d'en faire d'abord une copie chiffrée
-  (`resco-copie-hors-serveur --pour root`). Sauvegardes gardées : annoncées avant et après, avec la date à laquelle
-  la plus ancienne atteint la durée de conservation annoncée aux familles ; relancé, le script les signale et les
-  supprime sur demande. `--garder-sauvegardes` reste accepté (sans effet : c'est le défaut). La réinstallation
-  (`deploy/install.sh`) rend les sauvegardes gardées à l'utilisateur `resco`, pour que la sauvegarde horaire, la
-  purge par âge et la restauration les reprennent (restaurer l'une d'elles demande aussi les clés de la copie hors du
-  serveur). Guides : `docs/exploitation/desinstallation.md`, `repartir-de-zero.md`, `dossier-exploitation.md` (B1,
-  B7). **À faire valider par le DPO** avant publication : sans réinstallation, plus rien ne purge les sauvegardes
-  gardées (le script donne la date limite, mais la suppression est à faire à la main), alors que la page
-  « Confidentialité » annonce leur effacement au bout de 35 jours au plus et que le registre (§8) dit que la
-  désinstallation les efface. Une archive de 0.7.0-rc5 à 1.4.2 les supprime encore par défaut.
+- Migration `core 0039` (contraintes de contrôle, réversible) : si une donnée existante ne respecte pas une règle, la
+  mise à jour s'arrête avant toute modification et indique les identifiants à corriger.
+- Migration `core 0040` (colonne facultative `school_closure`, réversible).
 
 ## [1.4.2] - 2026-12-18
 

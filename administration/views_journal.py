@@ -224,6 +224,9 @@ EVENT_LABELS = {
     "availability_closure_updated": "Fermeture déplacée ou changée de durée",
     # Rouvrir un créneau dans une fermeture, depuis l'agenda (views_availability.closure_reopen).
     "availability_closure_reopened": "Créneau rouvert dans une fermeture",
+    # Fermeture de l'établissement, pour tous les professeurs (views_school_closure.py, MET-02).
+    "availability_school_closure_created": "Fermeture de l'établissement ajoutée",
+    "availability_school_closure_reopened": "Fermeture de l'établissement rouverte pour tous",
     "public_rate_limited": "Réservation en ligne : limite de débit atteinte",
     "public_honeypot": "Réservation en ligne refusée (envoi automatique d'un robot)",
     "public_antirobot_failed": "Réservation en ligne refusée (vérification anti-robot non faite)",
@@ -459,6 +462,14 @@ DETAIL_LABELS = {
     "starts_at": "Début",
     "ends_at": "Fin",
     "cancel_bookings": "Rendez-vous annulés avec",
+    # Fermeture de l'établissement (MET-02) et refus définitif d'un e-mail (MET-04).
+    "periods": "Périodes fermées",
+    "created": "Fermetures ajoutées",
+    "already_closed": "Fermetures déjà en place gardées",
+    "school_closure": "Fermeture de l'établissement",
+    "deleted": "Fermetures retirées",
+    "shortened": "Fermetures commencées arrêtées maintenant",
+    "permanent": "Refus définitif du serveur",
     "new_link_sent": "Nouveau lien envoyé",
     "previous": "Ancien rendez-vous n°",
     "reminders": "Rappels marqués comme traités",

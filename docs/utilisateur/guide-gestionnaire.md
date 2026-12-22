@@ -319,6 +319,23 @@ Pour retirer une fermeture (absence annulée), utilisez **« Rouvrir »** dans l
 Disponibilités (ou **« Ajouter ou modifier »** → **« Les fermetures (rouvrir) »**). Les rendez-vous déjà annulés ne
 sont pas rétablis.
 
+### Jours fériés et vacances : fermer l'établissement
+
+Si vous gérez les disponibilités de **tous** les professeurs, la partie « Fermetures » de la page Disponibilités
+propose un lien **« fermetures de l'établissement »**. Une seule saisie ferme la période pour tous les professeurs :
+
+- **« Fermer une période »** : vacances, fermeture exceptionnelle. Même formulaire et mêmes choix que pour un
+  professeur ; l'aperçu montre les rendez-vous de tous les professeurs (élève, professeur, date, heure). Sans motif,
+  l'e-mail aux familles indique « Fermeture de l'établissement ».
+- **« Fermer les jours fériés »** : les jours fériés des 12 prochains mois sont calculés par le site (Pâques,
+  Ascension et Pentecôte compris) et cochés d'office. Décochez ceux où le conservatoire reste ouvert. Le motif est
+  « Jour férié : … ».
+- **« Rouvrir pour tous »** retire la fermeture chez tous les professeurs (les fermetures saisies pour un seul
+  professeur ne sont pas touchées ; les rendez-vous déjà annulés ne sont pas rétablis).
+
+Un professeur ajouté après coup n'est pas fermé d'office : la liste le signale. Enregistrez de nouveau la même
+période pour le fermer aussi ; les professeurs déjà fermés ne reçoivent pas de seconde fermeture.
+
 ## Rapports
 
 Menu **« Rapports »**. Vous disposez de :

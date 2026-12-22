@@ -178,7 +178,7 @@ class SendFailureTests(NotificationTestCase):
 
         def flaky(messages):
             if messages[0].to == ["mauvais@example.invalid"]:
-                raise smtplib.SMTPDataError(554, b"Message refuse")
+                raise smtplib.SMTPDataError(451, b"Erreur temporaire")  # 5xx : refus definitif (MET-04)
             return real_send(messages)
 
         with smtp_failure(flaky):
@@ -393,7 +393,7 @@ class SendCommandTests(NotificationTestCase):
         make_email()
         with smtp_unreachable():
             output = self.call()
-        self.assertIn("0 envoyé(s), 1 en attente d'un nouvel essai, 0 en échec après 8 essais, 0 annulé(s).", output)
+        self.assertIn("0 envoyé(s), 1 en attente d'un nouvel essai, 0 en échec (après 8 essais ou refus définitif), 0 annulé(s).", output)
         self.assertNotIn("abandonn", output)
         email = make_email()
         OutboundEmail.objects.filter(pk=email.pk).update(attempts=services.MAX_ATTEMPTS - 1)
@@ -402,7 +402,7 @@ class SendCommandTests(NotificationTestCase):
             "django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=OSError("panne")
         ):
             output = self.call()
-        self.assertIn("0 en attente d'un nouvel essai, 1 en échec après 8 essais", output)
+        self.assertIn("0 en attente d'un nouvel essai, 1 en échec (après 8 essais ou refus définitif)", output)
         self.assertEqual(OutboundEmail.objects.get(pk=email.pk).get_status_display(), "En échec")
 
     def test_option_dry_run(self):

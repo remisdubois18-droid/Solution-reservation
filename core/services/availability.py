@@ -36,11 +36,14 @@ Règles :
 
 import datetime as dt
 import hashlib
+import logging
 from dataclasses import dataclass, replace
 
 from core import timeutils
 from core.models import AvailabilityException, Booking, PersonalSlot, SiteSettings, WeeklyAvailability
 from core.services import priority
+
+logger = logging.getLogger("resco.availability")
 
 NBSP = "\u00a0"
 
@@ -303,6 +306,7 @@ def free_slots_by_day(
     horizon_day = timeutils.local_today(now) + dt.timedelta(days=settings.booking_horizon_days)
 
     result = {}
+    invalid_logged = False  # garde-fou de durée : une seule ligne de journal par calcul
     day = first_day
     while day <= last_day:
         blocks = day_blocks(_day_parts(day, rules, openings.get(day, ()), teacher.default_duration))
@@ -317,7 +321,14 @@ def free_slots_by_day(
             # d'une journée ne se chevauchent donc jamais (un professeur ne peut pas être à deux endroits à la fois).
             for block in blocks:
                 start, end = block.starts_at, block.ends_at
-                step = forced_step or dt.timedelta(minutes=block.minutes)
+                step = forced_step or dt.timedelta(minutes=block.minutes or 0)
+                if step <= dt.timedelta(0):
+                    # Garde-fou (MET-05) : une durée nulle ou négative ferait tourner la boucle sans fin (le curseur
+                    # n'avancerait pas). La base l'interdit depuis la migration 0039 ; on ne propose aucun créneau.
+                    if not invalid_logged:
+                        logger.error("Durée invalide (%s) pour le professeur %s : bloc ignoré.", step, teacher.pk)
+                        invalid_logged = True
+                    continue
                 # On avance en TEMPS RÉEL (UTC) et non en heure murale : « 02:30 + 30 min » le dernier dimanche
                 # de mars n'existe pas, et celui d'octobre existe deux fois. En UTC, chaque créneau dure
                 # exactement la durée demandée ; l'heure manquante de mars est sautée, l'heure doublée

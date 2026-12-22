@@ -16,7 +16,7 @@ from django import forms
 from core import timeutils
 from core.forms import SCOPE_SERIES, AccessibleFormMixin, ItemLookFieldsMixin, RepeatFieldsMixin
 from core.models import AvailabilityException, WeeklyAvailability
-from core.services import availability, categories, openings, series
+from core.services import availability, categories, holidays, openings, series
 from core.services import priority as priority_rules
 
 NBSP = "\u00a0"
@@ -980,6 +980,50 @@ class ClosureForm(AccessibleFormMixin, forms.Form):
             ("end_time", "" if all_day or end_time is None else f"{end_time:%H:%M}"),
             ("reason", cleaned.get("reason", "")),
         ]
+
+
+# Jours fériés proposés : ceux des 12 prochains mois (MET-02).
+HOLIDAY_WINDOW_DAYS = 366
+
+
+class HolidaysForm(AccessibleFormMixin, forms.Form):
+    """Fermeture de l'établissement les jours fériés (MET-02) : jours fériés français des 12 prochains mois, à cocher.
+
+    Chaque jour coché devient une fermeture d'une journée entière pour tous les professeurs, motif « Jour férié : … ».
+    `already` : jours déjà fermés pour tous les professeurs (signalés, et pas cochés d'office).
+    """
+
+    days = forms.MultipleChoiceField(
+        label="Jours fériés à fermer",
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Jours fériés des 12 prochains mois. Décochez ceux où le conservatoire reste ouvert.",
+        error_messages={"required": "Cochez au moins un jour férié.", "invalid_choice": "Ce jour n'est pas proposé."},
+    )
+
+    def __init__(self, *args, today=None, already=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        today = today or timeutils.local_today()
+        self.holidays = holidays.holidays_between(today, today + dt.timedelta(days=HOLIDAY_WINDOW_DAYS - 1))
+        self.names = {day.isoformat(): name for day, name in self.holidays}
+        already = set(already)
+        closed = " (déjà fermé pour tous les professeurs)"
+        self.fields["days"].choices = [
+            (day.isoformat(), f"{name}, {timeutils.format_day(day)}" + (closed if day in already else ""))
+            for day, name in self.holidays
+        ]
+        if not self.is_bound:
+            self.initial.setdefault("days", [day.isoformat() for day, _name in self.holidays if day not in already])
+
+    def periods(self):
+        """Périodes à fermer : [(début, fin, motif)], une journée entière par jour coché, en heure de Paris."""
+        result = []
+        for value in sorted(self.cleaned_data["days"]):
+            start, end = timeutils.day_bounds(dt.date.fromisoformat(value))
+            result.append((start, end, f"Jour férié{NBSP}: {self.names[value]}"))
+        return result
+
+    def hidden_values(self):
+        return [("days", value) for value in sorted(self.cleaned_data["days"])]
 
 
 # ---------------------------------------------------------------------------

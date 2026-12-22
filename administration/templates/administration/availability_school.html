@@ -1,0 +1,41 @@
+{% extends "administration/availability_base.html" %}
+{% comment %}
+Fermetures de l'établissement (MET-02) : périodes fermées pour tous les professeurs, en cours ou à venir. Chacune est
+une fermeture ordinaire chez chaque professeur (visible aussi sur sa page Disponibilités).
+{% endcomment %}
+{% block availability_content %}
+  <a class="back-link" href="{{ back_url }}">{% icon "left" %} Retour aux disponibilités</a>
+  <section class="panel panel-padded availability-block" aria-labelledby="school-title">
+    <div class="block-head">
+      <div>
+        <h2 id="school-title">Fermetures en cours ou à venir</h2>
+        <p class="subtle">Aucun créneau n'est proposé pendant une fermeture de l'établissement, chez aucun des {{ total }}&nbsp;professeur{{ total|pluralize }}. Chaque fermeture apparaît aussi sur la page Disponibilités de chaque professeur.</p>
+      </div>
+    </div>
+    <div class="button-row">
+      <a class="button" href="{{ add_url }}">{% icon "block" %} Fermer une période</a>
+      <a class="button secondary" href="{{ holidays_url }}">{% icon "block" %} Fermer les jours fériés</a>
+    </div>
+    {% if rows %}
+      <ul class="rule-list">
+        {% for row in rows %}
+          <li class="rule-row">
+            <div class="rule-kind closure" aria-hidden="true">{% icon "block" %}</div>
+            <div class="rule-description">
+              <p class="rule-title"><strong>{{ row.period }}</strong></p>
+              {% if row.reason %}<p>Motif&nbsp;: {{ row.reason }}</p>{% endif %}
+              {% if row.missing %}
+                <p class="rule-warning">{% icon "info" %}<span><span class="sr-only">Avertissement&nbsp;: </span>{{ row.missing }}&nbsp;professeur{{ row.missing|pluralize }} n'{{ row.missing|pluralize:"est,sont" }} pas concerné{{ row.missing|pluralize }} (ajouté{{ row.missing|pluralize }} depuis, ou période rouverte pour lui). Pour {{ row.missing|pluralize:"le,les" }} fermer aussi, enregistrez de nouveau la même période&nbsp;: les professeurs déjà fermés ne sont pas touchés.</span></p>
+              {% endif %}
+            </div>
+            <div class="rule-actions">
+              <a class="button secondary small-button" href="{{ row.reopen_url }}">{% icon "refresh" %}Rouvrir pour tous<span class="sr-only"> la période&nbsp;: {{ row.period }}</span></a>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="subtle">Aucune fermeture de l'établissement en cours ou à venir.</p>
+    {% endif %}
+  </section>
+{% endblock %}

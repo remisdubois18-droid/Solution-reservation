@@ -1,0 +1,216 @@
+"""Fermeture de l'établissement (audit du 21/12/2026, MET-02) : une période ou des jours fériés fermés pour tous les
+professeurs, avec l'aperçu des rendez-vous concernés, sans doublon, et « Rouvrir pour tous »."""
+
+import datetime as dt
+
+from administration.tests.test_availability_helpers import (
+    AvailabilityTestCase,
+    Kind,
+    future_day,
+    main_url,
+    make_booking,
+    make_teacher,
+    paris,
+    url,
+)
+from core import timeutils
+from core.models import AvailabilityException, Booking, OutboundEmail, StaffUser
+from core.services import availability, openings
+from core.tests.factories import make_user
+
+Role = StaffUser.Role
+
+
+def period_data(day, **overrides):
+    data = {"all_day": "on", "start_date": day.isoformat(), "start_time": "", "end_date": "", "end_time": "",
+            "reason": "Vacances de printemps"}
+    data.update(overrides)
+    return data
+
+
+class SchoolClosureTestCase(AvailabilityTestCase):
+    def setUp(self):
+        super().setUp()
+        self.tuesday = future_day(1)
+        self.wednesday = self.tuesday + dt.timedelta(days=1)
+        self.b1 = make_booking(self.teacher, paris(self.tuesday, 14, 0), student_first_name="Léa",
+                               email="famille1@example.invalid", phone="0611111111")
+        self.b2 = make_booking(self.other, paris(self.wednesday, 10, 0), student_first_name="Hugo",
+                               email="famille2@example.invalid", phone="0622222222")
+        # Du mardi au mercredi : un rendez-vous chez chacun des deux professeurs.
+        self.data = period_data(self.tuesday, end_date=self.wednesday.isoformat())
+
+    def post(self, choice=None, data=None, affected=None, client=None):
+        data = dict(data or self.data)
+        if choice:
+            data["choice"] = choice
+            data["affected"] = affected if affected is not None else f"{self.b1.pk},{self.b2.pk}"
+        return (client or self.client).post(url("school_add"), data)
+
+    def closures(self):
+        return AvailabilityException.objects.filter(kind=Kind.CLOSED)
+
+
+class DroitsTests(SchoolClosureTestCase):
+    def test_l_administrateur_voit_les_pages_et_le_lien(self):
+        for page in (url("school"), url("school_add"), url("school_holidays")):
+            with self.subTest(page=page):
+                self.assertEqual(self.client.get(page).status_code, 200)
+        self.assertContains(self.client.get(main_url(self.teacher)), url("school"))
+
+    def test_un_professeur_ne_ferme_pas_l_etablissement(self):
+        client = self.client_for(self.professor())
+        for page in (url("school"), url("school_add"), url("school_holidays")):
+            with self.subTest(page=page):
+                self.assertEqual(client.get(page).status_code, 403)
+        self.assertEqual(self.post("keep", client=client).status_code, 403)
+        self.assertFalse(self.closures().exists())
+        self.assertNotContains(client.get(main_url(self.teacher)), url("school"))
+        self.assertTrue(self.events("availability_refused").exists())
+
+    def test_un_gestionnaire_limite_a_une_partie_des_professeurs_est_refuse(self):
+        manager = make_user(role=Role.MANAGER, all_teachers=False)
+        manager.perimeter.add(self.teacher)
+        client = self.client_for(manager)
+        self.assertEqual(client.get(url("school_add")).status_code, 403)
+        self.assertEqual(self.post("keep", client=client).status_code, 403)
+        self.assertFalse(self.closures().exists())
+
+    def test_un_gestionnaire_de_tous_les_professeurs_peut(self):
+        client = self.client_for(make_user(role=Role.MANAGER, all_teachers=True))
+        self.assertEqual(client.get(url("school_add")).status_code, 200)
+
+    def test_get_ne_modifie_rien(self):
+        self.client.get(url("school_add"), self.data | {"choice": "keep"})
+        self.assertFalse(self.closures().exists())
+
+
+class FermerUnePeriodeTests(SchoolClosureTestCase):
+    def test_apercu_tous_les_professeurs_sans_coordonnees(self):
+        response = self.post()
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(self.closures().exists())  # rien d'enregistré à l'aperçu
+        rows = response.context["rows"]
+        self.assertEqual([row["student"] for row in rows], [self.b1.student_name, self.b2.student_name])
+        self.assertEqual([row["teacher"] for row in rows], ["Alice Martin", "Bruno Petit"])
+        for secret in ("famille1@example.invalid", "0611111111", "famille2@example.invalid"):
+            self.assertNotContains(response, secret)
+
+    def test_fermer_sans_toucher_aux_rendez_vous(self):
+        response = self.post("keep")
+        self.assertRedirects(response, url("school"), fetch_redirect_response=False)
+        closures = list(self.closures())
+        self.assertEqual({item.teacher_id for item in closures}, {self.teacher.pk, self.other.pk})
+        self.assertEqual(len({item.school_closure for item in closures}), 1)
+        self.assertIsNotNone(closures[0].school_closure)
+        self.assertEqual({item.reason for item in closures}, {"Vacances de printemps"})
+        for teacher, day in ((self.teacher, self.tuesday), (self.other, self.wednesday)):
+            self.assertEqual(availability.free_slots_by_day(teacher, day, day).get(day, []), [])
+        self.assertEqual(Booking.objects.filter(status=Booking.Status.CONFIRMED).count(), 2)
+        self.assertTrue(self.events("availability_school_closure_created").exists())
+
+    def test_fermer_et_annuler_previent_les_familles(self):
+        self.post("cancel")
+        self.assertEqual(Booking.objects.filter(status=Booking.Status.CANCELLED).count(), 2)
+        addresses = set(OutboundEmail.objects.values_list("to_address", flat=True))
+        self.assertTrue({"famille1@example.invalid", "famille2@example.invalid"} <= addresses)
+
+    def test_liste_changee_rien_n_est_enregistre(self):
+        response = self.post("cancel", affected=str(self.b1.pk))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["changed"])
+        self.assertFalse(self.closures().exists())
+        self.assertEqual(Booking.objects.filter(status=Booking.Status.CANCELLED).count(), 0)
+
+    def test_pas_de_doublon_et_un_nouveau_professeur_rejoint_la_meme_fermeture(self):
+        self.post("keep")
+        late = make_teacher("Chloé Nouvelle", windows=((1, "09:00", "12:00"),))
+        self.post("keep")
+        closures = list(self.closures())
+        self.assertEqual(len(closures), 3)
+        self.assertEqual({item.teacher_id for item in closures}, {self.teacher.pk, self.other.pk, late.pk})
+        self.assertEqual(len({item.school_closure for item in closures}), 1)
+
+    def test_fermeture_deja_en_place_gardee(self):
+        own = self.make_closure(self.teacher, paris(self.tuesday, 0), paris(self.tuesday + dt.timedelta(days=2), 0))
+        self.post("keep")
+        self.assertEqual(self.closures().filter(teacher=self.teacher).get(), own)
+        self.assertIsNone(own.school_closure)
+
+
+class JoursFeriesTests(SchoolClosureTestCase):
+    def test_jours_proposes_et_coches(self):
+        response = self.client.get(url("school_holidays"))
+        form = response.context["form"]
+        self.assertTrue(8 <= len(form.holidays) <= 12)
+        self.assertEqual(form.initial["days"], [day.isoformat() for day, _name in form.holidays])
+
+    def test_fermer_des_jours_feries(self):
+        form = self.client.get(url("school_holidays")).context["form"]
+        (first, first_name), (second, _name) = form.holidays[:2]
+        days = [first.isoformat(), second.isoformat()]
+        response = self.client.post(url("school_holidays"), {"days": days, "choice": "keep", "affected": ""})
+        self.assertRedirects(response, url("school"), fetch_redirect_response=False)
+        closures = self.closures()
+        self.assertEqual(closures.count(), 4)  # 2 jours × 2 professeurs
+        reasons = set(closures.filter(starts_at=paris(first, 0)).values_list("reason", flat=True))
+        self.assertEqual(reasons, {f"Jour férié\u00a0: {first_name}"})
+        self.assertEqual(closures.values("school_closure").distinct().count(), 2)
+        # Déjà fermés pour tous : signalés, plus cochés d'office.
+        form = self.client.get(url("school_holidays")).context["form"]
+        self.assertNotIn(first.isoformat(), form.initial["days"])
+        self.assertIn("déjà fermé", dict(form.fields["days"].choices)[first.isoformat()])
+
+    def test_jour_inconnu_refuse(self):
+        response = self.client.post(url("school_holidays"), {"days": ["2027-02-03"], "choice": "keep"})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors)
+        self.assertFalse(self.closures().exists())
+
+
+class RouvrirPourTousTests(SchoolClosureTestCase):
+    def test_rouvrir_retire_les_fermetures_de_l_etablissement_seulement(self):
+        self.post("keep")
+        own = self.make_closure(self.other, paris(self.tuesday, 0), paris(self.tuesday, 12))
+        key = self.closures().exclude(pk=own.pk).first().school_closure
+        page = self.client.get(url("school_reopen", key))
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(self.closures().count(), 3)  # GET : rien de modifié
+        self.client.post(url("school_reopen", key))
+        self.assertEqual(list(self.closures()), [own])
+        self.assertTrue(self.events("availability_school_closure_reopened").exists())
+
+    def test_fermeture_commencee_sa_partie_passee_reste(self):
+        self.post("keep")
+        key = self.closures().first().school_closure
+        started = timeutils.now() - dt.timedelta(days=1)
+        self.closures().update(starts_at=started)
+        before = timeutils.now()
+        self.client.post(url("school_reopen", key))
+        rows = list(self.closures())
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertEqual(row.starts_at, started)
+            self.assertTrue(before <= row.ends_at <= timeutils.now())
+
+    def test_fermeture_deplacee_n_est_plus_celle_de_l_etablissement(self):
+        self.post("keep")
+        moved = self.closures().get(teacher=self.teacher)
+        key = moved.school_closure
+        later = moved.starts_at + dt.timedelta(days=21)
+        openings.reschedule(moved.pk, starts_at=later, ends_at=later + dt.timedelta(days=1))
+        moved.refresh_from_db()
+        self.assertIsNone(moved.school_closure)
+        self.client.post(url("school_reopen", key))
+        self.assertEqual(list(self.closures()), [moved])  # « Rouvrir pour tous » ne la retire pas
+
+    def test_inconnue(self):
+        self.assertEqual(self.client.get(url("school_reopen", "0b0c2f1e-1111-4222-8333-444455556666")).status_code,
+                         404)
+
+    def test_liste(self):
+        self.post("keep")
+        response = self.client.get(url("school"))
+        self.assertEqual(len(response.context["rows"]), 1)
+        self.assertEqual(response.context["rows"][0]["teachers"], 2)
+        self.assertEqual(response.context["rows"][0]["missing"], 0)

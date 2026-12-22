@@ -1,12 +1,15 @@
 """Mini serveur SMTP pour les tests : permet d'essayer le vrai moteur d'envoi (smtplib) sans réseau extérieur.
 
 Il comprend juste ce qu'il faut du protocole (EHLO, MAIL, RCPT, DATA, RSET, QUIT), compte les connexions et
-les messages reçus, et peut refuser certains destinataires (réponse 550) comme un vrai serveur.
+les messages reçus, et peut refuser certains destinataires (réponse 550, ou une autre réponse donnée par `replies`)
+comme un vrai serveur. `slow_data` : délai (secondes) avant d'accepter un message, comme un relais lent qui garde le
+message alors que le client a déjà abandonné (MET-04).
 """
 
 import socket
 import socketserver
 import threading
+import time
 
 
 class _Handler(socketserver.StreamRequestHandler):
@@ -32,7 +35,9 @@ class _Handler(socketserver.StreamRequestHandler):
                 self.reply("250 OK")
             elif verb == "RCPT":
                 address = command.split("<", 1)[1].split(">", 1)[0]
-                if address in server.refused:
+                if address in server.replies:
+                    self.reply(server.replies[address].replace("{address}", address))
+                elif address in server.refused:
                     self.reply(f"550 5.1.1 <{address}>: Recipient address rejected: User unknown")
                 else:
                     current["to"].append(address)
@@ -47,8 +52,13 @@ class _Handler(socketserver.StreamRequestHandler):
                     data += chunk
                 current["data"] = data
                 with server.lock:
-                    server.messages.append(current)
-                self.reply("250 OK message accepted")
+                    server.messages.append(current)  # gardé, comme un relais lent, même si le client a abandonné
+                if server.slow_data:
+                    time.sleep(server.slow_data)
+                try:
+                    self.reply("250 OK message accepted")
+                except OSError:
+                    return
             elif verb == "RSET":
                 self.reply("250 OK")
             elif verb == "QUIT":
@@ -62,12 +72,14 @@ class SmtpStub(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, refused=()):
+    def __init__(self, refused=(), replies=None, slow_data=0):
         super().__init__(("127.0.0.1", 0), _Handler)
         self.lock = threading.Lock()
         self.connections = 0
         self.messages = []
         self.refused = set(refused)
+        self.replies = dict(replies or {})
+        self.slow_data = slow_data
 
     @property
     def port(self):
