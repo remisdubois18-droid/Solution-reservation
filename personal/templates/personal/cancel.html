@@ -12,7 +12,7 @@
 
   {% if error_list %}
     <div class="error-summary" role="alert" tabindex="-1" data-focus-on-load aria-labelledby="errors-title">
-      <h2 id="errors-title">{% if error_list|length == 1 %}Un problème a été détecté{% else %}{{ error_list|length }} problèmes ont été détectés{% endif %}</h2>
+      <h2 id="errors-title">{% error_summary_title error_list %}</h2>
       <ul class="errorlist">
         {% for field_id, message in error_list %}
           <li><a href="#{{ field_id }}">{{ message }}</a></li>

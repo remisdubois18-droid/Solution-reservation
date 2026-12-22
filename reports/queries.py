@@ -7,7 +7,7 @@ Définitions communes à TOUS les rapports (elles sont rappelées en tête de ch
 - une réservation en ligne jamais confirmée par e-mail (en attente, délai dépassé ou annulée avant confirmation)
   n'est pas un rendez-vous : aucun rapport ne la compte, sauf « Confirmation par e-mail » (reports/confirmations.py) ;
 - « À renseigner » : rendez-vous commencé dont la présence n'a pas été saisie ;
-- taux de présence = honorés / (honorés + absents), les rendez-vous à venir et à renseigner n'y entrent pas ;
+- taux de présence = venus / (venus + absents), les rendez-vous à venir et à renseigner n'y entrent pas ;
 - un rendez-vous déplacé reste UN rendez-vous, à sa date actuelle.
 
 Le périmètre (`teacher_ids`) est toujours fourni par l'appelant à partir de core.permissions : ce module

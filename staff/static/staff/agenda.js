@@ -19,6 +19,33 @@
  * Aucune donnée n'est construite ici : le contenu vient du serveur, qui a déjà vérifié les droits de l'agent et
  * échappé les textes.
  */
+// Téléphone : les boutons d'action de l'agenda passent sous la liste des jours, pour que le premier
+// écran montre des rendez-vous et non des boutons. L'élément est déplacé (pas seulement affiché ailleurs) : l'ordre de
+// lecture et de tabulation suit ce qu'on voit. Retour à leur place d'origine quand la fenêtre s'élargit.
+(function () {
+  'use strict';
+
+  var actions = document.querySelector('.agenda-toolbar .agenda-actions');
+  var slot = document.querySelector('[data-agenda-actions-slot]');
+  if (!actions || !slot || typeof window.matchMedia !== 'function') {
+    return;
+  }
+  var home = actions.parentNode;
+  var homeNext = actions.nextSibling;
+  var phone = window.matchMedia('(max-width: 640px)');
+  var place = function () {
+    if (phone.matches && actions.parentNode !== slot) {
+      slot.appendChild(actions);
+    } else if (!phone.matches && actions.parentNode !== home) {
+      home.insertBefore(actions, homeNext);
+    }
+  };
+  place();
+  if (typeof phone.addEventListener === 'function') {
+    phone.addEventListener('change', place);
+  }
+})();
+
 (function () {
   'use strict';
 

@@ -11,8 +11,9 @@
         dans le message de confirmation. Si vous l'aviez déjà ouvert, votre session a peut-être expiré&nbsp;:
         cliquez de nouveau sur ce lien.
       </p>
-      <p>Vérifiez aussi que votre navigateur accepte les cookies.</p>
-      {% include "resco/_contact.html" with contact_lead="Pour toute question" %}
+      {# Audit UTI-04 : plus de « cookies » (mot technique) ; la famille sait quoi faire ensuite. #}
+      <p>Rouvrez le lien de votre e-mail.</p>
+      {% include "resco/_contact.html" with contact_lead="Si cela ne marche toujours pas" %}
       <p><a class="button secondary" href="{% url 'public:home' %}">Réserver un rendez-vous</a></p>
     </div>
   </section>

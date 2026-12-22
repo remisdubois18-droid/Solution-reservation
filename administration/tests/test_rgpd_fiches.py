@@ -165,7 +165,7 @@ class FicheTests(FicheTestCase):
     def test_date_de_l_anonymisation_automatique(self):
         family = self.card().context["family"]
         self.assertEqual(family.erased_by, services.anonymization_day(self.future, family.retention_months))
-        self.assertContains(self.card(), f"anonymisé {family.retention_months}&nbsp;mois après sa date")
+        self.assertContains(self.card(), f"anonymisé (nom et coordonnées effacés) {family.retention_months}&nbsp;mois après sa date")
 
     def test_la_date_annoncee_est_celle_de_la_purge(self):
         months = 12

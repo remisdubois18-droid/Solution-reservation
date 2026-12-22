@@ -303,8 +303,7 @@ def stale_hint(email, now):
         return ""
     return (
         "Pour envoyer à la famille un e-mail à jour (horaire, professeur et lien personnel), ouvrez le rendez-vous "
-        "et choisissez «\u00a0Envoyer un nouveau lien\u00a0» (ou «\u00a0Révoquer le lien personnel\u00a0» en cochant "
-        "l'envoi d'un nouveau lien)."
+        "et choisissez «\u00a0Envoyer un nouveau lien à la famille\u00a0»."
     )
 
 

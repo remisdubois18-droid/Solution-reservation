@@ -69,7 +69,7 @@ def user_oidc_link(request, pk):
                 text = f"Le compte {de(account.full_name)} est relié au compte Microsoft d'identifiant {short}."
                 if sent:
                     text += (
-                        f" Un e-mail d'activation a été mis en file d'envoi à {account.email} : la personne s'y "
+                        f" Un e-mail d'activation part dans quelques minutes à {account.email} : la personne s'y "
                         "connectera avec son compte Microsoft, puis enregistrera son téléphone."
                     )
                 elif not account.is_active:
@@ -134,7 +134,7 @@ def user_oidc_unlink(request, pk):
         text = f"Le compte {de(account.full_name)} n'est plus relié à Microsoft : c'est de nouveau un compte local."
         if sent:
             text += (
-                f" Une invitation a été mise en file d'envoi à {account.email} : la personne y choisira son "
+                f" Une invitation part dans quelques minutes à {account.email} : la personne y choisira son "
                 "mot de passe."
             )
         else:

@@ -355,7 +355,7 @@ def user_create(request):
                     messages.success(
                         request,
                         f"Compte créé et relié au compte Microsoft d'identifiant "
-                        f"{account_services.short_external_id(oidc_id)}. Une invitation a été mise en file d'envoi "
+                        f"{account_services.short_external_id(oidc_id)}. Une invitation part dans quelques minutes "
                         f"à {account.email}\u00a0: la personne s'y connectera avec son compte Microsoft, puis "
                         "configurera sa double authentification.",
                     )
@@ -363,14 +363,14 @@ def user_create(request):
                     log_about(request, "admin_user_created", account, **rights)
                     messages.success(
                         request,
-                        f"Le compte {de(account.full_name)} est créé. Une invitation a été mise en file d'envoi à "
+                        f"Le compte {de(account.full_name)} est créé. Une invitation part dans quelques minutes à "
                         f"{account.email}\u00a0: la personne y choisira son mot de passe.",
                     )
                 else:
                     log_about(request, "admin_user_created", account, source=account.auth_source, **rights)
                     messages.success(
                         request,
-                        f"Compte créé et relié à {entry_text(entry)}. Une invitation a été mise en file d'envoi à "
+                        f"Compte créé et relié à {entry_text(entry)}. Une invitation part dans quelques minutes à "
                         f"{account.email}\u00a0: la personne y saisira le mot de passe de sa session, puis "
                         "configurera sa double authentification.",
                     )
@@ -651,7 +651,7 @@ def user_invite(request, pk):
         log_about(request, "admin_invitation_resent", account)
         messages.success(
             request,
-            f"Une nouvelle invitation est mise en file d'envoi à {account.email}\u00a0: le lien envoyé avant ne "
+            f"Une nouvelle invitation part dans quelques minutes à {account.email}\u00a0: le lien envoyé avant ne "
             "fonctionne plus.",
         )
     return redirect(return_url(request, back))
@@ -693,7 +693,7 @@ def user_phone_activation(request, pk):
         log_about(request, "admin_phone_activation_sent", account)
         messages.success(
             request,
-            f"Un lien d'activation du téléphone est mis en file d'envoi à {account.email}\u00a0: la personne y "
+            f"Un lien d'activation du téléphone part dans quelques minutes à {account.email}\u00a0: la personne y "
             "saisira son mot de passe, puis scannera le code QR. L'ancien lien ne fonctionne plus.",
         )
     return redirect(return_url(request, back))
@@ -768,7 +768,7 @@ def user_password_link(request, pk):
         log_about(request, "admin_password_link_sent", account)
         messages.success(
             request,
-            f"Un lien pour réinitialiser le mot de passe est mis en file d'envoi à {account.email}.",
+            f"Un lien pour réinitialiser le mot de passe part dans quelques minutes à {account.email}.",
         )
     return redirect(return_url(request, back))
 
@@ -800,16 +800,16 @@ def user_reset_mfa(request, pk):
         if sent and account.auth_source == Source.OIDC:
             messages.success(
                 request,
-                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation a "
-                f"été mis en file d'envoi à {account.email}\u00a0: la personne s'y connectera avec son compte "
+                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation "
+                f"part dans quelques minutes à {account.email}\u00a0: la personne s'y connectera avec son compte "
                 "Microsoft, puis enregistrera son nouveau téléphone.",
             )
         elif sent and not account.is_local:
             # Compte de l'annuaire : l'e-mail d'activation est parti aussitôt (section 10.2).
             messages.success(
                 request,
-                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation a "
-                f"été mis en file d'envoi à {account.email}\u00a0: la personne y saisira le mot de passe de sa "
+                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation "
+                f"part dans quelques minutes à {account.email}\u00a0: la personne y saisira le mot de passe de sa "
                 "session, puis enregistrera son nouveau téléphone.",
             )
         elif sent:
@@ -817,8 +817,8 @@ def user_reset_mfa(request, pk):
             # téléphone).
             messages.success(
                 request,
-                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation a "
-                f"été mis en file d'envoi à {account.email}\u00a0: la personne y ouvrira le lien, saisira son mot "
+                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation "
+                f"part dans quelques minutes à {account.email}\u00a0: la personne y ouvrira le lien, saisira son mot "
                 "de passe, puis enregistrera son nouveau téléphone.",
             )
         else:

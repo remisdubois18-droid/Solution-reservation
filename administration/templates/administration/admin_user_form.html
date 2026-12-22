@@ -172,6 +172,10 @@ connexion » (élément details, sans script).
         {% include "administration/admin_field.html" with field=form.profile %}
         <p class="form-note">Ce que chaque profil peut lire ou modifier, élément par élément&nbsp;: <a href="{% url 'administration:roles' %}">page Profils</a>.</p>
         {% include "administration/admin_field.html" with field=form.teacher %}
+        {% if not account and access.teachers_admin_write and access.accounts_admin_write %}
+          {# Audit UTI-03 : un professeur qui n'existe pas encore n'est pas dans la liste « Professeur associé ». #}
+          <p class="form-note" data-visible-for="professor">Nouveau professeur&nbsp;? <a href="{% url 'administration:teacher_create' %}">Ajoutez-le dans Professeurs</a>&nbsp;: son compte sera créé en même temps.</p>
+        {% endif %}
       </section>
 
       <section class="form-section" aria-labelledby="scope-title">
@@ -197,7 +201,7 @@ connexion » (élément details, sans script).
 
       <div class="button-row">
         <button class="button" type="submit">{% if account %}Enregistrer les modifications{% else %}Créer un compte{% endif %}</button>
-        <a class="button secondary" href="{% url 'administration:users' %}">Annuler</a>
+        <a class="button secondary" href="{% url 'administration:users' %}">Revenir sans enregistrer</a>
       </div>
     </form>
 

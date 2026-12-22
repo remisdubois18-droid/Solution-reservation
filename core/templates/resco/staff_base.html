@@ -1,6 +1,8 @@
 {% extends "resco/base.html" %}
 {% comment %}
-Gabarit commun de l'espace agents. Les vues fournissent `nav_section`
+Gabarit commun de l'espace agents.
+Audit DES-07 : l'en-tête n'a plus de lien « Réserver » (il menait au site public, ce qu'un agent ne devinait pas) ;
+« Voir le site public » est dans le menu « Mon compte » (resco/_account_links.html). Les vues fournissent `nav_section`
 (agenda, bookings, availability, reports, admin) pour surligner la rubrique.
 Les liens « Mes codes de secours » (double authentification), « Changer de téléphone », « Mes sessions » (sessions
 ouvertes, accounts/sessions.py) et « Personnaliser mon agenda » (affichage de l'agenda propre à chaque agent,
@@ -18,7 +20,6 @@ des rappels (resco/js/rappels.js, version 0.6.2) ; les pages qui redéfinissent 
 rappels (balise reminders_bell) est dans l'en-tête de toutes les pages de l'espace agents.
 {% endcomment %}
 {% block header_nav %}
-  <a class="nav-reserve" href="{% url 'public:home' %}">Réserver</a>
   <span class="header-user">{{ request.user.full_name }}</span>
   {% reminders_bell %}
   <details class="account-menu">
@@ -72,11 +73,8 @@ rappels (balise reminders_bell) est dans l'en-tête de toutes les pages de l'esp
           <a href="{% url 'administration:home' %}" class="{% if nav_section == 'admin' %}active{% endif %}"{% if nav_section == 'admin' %} aria-current="page"{% endif %}>{% icon "settings" %}Administration</a>
         {% endif %}
         {% block nav_extra %}{% endblock %}
-        <div class="nav-note">
-          {% if request.user.role == "reader" %}Consultation, et saisie d'un rendez-vous sur un créneau libre. Les données affichées correspondent à vos droits.
-          {% elif request.user.role == "professor" %}{% sees_only_own_agendas request.user as own_only %}{% if own_only %}Vous voyez et gérez votre agenda.{% else %}Vous gérez votre agenda. Dans ceux de vos collègues, vous pouvez consulter et enregistrer un rendez-vous sur un créneau libre.{% endif %}
-          {% else %}Vous pouvez intervenir sur les agendas qui vous sont confiés.{% endif %}
-        </div>
+        {# Audit DES-04 : la note suit le profil réel du compte (core/templatetags/resco.py, rights_note). #}
+        <div class="nav-note">{{ menu_rights.note }}</div>
       </nav>
       <div id="management-content">
         {% include "accounts/_pending_recovery_codes.html" %}

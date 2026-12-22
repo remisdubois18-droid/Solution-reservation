@@ -17,7 +17,7 @@
       {% include "administration/_recent_code_field.html" %}
       <div class="button-row">
         <button class="button{% if danger %} danger{% endif %}" type="submit">{{ submit_label }}</button>
-        <a class="button secondary" href="{{ cancel_url }}">{{ cancel_label|default:"Annuler" }}</a>
+        <a class="button secondary" href="{{ cancel_url }}">{{ cancel_label|default:"Revenir sans enregistrer" }}</a>
       </div>
     </form>
   </section>

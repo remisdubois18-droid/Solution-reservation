@@ -33,7 +33,7 @@ ELEMENTS = (
                 "none",
                 "Aucun accès",
                 "Ni agenda, ni liste des rendez-vous, ni disponibilités\u00a0: la personne ne travaille que dans "
-                "l'administration (par exemple le DPO).",
+                "l'administration (par exemple le délégué à la protection des données, ou DPO).",
             ),
             (
                 "read",
@@ -52,6 +52,12 @@ ELEMENTS = (
         "availability",
         "Disponibilités",
         (
+            (
+                "none",
+                "Aucun accès",
+                "Seulement quand «\u00a0Rendez-vous des familles\u00a0» est en Aucun accès\u00a0: sans agenda, pas de "
+                "disponibilités.",
+            ),
             ("read", "Lecture", "Voir les créneaux libres, les fermetures et les créneaux personnels dans l'agenda."),
             (
                 "write",
@@ -192,7 +198,8 @@ ELEMENTS = (
             (
                 "write",
                 "Modification",
-                "En plus\u00a0: les demandes des familles (copie, effacement), la fiche d'un inscrit, l'anonymisation, "
+                "En plus\u00a0: les demandes des familles (copie, effacement), la fiche d'un inscrit, l'anonymisation "
+                "(effacer le nom et les coordonnées), "
                 "les durées de conservation et la page Confidentialité. Demande aussi «\u00a0Toutes\u00a0» les "
                 "coordonnées.",
             ),
@@ -222,7 +229,8 @@ ALWAYS = (
     "Chaque compte voit les agendas choisis dans sa fiche («\u00a0Tous les agendas\u00a0» ou une liste)\u00a0; un "
     "compte relié à un professeur voit toujours son agenda.",
     "Effacer les données d'une famille demande «\u00a0Données personnelles\u00a0» en Modification avec "
-    "«\u00a0Toutes\u00a0» les coordonnées (DPO, administrateur)\u00a0; l'export complet des données est réservé à "
+    "«\u00a0Toutes\u00a0» les coordonnées (délégué à la protection des données ou DPO, administrateur)\u00a0; "
+    "l'export complet des données est réservé à "
     "l'administrateur qui a «\u00a0Toutes\u00a0» les coordonnées.",
     "Modifier les textes du site demande en plus la case «\u00a0Modifier les textes du site\u00a0» dans la fiche "
     "d'un compte d'administrateur.",

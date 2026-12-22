@@ -194,7 +194,7 @@ EVENT_LABELS = {
     "staff_booking_duration_changed": "Durée d'un rendez-vous changée par un agent",
     "staff_booking_cancelled": "Rendez-vous annulé par un agent",
     "staff_booking_attendance": "Présence notée par un agent",
-    "staff_link_revoked": "Lien personnel d'une famille révoqué par un agent",
+    "staff_link_revoked": "Lien personnel d'une famille désactivé par un agent",
     "staff_notifications_updated": "Notifications d'un professeur modifiées (par lui-même)",
     # « Personnaliser mon agenda » (staff/personnaliser.py) : affichage propre à l'agent, aucun autre compte touché.
     "staff_agenda_display_saved": "Affichage de son agenda personnalisé (par l'agent lui-même)",

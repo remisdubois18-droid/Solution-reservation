@@ -485,6 +485,10 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             if self.instance.pk is None and self.initial.get("profile") not in allowed:
                 self.initial["profile"] = next(iter(allowed), None)
         self.fields["teacher"].more_help = TEACHER_MORE_HELP
+        # Audit UTI-03 : le professeur associé est obligatoire avec un profil « Le sien » ; « (facultatif) » disparaît
+        # alors du libellé (admin.js le suit quand le profil change).
+        self.fields["teacher"].optional_unless_role = Role.PROFESSOR
+        self.fields["teacher"].hide_optional = self.current_role() == Role.PROFESSOR
         self._describe_all_teachers()
         # Entrée de l'annuaire trouvée par clean() à la création d'un compte de l'annuaire (sinon None).
         self.directory_entry = None
@@ -595,6 +599,8 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
 
         # Cohérence entre le profil et les autres champs.
         if role == Role.PROFESSOR and not teacher and "teacher" not in self.errors:
+            # Audit UTI-03 : un professeur qui n'existe pas encore n'est pas dans la liste. Le gabarit montre, sous le
+            # champ, où le créer (création d'un compte, avec les droits) ; le message reste neutre.
             self.add_error(
                 "teacher",
                 f"Un compte avec le profil «{NBSP}{profile.name}{NBSP}» doit être associé à un professeur\u00a0: "

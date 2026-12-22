@@ -14,7 +14,7 @@
     {% if spellings %}<p class="form-note">{{ spellings }}</p>{% endif %}
     <div class="button-row">
       <button class="button" type="submit">Enregistrer</button>
-      <a class="button secondary" href="{% url 'administration:lists' %}#liste-{{ kind }}">Annuler</a>
+      <a class="button secondary" href="{% url 'administration:lists' %}#liste-{{ kind }}">Revenir sans enregistrer</a>
     </div>
   </form>
   <p class="danger-link"><a class="button danger-quiet" href="{% url 'administration:list_item_delete' kind=kind pk=item.pk %}">Supprimer cet {{ config.singular }}</a></p>

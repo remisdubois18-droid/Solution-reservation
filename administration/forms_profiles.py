@@ -73,6 +73,11 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
         # Version 1.4.2 : sans agenda (« Rendez-vous des familles » en Aucun accès), pas de disponibilités ; le
         # réglage peut donc rester sans choix (Profile.normalize le met à Aucun accès).
         self.fields["availability"].required = False
+        # « Aucun accès » n'a de libellé (page Profils, journal) que pour un profil sans agenda : il ne se choisit pas
+        # ici, Profile.normalize le met tout seul quand « Rendez-vous des familles » est en Aucun accès.
+        self.fields["availability"].choices = [
+            choice for choice in self.fields["availability"].choices if choice[0] != Level.NONE
+        ]
         for field in ADMIN_ELEMENTS:
             # Version 1.4.0 : non coché = « Aucun accès » (une page restée ouverte pendant la mise à jour n'a pas ces
             # réglages ; un profil d'administration les ignore).

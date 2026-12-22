@@ -1294,8 +1294,10 @@ input[type=color] {
 }
 .filter-bar .field {
   margin:0;
-  flex:1;
-  min-width:130px;
+  flex:1 1 13em;
+  /* À 1440 px, les listes tombaient à 128 px et coupaient leurs libellés (« Tous les profe ») ; elles
+     gardent au moins 13 em et passent à la ligne suivante plutôt que de rétrécir. */
+  min-width:min(13em,100%);
 }
 .filter-bar .field.narrow {
   flex:0 1 146px;
@@ -1896,7 +1898,8 @@ a[href^="tel:"] {
   }
   .side-nav {
     display:flex;
-    overflow:auto;
+    flex-wrap:wrap;
+    overflow:visible;
     gap:4px;
     margin:0 0 24px;
     padding:0 0 5px;
@@ -2004,7 +2007,8 @@ a[href^="tel:"] {
   }
   .side-nav {
     display:flex;
-    overflow:auto;
+    flex-wrap:wrap;
+    overflow:visible;
     gap:4px;
     margin:0 0 24px;
     padding:0 0 5px;
@@ -3260,6 +3264,7 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   .admin-tabs,
   .filter-bar,
   .agenda-toolbar,
+  .agenda-actions-slot,
   .agenda-legend,
   .agenda-more-below,
   .pagination,

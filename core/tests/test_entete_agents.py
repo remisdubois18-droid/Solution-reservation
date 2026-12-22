@@ -39,7 +39,8 @@ class HeaderStylesheetTests(SimpleTestCase):
         self.assertIn(1000, bands)
         # Plusieurs blocs « jusqu'à 1000 px » existent dans la feuille (liste de la cloche, plus bas) : celui de la bande.
         body = next(text for width, text in media_blocks() if width == 1000 and ".management-layout {" in text)
-        self.assertRegex(body, r"\.side-nav \{\s*display:flex;\s*overflow:auto;")
+        # Le menu passe à la ligne, il ne défile plus.
+        self.assertRegex(body, r"\.side-nav \{\s*display:flex;\s*flex-wrap:wrap;\s*overflow:visible;")
         self.assertRegex(body, r"\.nav-note \{\s*display:none;")
 
 

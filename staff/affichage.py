@@ -60,7 +60,7 @@ STATUS_LABELS = {
     "confirmed": "À venir",
     "pending": "En attente de confirmation",
     "unrecorded": "À renseigner",
-    "attended": "Honoré",
+    "attended": "Venu",
     "absent": "Absent",
     "cancelled": "Annulé",
 }

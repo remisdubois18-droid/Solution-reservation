@@ -264,12 +264,16 @@ def home(request):
     L'adresse ne change pas (/gestion/administration/) : favoris, guides et liens des e-mails aux agents y mènent.
     Les dix tuiles qui recopiaient les onglets ont disparu ; « Que voulez-vous faire ? » a sa propre page."""
     items = todo.todo_items(request)
+    # Audit DES-04 : l'état vide proposait à tous « régler le site, ajouter un professeur ou aider un agent », même au
+    # DPO qui ne peut rien de cela. Il cite maintenant les premières tâches que les droits de l'agent permettent.
+    examples = [] if items else allowed_task_labels(request)[:3]
     return page(
         request,
         "administration/admin_home.html",
         "home",
         "À traiter",
         items=items,
+        task_examples=examples,
         todo_count=sum(item.points for item in items),  # même nombre que todo.todo_count, sans le recalculer
     )
 
@@ -294,6 +298,11 @@ def task_allowed(request, need):
     if need == "teacher_create":
         return access["teachers_admin_write"] and access["accounts_admin_write"]
     return bool(access.get(need, False))
+
+
+def allowed_task_labels(request):
+    """Libellés des tâches de « Que voulez-vous faire ? » que les droits de l'agent lui proposent, dans l'ordre."""
+    return [task.label for _title, items in task_groups(request) for task in items if task_allowed(request, task.need)]
 
 
 def task_groups(request):

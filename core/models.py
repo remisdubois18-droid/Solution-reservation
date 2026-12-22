@@ -934,7 +934,7 @@ def new_reference():
 class Booking(models.Model):
     class Status(models.TextChoices):
         CONFIRMED = "confirmed", "À venir"
-        ATTENDED = "attended", "Honoré"
+        ATTENDED = "attended", "Venu"
         ABSENT = "absent", "Absent"
         CANCELLED = "cancelled", "Annulé"
         # Réservation en ligne qui attend que la famille clique sur le lien reçu par e-mail
@@ -1792,7 +1792,7 @@ class AgendaDisplay(models.Model):
     color_confirmed = _agenda_color_field("couleur « à venir »")
     color_pending = _agenda_color_field("couleur « en attente de confirmation »")
     color_unrecorded = _agenda_color_field("couleur « à renseigner »")
-    color_attended = _agenda_color_field("couleur « honoré »")
+    color_attended = _agenda_color_field("couleur « venu »")
     color_absent = _agenda_color_field("couleur « absent »")
     color_cancelled = _agenda_color_field("couleur « annulé »")
     color_free = _agenda_color_field("couleur des créneaux libres")
