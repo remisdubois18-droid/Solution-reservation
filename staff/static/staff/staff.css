@@ -220,6 +220,7 @@
    de l'élève (ou le titre d'un créneau personnel) passe à la ligne : plus de points de suspension sur le nom. */
 .agenda-grid-body .agenda-event:not(.compact-event) {
   height:auto;
+  padding-block:1px; /* quatre lignes de texte tiennent alors dans les 72 px d'un rendez-vous de 30 minutes */
   min-height:calc((var(--ag-dh,0) * 60 + var(--ag-dm,0)) * var(--ag-ppm,.15rem));
 }
 .agenda-grid-body .agenda-event > strong {

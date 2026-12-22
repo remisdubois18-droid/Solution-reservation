@@ -1151,7 +1151,15 @@ class BookingEvent(models.Model):
         # Le récapitulatif des professeurs cherche chaque minute les événements des dernières 24 heures
         # (notifications.services._recent_changes) : sans index, toute la table était relue, et elle grossit avec les
         # années (l'historique des rendez-vous anonymisés est gardé).
-        indexes = [models.Index(fields=["at"], name="core_bookingevent_at_idx")]
+        # Second index : la purge de nuit cherche, pour chaque rendez-vous, les historiques qui citent sa référence
+        # (notifications.services._blur_booking).
+        indexes = [
+            models.Index(fields=["at"], name="core_bookingevent_at_idx"),
+            # Sans file d'attente (fastupdate) : elle serait relue en entier à chaque recherche.
+            GinIndex(
+                fields=["changes"], name="bookingevent_changes_gin", opclasses=["jsonb_path_ops"], fastupdate=False
+            ),
+        ]
 
 
 class BulkCancellation(models.Model):
@@ -1240,6 +1248,10 @@ class OutboundEmail(models.Model):
         SENT = "sent", "Envoyé"
         FAILED = "failed", "En échec"
         CANCELLED = "cancelled", "Annulé"
+
+    # Essais d'envoi au plus. Un message « en échec » qui en a moins a été refusé définitivement par le serveur du
+    # destinataire (notifications.services._record_failure ; /sante distingue les deux cas).
+    MAX_ATTEMPTS = 8
 
     kind = models.CharField(max_length=40)
     dedupe_key = models.CharField(max_length=200, unique=True)
@@ -1652,6 +1664,13 @@ class SecurityEvent(models.Model):
 
     class Meta:
         ordering = ["-at"]
+        # La purge de nuit cherche, pour chaque rendez-vous, les lignes de la famille qui portent son numéro
+        # (notifications.services._blur_booking).
+        indexes = [
+            GinIndex(
+                fields=["detail"], name="securityevent_detail_gin", opclasses=["jsonb_path_ops"], fastupdate=False
+            )
+        ]
 
     @classmethod
     def without_agent(cls):
@@ -2180,6 +2199,10 @@ class FamilyRequest(models.Model):
     booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="family_requests")
     kind = models.CharField("demande", max_length=16, choices=Kind.choices)
     message = models.TextField("précisions de la famille", blank=True, default="")
+    # Adresse de la fiche visée par la demande : si un agent corrige ensuite l'adresse du rendez-vous, les autres
+    # rendez-vous de la fiche restent gardés jusqu'au traitement (held_for_requests). Effacée avec les précisions.
+    email = models.EmailField("adresse e-mail au moment de la demande", max_length=254, blank=True, default="",
+                              db_default="")
     created_at = models.DateTimeField("reçue le", default=timezone.now, db_index=True)
     handled_at = models.DateTimeField("traitée le", null=True, blank=True)
     handled_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

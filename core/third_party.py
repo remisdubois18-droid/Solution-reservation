@@ -36,7 +36,7 @@ PYTHON_PACKAGES = (
     Component(
         "asgiref", "3.12.1", "dépendance de Django", "BSD-3-Clause", "Django Software Foundation et contributeurs"
     ),
-    Component("sqlparse", "0.6.0", "dépendance de Django", "BSD-3-Clause", "Andi Albrecht"),
+    Component("sqlparse", "0.6.1", "dépendance de Django", "BSD-3-Clause", "Andi Albrecht"),
     Component("psycopg", "3.2.13", "pilote PostgreSQL", "LGPL-3.0-only", "Daniele Varrazzo et l'équipe Psycopg"),
     Component(
         "psycopg-binary", "3.2.13", "partie compilée de psycopg", "LGPL-3.0-only",

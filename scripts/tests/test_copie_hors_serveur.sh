@@ -170,6 +170,20 @@ copie --etat
 date -u -d '-9 days' +%F >"$WORK/backups/derniere-copie-hors-serveur"
 copie --etat
 [[ "$RC" -ne 0 && "$OUT" == *"--pour"* ]] && ok "copie de plus de 8 jours : en retard, la commande est rappelée" || fail "retard : $RC $OUT"
+# Témoin remplacé par le compte de l'application (dossier des sauvegardes) : ni lu à travers un lien, ni attendu.
+TEMOIN="$WORK/backups/derniere-copie-hors-serveur"
+date -u +%F >"$WORK/temoin-ailleurs"
+rm -f "$TEMOIN"
+ln -s "$WORK/temoin-ailleurs" "$TEMOIN"
+copie --etat
+[[ "$RC" -ne 0 && "$OUT" == *"jamais faite"* ]] && ok "témoin remplacé par un lien : pas suivi" || fail "témoin lien : $RC $OUT"
+rm -f "$TEMOIN"
+mkfifo "$TEMOIN"
+# shellcheck disable=SC2016
+OUT="$(timeout 10 bash -c '. "$1/scripts/lib/common.sh"; RESCO_BACKUP_DIR="$2" copie_hors_serveur_etat "$2"' _ "$REPO" "$WORK/backups" 2>&1)"
+RC=$?
+[[ "$RC" -eq 1 && "$OUT" == *"jamais faite"* ]] && ok "témoin remplacé par un tube : pas de blocage" || fail "témoin tube : $RC $OUT"
+rm -f "$TEMOIN"
 copie --dsi
 copie --etat
 [[ "$RC" -eq 0 && "$OUT" == *"assurée par la DSI"* ]] && ok "copie assurée par la DSI : notée" || fail "DSI : $RC $OUT"

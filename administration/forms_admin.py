@@ -662,7 +662,7 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
                 "agendas que vous voyez.",
             )
             return
-        seen = permissions.visible_teacher_ids(actor)
+        seen = permissions.perimeter_teacher_ids(actor)
         chosen = set()
         for name in ("perimeter", "extra_managed"):
             if cleaned.get(name) is not None:

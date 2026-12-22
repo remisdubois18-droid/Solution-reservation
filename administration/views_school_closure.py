@@ -6,9 +6,13 @@ Mêmes règles que les autres pages de la rubrique « Disponibilités » (admini
 - en deux temps : aperçu des rendez-vous concernés (tous professeurs), puis confirmation avec un choix explicite (les
   garder, ou les annuler en prévenant les familles) ; seul le nom de l'élève, le professeur, la date et l'heure sont
   montrés, jamais les coordonnées des familles ;
+- annuler les rendez-vous de la période demande en plus le droit « Annulation en masse », avec les mêmes plafonds
+  horaires ; sans ce droit, la fermeture reste possible, sans toucher aux rendez-vous ;
 - POST seulement pour modifier, limitation de débit, journal de sécurité.
 Le travail lui-même est fait par core/services/school_closure.py.
 """
+
+import secrets
 
 from django.contrib import messages
 from django.db import transaction
@@ -21,6 +25,7 @@ from administration.forms_availability import ClosureForm, HolidaysForm, plural
 from administration.views_availability import (
     ALLOWED_METHODS,
     NBSP,
+    Refused,
     can_close_school,
     check_rate,
     day_label,
@@ -31,9 +36,9 @@ from administration.views_availability import (
     parse_ids,
     refuse,
 )
-from core import timeutils
-from core.models import Teacher
-from core.services import school_closure
+from core import permissions, timeutils
+from core.models import BulkCancellation, Teacher
+from core.services import bulk_limits, school_closure
 from core.services.booking import Actor, BookingError
 
 SCHOOL_REFUSED = (
@@ -41,6 +46,18 @@ SCHOOL_REFUSED = (
     "modifient les disponibilités de tous les professeurs. Vous pouvez fermer une période pour chacun des professeurs "
     "que vous gérez depuis la page Disponibilités."
 )
+
+CANCEL_REFUSED = (
+    "Votre profil ne permet pas d'annuler plusieurs rendez-vous en une fois. Fermez sans toucher aux rendez-vous "
+    "existants, ou demandez ce droit à un administrateur."
+)
+
+
+def can_cancel_for_school(user):
+    """Annuler aussi les rendez-vous de la période : droit « Annulation en masse », pour tous les professeurs."""
+    return permissions.can_bulk_cancel(user) and set(
+        Teacher.objects.values_list("pk", flat=True)
+    ) <= permissions.managed_teacher_ids(user)
 
 
 def check_school_rights(request):
@@ -119,11 +136,49 @@ def preview_page(request, form, periods, form_url, affected, changed=False):
         count=len(rows),
         too_many=len(rows) > school_closure.MAX_CANCELLATIONS,
         max_cancellations=school_closure.MAX_CANCELLATIONS,
+        can_cancel=can_cancel_for_school(request.user),
         affected_ids=",".join(str(booking.pk) for booking in affected),
         hidden_values=form.hidden_values(),
         changed=changed,
         form_url=form_url,
         back_url=index_url(),
+    )
+
+
+def check_hourly_limits(request, count):
+    """Mêmes plafonds horaires que « Annulation en masse » (core/services/bulk_limits.py) : refus 429 au-delà."""
+    if bulk_limits.refusal(request.user, count, notify=True, now=timeutils.now()) is not None:
+        refuse_hourly_limits(request, count)
+
+
+def refuse_hourly_limits(request, count):
+    log(request, "staff_rate_limited", scope="bulk_hourly", requested=count)
+    raise Refused(
+        429,
+        "Trop d'annulations en peu de temps",
+        f"Par sécurité, au plus {bulk_limits.HOURLY_FAMILY_EMAILS} familles peuvent être prévenues par heure par les "
+        f"annulations en masse d'un même agent, et {bulk_limits.HOURLY_CANCELLATIONS} rendez-vous annulés. Rien n'a "
+        "été modifié\u00a0: fermez sans toucher aux rendez-vous existants, ou réessayez plus tard.",
+        retry_after=3600,
+    )
+
+
+def record_bulk_cancellation(request, periods, requested, cancelled):
+    """Trace de l'opération, comptée dans les plafonds horaires comme une annulation en masse."""
+    now = timeutils.now()
+    BulkCancellation.objects.create(
+        key=secrets.token_urlsafe(24),
+        created_by=request.user,
+        finished_at=now,
+        criteria=[
+            f"Fermeture de l'établissement\u00a0: {describe_period(period.starts_at, period.ends_at)}"
+            for period in periods
+        ],
+        reason=(periods[0].reason or school_closure.DEFAULT_REASON)[:300],
+        notify_family=True,
+        requested=requested,
+        cancelled_ids=[booking.pk for booking in cancelled],
+        skipped=max(requested - len(cancelled), 0),
     )
 
 
@@ -134,18 +189,32 @@ def preview_or_confirm(request, form, periods, form_url, form_page):
     if choice not in ("keep", "cancel"):
         return preview_page(request, form, periods, form_url, school_closure.affected_bookings(periods))
     cancel = choice == "cancel"
+    shown_ids = parse_ids(request.POST.get("affected"))
+    if cancel:
+        if not can_cancel_for_school(request.user):
+            refuse(request, CANCEL_REFUSED, action="bulk_cancel")
+        check_hourly_limits(request, len(school_closure.affected_bookings(periods)))
+    over_limit = False
     try:
-        result = school_closure.close_school(
-            periods,
-            actor=Actor.staff(request.user),
-            cancel_bookings=cancel,
-            shown_ids=parse_ids(request.POST.get("affected")),
-            shown_teacher_ids=parse_ids(request.POST.get("teachers")),
-        )
+        with transaction.atomic():
+            result = school_closure.close_school(
+                periods,
+                actor=Actor.staff(request.user),
+                cancel_bookings=cancel,
+                shown_ids=shown_ids,
+                shown_teacher_ids=parse_ids(request.POST.get("teachers")),
+            )
+            if result.cancelled:
+                # Relu professeurs verrouillés : deux fermetures envoyées en même temps ne dépassent pas les plafonds.
+                over_limit = bulk_limits.refusal(request.user, len(result.cancelled), True, timeutils.now()) is not None
+                record_bulk_cancellation(request, periods, len(shown_ids), result.cancelled)
+                transaction.set_rollback(over_limit)
     except BookingError as error:
         # La transaction est annulée : ni fermeture, ni annulation, ni e-mail.
         messages.error(request, f"La fermeture n'a pas pu être enregistrée, rien n'a été modifié. {error.message}")
         return redirect(index_url())
+    if over_limit:
+        refuse_hourly_limits(request, len(result.cancelled))
     if result.changed:
         return preview_page(request, form, periods, form_url, result.affected, changed=True)
     log(

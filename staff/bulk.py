@@ -17,7 +17,6 @@ Garanties :
   les coordonnées (sinon ils permettraient de deviner des adresses) ; l'affichage suit l'habilitation.
 """
 
-import datetime as dt
 import re
 import secrets
 from urllib.parse import urlencode
@@ -32,7 +31,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from core import access_log, permissions, security, timeutils
 from core.models import Booking, BookingEvent, BulkCancellation, StaffUser
-from core.services import blocklist
+from core.services import blocklist, bulk_limits
 from core.services.booking import Actor, cancel_many, notify_teachers_of_bulk
 from staff.common import managed_teachers, message_page, permissions_of, too_many_actions
 from staff.display import make_row
@@ -43,10 +42,6 @@ Scope = StaffUser.ContactsScope
 
 # Au-delà, on demande d'affiner les critères : la page reste lisible et la requête raisonnable.
 MAX_RESULTS = 500
-# Plafonds par agent et par heure glissante : un compte détourné ne peut ni vider tous les agendas, ni faire
-# envoyer des milliers d'e-mails aux familles (s'ajoute à la limite de 10 opérations par 10 minutes).
-HOURLY_CANCELLATIONS = 1000
-HOURLY_FAMILY_EMAILS = 300
 
 
 # ---------------------------------------------------------------------------
@@ -286,36 +281,13 @@ def cancelled_by_events(operation):
     )
 
 
-def hourly_usage(user, now):
-    """(rendez-vous annulés, e-mails aux familles) par les annulations en masse de l'agent depuis une heure."""
-    cancelled = notified = 0
-    since = now - dt.timedelta(hours=1)
-    for ids, notify in BulkCancellation.objects.filter(created_by=user, created_at__gte=since).values_list(
-        "cancelled_ids", "notify_family"
-    ):
-        count = len(ids) if isinstance(ids, list) else 0
-        cancelled += count
-        notified += count if notify else 0
-    return cancelled, notified
-
-
 def over_budget(request, count, notify, now):
-    """Page 429 si l'opération dépasserait les plafonds horaires de l'agent ; sinon None."""
-    cancelled, notified = hourly_usage(request.user, now)
-    if cancelled + count <= HOURLY_CANCELLATIONS and (not notify or notified + count <= HOURLY_FAMILY_EMAILS):
+    """Page 429 si l'opération dépasserait les plafonds horaires de l'agent (core/services/bulk_limits.py) ; sinon
+    None."""
+    text = bulk_limits.refusal(request.user, count, notify, now)
+    if text is None:
         return None
     security.log_event("staff_rate_limited", request, user=request.user, scope="bulk_hourly", requested=count)
-    if notify and notified + count > HOURLY_FAMILY_EMAILS:
-        text = (
-            f"Par sécurité, les annulations en masse ne peuvent prévenir que {HOURLY_FAMILY_EMAILS} familles par "
-            f"heure (déjà {notified} cette heure-ci). Annulez sans prévenir, réduisez la sélection ou réessayez "
-            "plus tard."
-        )
-    else:
-        text = (
-            f"Par sécurité, au plus {HOURLY_CANCELLATIONS} rendez-vous peuvent être annulés en masse par heure "
-            f"(déjà {cancelled} cette heure-ci). Réduisez la sélection ou réessayez plus tard."
-        )
     response = message_page(request, 429, "Trop d'annulations en peu de temps", text, nav_section="bookings")
     response["Retry-After"] = "3600"
     return response

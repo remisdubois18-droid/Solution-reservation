@@ -36,7 +36,7 @@
 #                                                      guides en texte (PROCEDURE-INSTALLATION.md,
 #                                                      GUIDE-INSTALLATION-SIMPLE.md, GUIDE-MISE-A-JOUR-SIMPLE.md,
 #                                                      GUIDE-TOUT-EFFACER-ET-REINSTALLER.md, GUIDE-ADMINISTRATEUR.md), et
-#                                                      le dossier de projet en Word (docs/projet/PRJ-RESCO_*_v1.1.docx :
+#                                                      le dossier de projet en Word (docs/projet/PRJ-RESCO_*_v1.2.docx :
 #                                                      conception fonctionnelle, DAT, guide développeur, guide
 #                                                      utilisateur, RGPD, sauvegarde et restauration),
 #                                                      inventaire-logiciel-CycloneDX.json (les bibliothèques de
@@ -114,12 +114,12 @@ DOSSIER_WORD=1
 PROCEDURE_WORD="docs/exploitation/PRJ-RESCO-Procedure-Exploitation-v1.0.docx"
 # Dossier de projet (Word, charte DSI), remis tel quel dans documentation/ du kit, dans cet ordre.
 DOSSIER_PROJET=(
-    docs/projet/PRJ-RESCO_Dossier_Conception_Fonctionnelle_v1.1.docx
-    docs/projet/PRJ-RESCO_Dossier_Architecture_Technique_DAT_v1.1.docx
-    docs/projet/PRJ-RESCO_Guide_Developpeur_v1.1.docx
-    docs/projet/PRJ-RESCO_Guide_Utilisateur_v1.1.docx
-    docs/projet/PRJ-RESCO_Dossier_RGPD_DPD_v1.1.docx
-    docs/projet/PRJ-RESCO_Fiche_Sauvegarde_Restauration_v1.1.docx
+    docs/projet/PRJ-RESCO_Dossier_Conception_Fonctionnelle_v1.2.docx
+    docs/projet/PRJ-RESCO_Dossier_Architecture_Technique_DAT_v1.2.docx
+    docs/projet/PRJ-RESCO_Guide_Developpeur_v1.2.docx
+    docs/projet/PRJ-RESCO_Guide_Utilisateur_v1.2.docx
+    docs/projet/PRJ-RESCO_Dossier_RGPD_DPD_v1.2.docx
+    docs/projet/PRJ-RESCO_Fiche_Sauvegarde_Restauration_v1.2.docx
 )
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -608,17 +608,17 @@ Le kit est rangé en deux parties :
     GUIDE-ADMINISTRATEUR.md
                     l'utilisation de l'administration (réglages, textes du site, comptes), à remettre à la
                     personne qui administre le site
-    PRJ-RESCO_Dossier_Conception_Fonctionnelle_v1.1.docx
+    PRJ-RESCO_Dossier_Conception_Fonctionnelle_v1.2.docx
                     le dossier de conception fonctionnelle : règles, parcours, schémas
-    PRJ-RESCO_Dossier_Architecture_Technique_DAT_v1.1.docx
+    PRJ-RESCO_Dossier_Architecture_Technique_DAT_v1.2.docx
                     le dossier d'architecture technique (DAT) : serveur, flux, sécurité, schémas
-    PRJ-RESCO_Guide_Developpeur_v1.1.docx
+    PRJ-RESCO_Guide_Developpeur_v1.2.docx
                     le guide développeur : où trouver et modifier une information dans le code
-    PRJ-RESCO_Guide_Utilisateur_v1.1.docx
+    PRJ-RESCO_Guide_Utilisateur_v1.2.docx
                     le guide utilisateur : l'utilisation au quotidien, et les demandes RGPD pour le DPO
-    PRJ-RESCO_Dossier_RGPD_DPD_v1.1.docx
+    PRJ-RESCO_Dossier_RGPD_DPD_v1.2.docx
                     la fiche du registre RGPD et les éléments pour le DPO
-    PRJ-RESCO_Fiche_Sauvegarde_Restauration_v1.1.docx
+    PRJ-RESCO_Fiche_Sauvegarde_Restauration_v1.2.docx
                     la sauvegarde, la restauration et la reprise après incident
     inventaire-logiciel-CycloneDX.json
                     l'inventaire des bibliothèques de l'application (format CycloneDX, lisible par machine), avec

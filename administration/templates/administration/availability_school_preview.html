@@ -56,7 +56,11 @@ coordonnée des familles n'est affichée : seulement l'élève, le professeur, l
             <p>Les rendez-vous restent en place et les familles ne sont pas prévenues. Seuls les nouveaux créneaux disparaissent&nbsp;: à vous d'organiser la suite avec les familles.</p>
             <button class="button secondary" type="submit" name="choice" value="keep">Fermer sans toucher aux rendez-vous existants</button>
           </div>
-          {% if too_many %}
+          {% if not can_cancel %}
+          <div class="choice-card">
+            <p>Votre profil ne permet pas d'annuler ces rendez-vous en une fois. Si les familles doivent être prévenues, demandez à un agent qui a le droit «&nbsp;Annulation en masse&nbsp;» de s'en charger.</p>
+          </div>
+          {% elif too_many %}
           <div class="choice-card">
             <p>Plus de {{ max_cancellations }}&nbsp;rendez-vous&nbsp;: ils ne peuvent pas être annulés depuis cette page. Fermez sans toucher aux rendez-vous, puis annulez-les avec Réservations → «&nbsp;Annulation en masse&nbsp;», qui prévient les familles et envoie un récapitulatif à chaque professeur.</p>
           </div>

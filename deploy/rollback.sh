@@ -20,7 +20,8 @@
 # ponctuels ou prioritaires (ils reprennent la durée habituelle du professeur ; les rendez-vous
 # gardent leurs heures) ; la hauteur « Normale, sans agrandissement » de l'agenda redevient
 # « Normale ». Notez ces durées avant, avec un export complet (guide de mise à jour, « Version
-# 0.7.0-rc2 »). Si une migration n'est pas réversible, ou si les DONNÉES de la base
+# 0.7.0-rc2 »). Les réglages perdus sont listés avant la confirmation (depuis la 1.5.1).
+# Si une migration n'est pas réversible, ou si les DONNÉES de la base
 # empêchent de la défaire (un compte en mode « Compte Microsoft » pour la migration core 0005, un
 # secret de double authentification illisible pour core 0004 : vérifié par un essai à blanc qui ne
 # modifie rien), le script s'arrête AVANT de modifier quoi que ce soit, le site restant en service ;
@@ -63,6 +64,32 @@ dossier_du_kit() {
     else
         printf '/root/kit-RESCO-%s' "$1"
     fi
+}
+
+# annoncer_pertes : réglages en service que l'annulation des migrations efface ou rend sans effet (commande
+# pertes_retour_arriere de la version en service). Si elle ne répond pas, un avertissement général.
+annoncer_pertes() {
+    local app name liste pertes ligne
+    local -a migrations=()
+    local general="Les réglages ajoutés par la version $CURRENT_VERSION seront perdus ou sans effet : notez-les avant de continuer (Administration, Réglages et Profils)."
+    if [[ "$IGNORE_MIGRATIONS" == "1" ]] || ! liste="$(migrations_to_undo "$CURRENT" "$LEAVES_TARGET")"; then
+        log_warn "$general"
+        return 0
+    fi
+    while read -r app name; do
+        if [[ -n "$app" ]]; then migrations+=("$app.$name"); fi
+    done <<<"$liste"
+    [[ ${#migrations[@]} -gt 0 ]] || return 0
+    if ! pertes="$(manage_in "$CURRENT" pertes_retour_arriere "${migrations[@]}" </dev/null 2>/dev/null)"; then
+        log_warn "$general"
+        return 0
+    fi
+    if [[ -z "$pertes" ]]; then
+        log_info "Aucun des réglages que ce retour efface n'est utilisé."
+        return 0
+    fi
+    log_warn "Ce retour fait perdre des réglages ou des protections de la version $CURRENT_VERSION. Notez-les, ils seront à refaire :"
+    while IFS= read -r ligne; do log_warn "  - $ligne"; done <<<"$pertes"
 }
 
 usage() {
@@ -158,9 +185,8 @@ fi
 PENDING_CURRENT="$(pending_migrations "$CURRENT" 2>/dev/null)" || PENDING_CURRENT=""
 
 step "Retour de la version $CURRENT_VERSION vers la version $TARGET_VERSION"
-ask_yes_no "Confirmer le retour à la version $TARGET_VERSION ?" n || die "Opération annulée : rien n'a été modifié."
 
-# --- 1. Migrations à annuler -----------------------------------------------------------
+# --- 1. Migrations à annuler, et ce qu'elles font perdre (dit AVANT la confirmation) -------------------
 LEAVES_TARGET="$(mktemp)"
 chmod 0644 "$LEAVES_TARGET"
 trap 'rm -f "$LEAVES_TARGET"' EXIT
@@ -171,7 +197,9 @@ if [[ "$(migration_leaves "$CURRENT")" == "$(cat "$LEAVES_TARGET")" ]]; then
 else
     NEED_REVERSE=1
     log_warn "La version $CURRENT_VERSION a appliqué des migrations que la version $TARGET_VERSION ne connaît pas."
+    annoncer_pertes
 fi
+ask_yes_no "Confirmer le retour à la version $TARGET_VERSION ?" n || die "Opération annulée : rien n'a été modifié."
 
 # --- 1 bis. Les migrations à défaire sont-elles toutes réversibles ? (vérification sans rien modifier) ---
 if [[ "$NEED_REVERSE" == "1" && "$IGNORE_MIGRATIONS" != "1" ]]; then

@@ -184,7 +184,7 @@ class HealthLdapTests(TestCase):
             self.event(kind)
         data = self.health()
         self.assertEqual(data["status"], "ok")
-        expected = {"database", "mail_queue_late", "mail_failed_24h", "security_alerts_15min"}
+        expected = {"database", "mail_queue_late", "mail_failed_24h", "mail_refused_24h", "security_alerts_15min"}
         # Clés ajoutées par le chantier 9 (constats d'audit AUT-03 et AUT-10), présentes quel que soit le réglage.
         expected |= {"ip_limit_reached_15min", "password_only_enrollment_open"}
         self.assertEqual(set(data["checks"]), expected)
@@ -224,6 +224,7 @@ class HealthLdapTests(TestCase):
             subject="Essai",
             body_text="Essai",
             status=OutboundEmail.Status.FAILED,
+            attempts=OutboundEmail.MAX_ATTEMPTS,
         )
         self.event("ldap_unavailable")
         for uri in ("", URI):

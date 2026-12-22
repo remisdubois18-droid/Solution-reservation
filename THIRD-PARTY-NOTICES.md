@@ -47,7 +47,7 @@ Source : `requirements.txt` (`requirements.in` pour les bibliothèques directes)
 |---|---|---|---|---|---|---|
 | Django | 5.2.20 | direct : framework | `BSD-3-Clause` ; code issu de la bibliothèque standard Python sous `PSF-2.0` (fichier `LICENSE.python` de la roue) ; éléments tiers non utilisés, §7.4 | Django Software Foundation et contributeurs | Oui | Conserver le copyright, les conditions et l'avertissement (annexe A5) ; ne pas utiliser le nom « Django » pour promouvoir l'application sans accord. |
 | asgiref | 3.12.1 | indirect (Django) | `BSD-3-Clause` | Django Software Foundation et contributeurs | Oui | Idem (annexe A6). |
-| sqlparse | 0.6.0 | indirect (Django) | `BSD-3-Clause` (déduit du texte ; la métadonnée ne donne que « BSD License ») | Andi Albrecht | Oui | Idem (annexe A9). |
+| sqlparse | 0.6.1 | indirect (Django) | `BSD-3-Clause` (déduit du texte ; la métadonnée ne donne que « BSD License ») | Andi Albrecht | Oui | Idem (annexe A9). |
 | psycopg | 3.2.13 | direct : pilote PostgreSQL, partie Python | `LGPL-3.0-only` | Daniele Varrazzo et l'équipe Psycopg | Oui, **avec conditions** | Voir §5 (texte LGPL, GPL, remplacement, sources). |
 | psycopg-binary | 3.2.13 | indirect : extension compilée de psycopg + libpq et 13 autres bibliothèques | `LGPL-3.0-only` pour le code de psycopg ; **licences variées** pour les bibliothèques embarquées (§6.1) | Idem + auteurs des bibliothèques embarquées | Oui, **avec conditions** | §5 et §6.1. |
 | argon2-cffi | 25.1.0 | direct : hachage Argon2id des mots de passe | `MIT` | Hynek Schlawack et contributeurs | Oui | Conserver le copyright et le texte (annexe A1). |
@@ -535,9 +535,9 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### A9. BSD-3-Clause : sqlparse 0.6.0
+### A9. BSD-3-Clause : sqlparse 0.6.1
 
-Source du texte : roue sqlparse-0.6.0, dist-info/licenses/LICENSE.
+Source du texte : roue sqlparse-0.6.1, dist-info/licenses/LICENSE.
 
 ```text
 Copyright (c) 2016, Andi Albrecht <albrecht.andi@gmail.com>

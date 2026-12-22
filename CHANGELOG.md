@@ -14,10 +14,42 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [1.5.1] - 2026-12-22
+
+> Corrections et finitions de la 1.5.0, après sa relecture. **Une migration, réversible** (`core 0051`).
+
+### Ajouté
+
+- `deploy/rollback.sh` affiche, avant sa question de confirmation, les réglages en service que le retour fait perdre
+  (nouvelle commande `resco-manage pertes_retour_arriere`, qui ne modifie rien).
+- Une fermeture de l'établissement en cours ou à venir s'applique aussi à un professeur ajouté ensuite ; un message le
+  dit à sa création.
+- `/sante` : `checks.mail_refused_24h`, nombre d'adresses refusées par le serveur de messagerie depuis 24 heures.
+
 ### Modifié
 
+- Fermeture de l'établissement : annuler les rendez-vous de la période demande le droit « Annulation en masse » du
+  profil et compte dans ses plafonds horaires. Sans ce droit, la fermeture reste possible sans toucher aux rendez-vous.
+- `/sante` reste `ok` pour quelques adresses mal saisies ; l'état passe à `degraded` à partir de cinq adresses refusées
+  en 24 heures (`docs/exploitation/supervision.md`).
+- Rapports : une phrase signale qu'une période contient des rendez-vous déjà anonymisés.
+- Purge de nuit plus rapide sur une grosse base (deux index).
+- `deploy/desinstaller.sh` traite aussi les bases laissées par une restauration : elles sont annoncées avant la
+  confirmation, supprimées avec la base de l'application, et contrôlées à la fin.
+- `deploy/install.sh` relancé sur un serveur en service : si nginx refuse la configuration, le site reste activé avec
+  ses anciens fichiers.
+- Codes de secours, liste des professeurs, demandes des familles et témoin de la copie hors du serveur : corrections de
+  détail.
+- Agenda au doigt et petits écrans : hauteur des créneaux de 30 minutes et champs jamais cachés par la barre du bas.
+- Bibliothèque `sqlparse` (utilisée par Django) mise à jour : 0.6.1.
 - **Dossier de projet en Word mis à jour** (`docs/projet/`, remis dans `documentation/` du kit) : les six documents
-  décrivent la version 1.5.0 ; ils passent en version 1.1. Aucun changement du code de l'application.
+  décrivent la version 1.5.1.
+
+### Mise à jour
+
+Une migration, à la suite de `core 0050`, réversible : `core 0051_purge_et_demandes` ajoute une colonne aux demandes des
+familles (remplie avec l'adresse actuelle du rendez-vous) et deux index. Aucune variable nouvelle, aucune question
+nouvelle. Depuis la 1.4.2, lire aussi « Mise à jour » de la 1.5.0.
 
 ## [1.5.0] - 2026-12-22
 

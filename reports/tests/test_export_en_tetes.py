@@ -98,7 +98,9 @@ EXPECTED = {
     "demandes-des-familles.csv": [
         "Identifiant", "Rendez-vous (identifiant)", "Rendez-vous (référence)",
         "Demande (access = copie de ses données, rectification = correction, erasure = effacement)",
-        "Précisions de la famille (effacées une fois la demande traitée)", "Reçue le", "Traitée le (vide = à traiter)",
+        "Précisions de la famille (effacées une fois la demande traitée)",
+        "Adresse e-mail au moment de la demande (effacée une fois la demande traitée)", "Reçue le",
+        "Traitée le (vide = à traiter)",
         "Traitée par (compte)", "Traitée par (nom)",
     ],
     "demandes-rgpd-traitees.csv": [

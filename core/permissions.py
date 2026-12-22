@@ -158,19 +158,21 @@ def can_manage_account(actor, account):
         return False
     if limited_to_perimeter(actor) and not account_in_perimeter(actor, account):
         # Même règle que la liste des comptes (DRO-01) : un compte caché à l'agent limité n'est pas non plus géré
-        # par lui (un profil sans rendez-vous ne « voit » aucun agenda, agendas_within ne suffit pas).
+        # par lui.
         return False
     return agendas_within(account, actor)
 
 
 def agendas_within(account, actor):
-    """Vrai si les agendas que voit ou gère `account` sont tous vus par `actor` (un gestionnaire limité à quelques
-    agendas ne règle pas un compte qui en voit d'autres)."""
+    """Vrai si les agendas choisis, associés ou confiés à `account` sont tous dans le périmètre de `actor` (un
+    gestionnaire limité à quelques agendas ne règle pas un compte qui en a d'autres). Même périmètre que les listes de
+    l'administration : un profil sans rendez-vous garde la main sur les comptes de ses agendas."""
     if actor.all_teachers or actor.role == Role.ADMIN:
         return True
     if account.all_teachers:
         return False
-    return (visible_teacher_ids(account) | _own_teacher_ids(account)) <= visible_teacher_ids(actor)
+    chosen = set(account.perimeter.values_list("id", flat=True))
+    return (chosen | _own_teacher_ids(account)) <= perimeter_teacher_ids(actor)
 
 
 def can_edit_texts(user):

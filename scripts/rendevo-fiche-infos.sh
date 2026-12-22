@@ -178,7 +178,7 @@ base_val() { sed -n "s/^$1=//p" <<<"$BASE_INFOS" | head -n 1; }
     titre "Copies et contacts"
     # Fichier du dossier des sauvegardes (au compte de l'application) : lu seulement s'il n'est pas un lien (SRV-07).
     if [[ -f /var/backups/resco/derniere-copie-hors-serveur && ! -L /var/backups/resco/derniere-copie-hors-serveur ]]; then
-        ligne "Dernière copie hors du serveur notée" "$(head -n 1 /var/backups/resco/derniere-copie-hors-serveur)"
+        ligne "Dernière copie hors du serveur notée" "$(timeout 5 head -c 64 /var/backups/resco/derniere-copie-hors-serveur | head -n 1)"
     else
         ligne "Dernière copie hors du serveur notée" "aucune"
     fi

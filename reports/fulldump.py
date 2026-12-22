@@ -339,6 +339,7 @@ FAMILY_REQUEST_FIELDS = [
         "Demande (access = copie de ses données, rectification = correction, erasure = effacement)",
     ),
     ("message", "message", "Précisions de la famille (effacées une fois la demande traitée)"),
+    ("email", "email", "Adresse e-mail au moment de la demande (effacée une fois la demande traitée)"),
     ("created_at", "created_at", "Reçue le"),
     ("handled_at", "handled_at", "Traitée le (vide = à traiter)"),
     ("handled_by_id", "handled_by_id", "Traitée par (compte)"),

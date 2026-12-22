@@ -152,7 +152,7 @@ def _log_activity(task, counters):
 # ---------------------------------------------------------------------------
 
 BATCH_SIZE = 50  # messages traités par lot (une seule connexion SMTP par lot)
-MAX_ATTEMPTS = 8  # au-delà, le message passe en « échec définitif »
+MAX_ATTEMPTS = OutboundEmail.MAX_ATTEMPTS  # au-delà, le message passe en « échec définitif »
 
 # Durée d'envoi d'une exécution (MET-04) : passé ce temps, plus aucun lot ni aucun message n'est commencé ; ceux déjà
 # réservés et pas encore essayés sont rendus à la file, sans compter de tentative. run_scheduled envoie deux fois par
@@ -1219,12 +1219,12 @@ def purge_old_data(*, dry_run=False, now=None):
     return report
 
 
-def _pending_families():
-    """Adresses des familles qui ont une demande (FamilyRequest) encore en attente. La demande vise toute la fiche
-    (les rendez-vous de la même adresse, core/services/family_requests.py) : tous ses rendez-vous sont gardés."""
-    return FamilyRequest.objects.filter(handled_at__isnull=True, booking__anonymized_at__isnull=True).values(
-        "booking__email"
-    )
+def _held_by_request():
+    """Condition sur les rendez-vous des familles qui ont une demande (FamilyRequest) encore en attente. La demande vise
+    toute la fiche (les rendez-vous de la même adresse, core/services/family_requests.py) : tous ses rendez-vous sont
+    gardés, à l'adresse actuelle du rendez-vous de la demande comme à celle qu'il avait quand elle a été faite."""
+    waiting = FamilyRequest.objects.filter(handled_at__isnull=True, booking__anonymized_at__isnull=True)
+    return Q(email__in=waiting.values("booking__email")) | Q(email__in=waiting.exclude(email="").values("email"))
 
 
 def _due_old_bookings(now, retention_months):
@@ -1255,11 +1255,11 @@ def held_for_requests(now=None, site=None):
     now = _now(now)
     site = site or SiteSettings.load()
     due = _due_old_bookings(now, site.retention_months) | _due_unconfirmed_bookings(now)
-    return due.filter(email__in=_pending_families())
+    return due.filter(_held_by_request())
 
 
 def _anonymize_old_bookings(report, now, retention_months):
-    due = _due_old_bookings(now, retention_months).exclude(email__in=_pending_families())
+    due = _due_old_bookings(now, retention_months).exclude(_held_by_request())
     # Par identifiant, pas par date : l'ordre des lignes « anonymisé » ne redit pas l'ordre des rendez-vous.
     _anonymize_due(due.order_by("pk"), report, now, retention_months)
 
@@ -1274,7 +1274,7 @@ def _anonymize_due(due, report, now, retention_months):
             booking = Booking.objects.select_for_update().filter(pk=booking_id, anonymized_at__isnull=True).first()
             if booking is None:  # déjà anonymisé par une exécution concurrente
                 continue
-            if _pending_families().filter(booking__email=booking.email).exists():
+            if Booking.objects.filter(_held_by_request(), pk=booking.pk).exists():
                 continue
             _anonymize_booking(booking, report, now, retention_months)
 
@@ -1305,7 +1305,7 @@ def _delete_old_exceptions(report, now, retention_months):
 
 def _anonymize_unconfirmed_bookings(report, now, retention_months):
     """Réservations jamais confirmées et annulées depuis plus de UNCONFIRMED_RETENTION_DAYS jours (voir ce délai)."""
-    due = _due_unconfirmed_bookings(now).exclude(email__in=_pending_families())
+    due = _due_unconfirmed_bookings(now).exclude(_held_by_request())
     _anonymize_due(due.order_by("pk"), report, now, retention_months)
 
 
@@ -1473,7 +1473,10 @@ def _blur_booking(booking, report, anonymized_on, defer_dates=False):
     # rendez-vous et l'adresse IP sont retirés, sinon l'heure exacte de l'action relie encore la ligne à la famille.
     # Les actions des agents gardent leur détail (trace de sécurité, purgée avec le journal).
     for event in SecurityEvent.without_agent().filter(
-        Q(detail__booking=booking.pk) | Q(detail__previous=booking.pk) | Q(detail__replaced=booking.pk)
+        # « contains », et non « detail__booking= » : c'est la forme qui se sert de l'index securityevent_detail_gin.
+        Q(detail__contains={"booking": booking.pk})
+        | Q(detail__contains={"previous": booking.pk})
+        | Q(detail__contains={"replaced": booking.pk})
     ):
         event.detail = {key: value for key, value in event.detail.items() if key not in FAMILY_BOOKING_KEYS}
         event.ip = None
@@ -1658,6 +1661,8 @@ def erase_personal_data(
         report.teacher_notices = notify_teachers_of_erasure(for_teachers)
         if email:
             report.bulk_criteria = _erase_bulk_criteria(email)
+            # Demande faite à cette adresse depuis un rendez-vous dont l'adresse a été corrigée ensuite.
+            FamilyRequest.objects.filter(email__iexact=email.strip()).update(email="")
             if remove_blocklist:
                 report.blocked_entries = blocked_address_entries(email).delete()[0]
         detail = {"bookings": report.bookings, "cancelled_future": report.cancelled}

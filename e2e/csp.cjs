@@ -108,6 +108,8 @@ const rgb = (hex) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice
       const r = e.getBoundingClientRect();
       const m = e.querySelector('.event-time').textContent.match(/(\d\d):(\d\d)\s*–\s*(\d\d):(\d\d)/);
       return { top: r.top - col.top, height: r.height, left: r.left - col.left, width: r.width, colWidth: col.width,
+        // Statut passé sur une seconde ligne (« À renseigner » dans une colonne étroite) : la case s'allonge exprès.
+        wrapped: e.querySelector('.event-head').getBoundingClientRect().height > 25,
         start: +m[1] * 60 + +m[2], end: +m[3] * 60 + +m[4], border: getComputedStyle(e).borderLeftColor };
     });
     const first = document.querySelector('.agenda-hours > span').textContent.trim();
@@ -123,7 +125,7 @@ const rgb = (hex) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice
   let placed = 0;
   for (const e of geometry.events) {
     const top = (e.start - gridStart) * geometry.ppm; const height = (e.end - e.start) * geometry.ppm;
-    if (Math.abs(e.top - top) > 1.5 || Math.abs(e.height - height) > 1.5 || e.left < 1 || e.left + e.width > e.colWidth) bad(`agenda : rendez-vous ${e.start}-${e.end} mal placé (${JSON.stringify(e)})`);
+    if (Math.abs(e.top - top) > 1.5 || (e.wrapped ? e.height < height - 1.5 : Math.abs(e.height - height) > 1.5) || e.left < 1 || e.left + e.width > e.colWidth) bad(`agenda : rendez-vous ${e.start}-${e.end} mal placé (${JSON.stringify(e)})`);
     else placed += 1;
   }
   if (placed && placed === geometry.events.length) ok(`agenda : ${placed} rendez-vous à la bonne hauteur et dans leur colonne`);

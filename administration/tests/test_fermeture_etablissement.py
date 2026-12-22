@@ -2,8 +2,13 @@
 professeurs, avec l'aperçu des rendez-vous concernés, sans doublon, et « Rouvrir pour tous »."""
 
 import datetime as dt
+import uuid
 from unittest import mock
 
+from django.urls import reverse
+from django.utils.html import escape
+
+from administration.tests.test_admin_teachers import teacher_data
 from administration.tests.test_availability_helpers import (
     AvailabilityTestCase,
     Kind,
@@ -15,8 +20,8 @@ from administration.tests.test_availability_helpers import (
     url,
 )
 from core import timeutils
-from core.models import AvailabilityException, Booking, OutboundEmail, StaffUser, Teacher
-from core.services import availability, openings, school_closure
+from core.models import AvailabilityException, Booking, BulkCancellation, OutboundEmail, Profile, StaffUser, Teacher
+from core.services import availability, bulk_limits, openings, school_closure
 from core.tests.factories import make_user
 
 Role = StaffUser.Role
@@ -242,3 +247,96 @@ class RouvrirPourTousTests(SchoolClosureTestCase):
         self.assertEqual(len(response.context["rows"]), 1)
         self.assertEqual(response.context["rows"][0]["teachers"], 2)
         self.assertEqual(response.context["rows"][0]["missing"], 0)
+
+
+class AnnulerAvecLaFermetureTests(SchoolClosureTestCase):
+    """Annuler les rendez-vous de la période : droit « Annulation en masse » et mêmes plafonds horaires."""
+
+    def planner(self, **rights):
+        profile = Profile.objects.create(
+            name=f"Planning {Profile.objects.count()}",
+            code=f"planning-{Profile.objects.count()}",
+            availability="write",
+            **{"bookings": "write", "bulk_cancel": False, **rights},
+        )
+        user = make_user(role=Role.MANAGER, all_teachers=True)
+        user.apply_profile(profile)
+        user.save()
+        return self.client_for(user)
+
+    def test_sans_le_droit_fermer_oui_annuler_non(self):
+        for rights in ({}, {"bookings": "read", "bulk_cancel": True}):
+            with self.subTest(rights=rights):
+                client = self.planner(**rights)
+                preview = self.post(client=client)
+                self.assertContains(preview, "Votre profil ne permet pas d'annuler", html=False)
+                self.assertNotContains(preview, 'value="cancel"')
+                self.assertEqual(self.post("cancel", client=client).status_code, 403)
+                self.assertFalse(self.closures().exists())
+                self.assertEqual(Booking.objects.filter(status=Booking.Status.CONFIRMED).count(), 2)
+        client = self.planner()
+        self.assertRedirects(self.post("keep", client=client), url("school"), fetch_redirect_response=False)
+        self.assertEqual(self.closures().count(), 2)
+
+    def test_avec_le_droit_l_operation_est_tracee(self):
+        self.assertEqual(self.post("cancel", client=self.planner(bulk_cancel=True)).status_code, 302)
+        operation = BulkCancellation.objects.get()
+        self.assertEqual(set(operation.cancelled_ids), {self.b1.pk, self.b2.pk})
+        self.assertEqual((operation.requested, operation.skipped, operation.notify_family), (2, 0, True))
+        self.assertEqual(operation.reason, "Vacances de printemps")
+        self.assertIsNotNone(operation.finished_at)
+        self.assertEqual(self.client.get(reverse("staff:bulk_result", args=[operation.pk])).status_code, 200)
+
+    def test_plafonds_horaires_communs(self):
+        BulkCancellation.objects.create(
+            key="avant", created_by=self.admin, reason="x", notify_family=True, cancelled_ids=[1, 2]
+        )
+        with mock.patch.object(bulk_limits, "HOURLY_FAMILY_EMAILS", 3):
+            response = self.post("cancel")
+            self.assertEqual(response.status_code, 429)
+            self.assertFalse(self.closures().exists())
+            self.assertEqual(Booking.objects.filter(status=Booking.Status.CONFIRMED).count(), 2)
+            self.assertEqual(self.post("keep").status_code, 302)
+        self.assertEqual(BulkCancellation.objects.count(), 1)
+
+    def test_plafond_atteint_par_une_operation_simultanee(self):
+        """Le premier contrôle passe, une autre fermeture est enregistrée, le second (sous verrou) refuse tout."""
+        with mock.patch.object(bulk_limits, "refusal", side_effect=[None, "plafond"]):
+            response = self.post("cancel")
+        self.assertEqual(response.status_code, 429)
+        self.assertFalse(self.closures().exists())
+        self.assertFalse(BulkCancellation.objects.exists())
+        self.assertEqual(Booking.objects.filter(status=Booking.Status.CONFIRMED).count(), 2)
+
+
+class ProfesseurAjouteEnsuiteTests(SchoolClosureTestCase):
+    def test_un_nouveau_professeur_recoit_les_fermetures_a_venir(self):
+        self.post("keep")
+        group = school_closure.upcoming_groups()[0]
+        past = timeutils.now() - dt.timedelta(days=30)
+        self.make_closure(self.teacher, past, past + dt.timedelta(days=1))
+        AvailabilityException.objects.filter(starts_at=past).update(school_closure=uuid.uuid4())
+        response = self.client.post(reverse("administration:teacher_create"), teacher_data(), follow=True)
+        added = Teacher.objects.exclude(pk__in=[self.teacher.pk, self.other.pk]).get()
+        closure = self.closures().get(teacher=added)
+        self.assertEqual(
+            (closure.school_closure, closure.starts_at, closure.ends_at, closure.reason),
+            (group.key, group.starts_at, group.ends_at, "Vacances de printemps"),
+        )
+        self.assertContains(response, escape("Les fermetures de l'établissement à venir s'appliquent aussi"))
+        self.assertEqual(self.client.get(url("school")).context["rows"][0]["missing"], 0)
+
+    def test_aussi_avec_un_compte_existant(self):
+        self.post("keep")
+        account = make_user(role=Role.READER)
+        self.client.post(
+            reverse("administration:teacher_create"), teacher_data(account_email=account.email, link_account="on")
+        )
+        account.refresh_from_db()
+        self.assertIsNotNone(account.teacher)
+        self.assertEqual(self.closures().filter(teacher=account.teacher).count(), 1)
+
+    def test_sans_fermeture_aucun_message(self):
+        response = self.client.post(reverse("administration:teacher_create"), teacher_data(), follow=True)
+        self.assertNotContains(response, "appliquent aussi")
+        self.assertFalse(self.closures().exists())

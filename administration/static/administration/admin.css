@@ -660,6 +660,12 @@ main .inline-warning li a {
 html:has(.settings-form) {
   scroll-padding-bottom:96px;
 }
+/* Sur un téléphone, les deux boutons passent l'un sous l'autre : la barre fait 122 px. */
+@media (max-width:700px) {
+  html:has(.settings-form) {
+    scroll-padding-bottom:140px;
+  }
+}
 .settings-form {
   max-width:760px;
 }

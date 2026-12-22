@@ -62,13 +62,19 @@ sql=""
 while [[ \$# -gt 0 ]]; do [[ "\$1" == "-c" ]] && sql="\$2"; shift; done
 printf '%s\n' "\$sql" >>"$NOTES/sql"
 case "\$sql" in
+    *"FROM pg_database d"*) cat "$NOTES/bases-de-cote" 2>/dev/null ;;
     *"FROM pg_database"*) [[ -f "$NOTES/base" ]] && echo 1 ;;
     *"FROM core_booking"*) echo 12 ;;
     *"count(*) FROM core_staffuser"*) echo 3 ;;
     *"FROM core_familyrequest"*) echo 1 ;;
     *"SELECT email, full_name"*) echo "admin@ville.fr|Camille Durand" ;;
     *"FROM core_sitesettings"*) echo "accueil@conservatoire.fr|04 70 00 00 00" ;;
-    "DROP DATABASE"*) rm -f "$NOTES/base" ;;
+    "DROP DATABASE"*'"resco"'*) rm -f "$NOTES/base" ;;
+    "DROP DATABASE"*)
+        nom="\${sql#*\"}"; nom="\${nom%%\"*}"
+        if [[ ! -f "$NOTES/base-tenace" ]]; then
+            grep -vx "\$nom" "$NOTES/bases-de-cote" >"$NOTES/cote.tmp"; mv "$NOTES/cote.tmp" "$NOTES/bases-de-cote"
+        fi ;;
 esac
 exit 0
 EOF
@@ -351,6 +357,31 @@ fi
     ok "rappels : kit, copies encore présents, commande de réinstallation" || fail "rappels : $OUT"
 [[ "$OUT" != *"kit-RESCO-0.7.0-rc5/resco-0.7.0-rc5"* ]] &&
     ok "rappels : le dossier du kit est cité seul, sans ce qu'il contient" || fail "rappels : $OUT"
+
+echo "== 2 bis. Bases laissées par une restauration"
+installer_faux_serveur
+printf 'resco_avant_restauration_20261201_0200\nresco_essai\n' >"$NOTES/bases-de-cote"
+desinstaller "reservation.ville.fr"
+[[ "$RC" -eq 0 && "$OUT" == *"« resco_avant_restauration_20261201_0200 » : 12 rendez-vous"* && "$OUT" == *"« resco_essai »"* ]] &&
+    ok "elles sont annoncées avant la confirmation" || fail "bases mises de côté ($RC) : $OUT"
+cote="$(grep -n 'DROP DATABASE IF EXISTS "resco_avant_restauration_20261201_0200" WITH (FORCE)' "$NOTES/sql" | cut -d: -f1)"
+role="$(grep -n 'DROP ROLE' "$NOTES/sql" | head -n 1 | cut -d: -f1)"
+[[ -n "$cote" && -n "$role" && "$cote" -lt "$role" && ! -s "$NOTES/bases-de-cote" ]] &&
+    ok "elles sont supprimées, avant le rôle PostgreSQL" || fail "ordres SQL : $(cat "$NOTES/sql")"
+installer_faux_serveur
+echo resco_essai >"$NOTES/bases-de-cote"
+touch "$NOTES/base-tenace"
+desinstaller "reservation.ville.fr"
+[[ "$OUT" == *"base resco_essai"* && "$OUT" != *"Rendevo est désinstallé"* ]] &&
+    ok "une base qui reste est signalée : la fin n'est pas annoncée" || fail "base restée ($RC) : $OUT"
+installer_faux_serveur
+rm -f "$NOTES/base"
+echo resco_essai >"$NOTES/bases-de-cote"
+desinstaller "reservation.ville.fr"
+[[ "$RC" -eq 0 && ! -s "$NOTES/bases-de-cote" ]] && grep -q "DROP ROLE" "$NOTES/sql" && ok "base principale déjà partie : les autres sont supprimées aussi" ||
+    fail "sans base principale ($RC) : $OUT"
+installer_faux_serveur
+desinstaller "reservation.ville.fr"
 
 echo "== 3. Réglages gardés"
 [[ -f "$GARDES" && "$(stat -c '%a' "$GARDES")" == "600" ]] && ok "fichier écrit, en 0600" || fail "fichier des réglages gardés absent ou mal protégé"

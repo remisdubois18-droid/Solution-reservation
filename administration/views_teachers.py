@@ -51,7 +51,7 @@ from administration.forms_admin import (
     teacher_snapshot,
 )
 from administration.views_accounts import entry_text
-from administration.views_availability import has_schedule, own_durations, schedule_annotations
+from administration.views_availability import describe_period, has_schedule, own_durations, schedule_annotations
 from core import permissions, timeutils
 from core.francais import de
 from core.models import (
@@ -63,6 +63,8 @@ from core.models import (
 )
 from core.services import availability as availability_service
 from core.services import mail as mail_service
+from core.services import school_closure
+from core.services.booking import Actor
 
 # ---------------------------------------------------------------------------
 # Professeurs
@@ -90,7 +92,7 @@ def teachers(request):
     upcoming = Q(bookings__starts_at__gte=now) & ~Q(bookings__status=Booking.Status.CANCELLED)
     teachers_qs = Teacher.objects.all()
     if permissions.limited_to_perimeter(request.user):
-        teachers_qs = teachers_qs.filter(pk__in=permissions.visible_teacher_ids(request.user))
+        teachers_qs = teachers_qs.filter(pk__in=permissions.perimeter_teacher_ids(request.user))
     teachers_list = list(
         teachers_qs.annotate(
             bookings_total=Count("bookings", distinct=True),
@@ -227,6 +229,7 @@ def teacher_create(request):
                         teacher.notification_email = data["account_email"]  # ses notifications arrivent dans sa boîte
                     teacher.save()
                     permissions.add_to_perimeter(request.user, teacher)  # DRO-01 : il garde la main sur sa fiche
+                    closed = school_closure.apply_to_new_teacher(teacher, actor=Actor.staff(request.user))
                     # Profil « Le sien » tel que l'administrateur l'a réglé (page Profils).
                     profile = Profile.for_teacher(data["account_contacts"])
                     if not permissions.can_assign_profile(request.user, profile):
@@ -295,6 +298,7 @@ def teacher_create(request):
                 messages.success(
                     request, f"Fiche et compte créés pour {teacher.display_name}\u00a0: {sent} {next_step}"
                 )
+                tell_school_closures(request, closed)
                 if not teacher.notification_email:
                     messages.info(
                         request,
@@ -359,6 +363,7 @@ def link_existing_account(request, form):
             teacher.notification_email = account.email  # ses notifications arrivent dans sa boîte
         teacher.save()
         permissions.add_to_perimeter(request.user, teacher)  # DRO-01 : il garde la main sur sa fiche
+        closed = school_closure.apply_to_new_teacher(teacher, actor=Actor.staff(request.user))
         account.teacher = teacher
         fields = ["teacher"]
         if account.role == Role.READER:
@@ -379,7 +384,23 @@ def link_existing_account(request, form):
         "connecte comme d'habitude. Il reste à ajouter ses horaires habituels (bouton «\u00a0Disponibilités\u00a0» en "
         "haut de sa fiche), pour que des créneaux soient proposés aux familles.",
     )
+    tell_school_closures(request, closed)
     return teacher
+
+
+def tell_school_closures(request, closed):
+    """Dit à l'agent quelles fermetures de l'établissement s'appliquent aussi au professeur qu'il vient d'ajouter."""
+    if not closed:
+        return
+    named = [describe_period(group.starts_at, group.ends_at) for group in closed[:3]]
+    periods = "\u00a0; ".join(text[:1].lower() + text[1:] for text in named)
+    if len(closed) > 3:
+        periods += f"\u00a0; et {len(closed) - 3}\u00a0autres"
+    messages.info(
+        request,
+        f"Les fermetures de l'établissement à venir s'appliquent aussi à ce professeur\u00a0: {periods}. S'il "
+        "travaille pendant l'une d'elles, retirez-la dans ses disponibilités.",
+    )
 
 
 @admin_access("teachers_admin")

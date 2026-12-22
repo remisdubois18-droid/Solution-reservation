@@ -246,6 +246,7 @@ from administration.views_teachers import (  # noqa: F401 (ancien chemin d'impor
     teacher_toggle,
     teacher_usage,
     teachers,
+    tell_school_closures,
 )
 from core import access_log, permissions, security, timeutils  # noqa: F401 (ancien chemin d'accès)
 from core.services import mail as mail_service  # noqa: F401 (ancien chemin d'accès)

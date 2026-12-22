@@ -349,8 +349,14 @@ propose un lien **« fermetures de l'établissement »**. Une seule saisie ferme
 - **« Rouvrir pour tous »** retire la fermeture chez tous les professeurs (les fermetures saisies pour un seul
   professeur ne sont pas touchées ; les rendez-vous déjà annulés ne sont pas rétablis).
 
-Un professeur ajouté après coup n'est pas fermé d'office : la liste le signale. Enregistrez de nouveau la même
-période pour le fermer aussi ; les professeurs déjà fermés ne reçoivent pas de seconde fermeture.
+Un professeur ajouté après coup est fermé lui aussi pendant les fermetures de l'établissement en cours ou à venir : un
+message le dit à sa création. La liste signale un professeur qui n'est pas concerné (période rouverte pour lui) :
+enregistrez de nouveau la même période pour le fermer aussi ; les professeurs déjà fermés ne reçoivent pas de seconde
+fermeture.
+
+Annuler les rendez-vous en même temps demande le droit « Annulation en masse » de votre profil, et compte dans les
+mêmes limites par heure. Sans ce droit, vous pouvez fermer sans toucher aux rendez-vous existants.
+Fermer un seul professeur, depuis ses disponibilités, ne le demande pas.
 
 ## Rapports
 

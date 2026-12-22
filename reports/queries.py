@@ -16,7 +16,7 @@ ne décide jamais de ce qu'un agent a le droit de voir, il applique seulement ce
 
 import datetime as dt
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from django.db.models import Count, DurationField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import TruncWeek
@@ -84,6 +84,35 @@ def filtered_bookings(filters, now, *, all_statuses=False):
                 condition |= _status_q(key, now)
         return queryset.filter(condition)
     return queryset.exclude(status=Status.CANCELLED)
+
+
+ANONYMIZED_NOTE = (
+    "Cette période contient des rendez-vous anonymisés\u00a0: leur jour exact est effacé, "
+    "ils sont tous comptés le 1er de leur mois. Pour des chiffres justes, choisissez des mois entiers et un "
+    "regroupement par mois."
+)
+
+
+def anonymized_notes(filters, now, *, by_day_or_week=False, all_statuses=False):
+    """[ANONYMIZED_NOTE] si les rendez-vous anonymisés, ramenés au 1er du mois, faussent ce rapport ; sinon [].
+
+    Ils le faussent avec un regroupement par jour ou par semaine, ou quand la période commence ou finit au milieu d'un
+    mois qui en contient (ce mois est alors compté en entier, ou pas du tout). Seuls comptent les rendez-vous que le
+    rapport retient (`filtered_bookings`, même `all_statuses`) : une réservation jamais confirmée n'y change rien."""
+    first, last = filters.first_day, filters.last_day
+    next_month = (last.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
+    spans = []
+    if by_day_or_week:
+        spans.append((first.replace(day=1), last))
+    if first.day != 1:
+        spans.append((first.replace(day=1), first.replace(day=1)))
+    if last + dt.timedelta(days=1) != next_month:
+        spans.append((last.replace(day=1), last.replace(day=1)))
+    for start, end in spans:
+        span = replace(filters, first_day=start, last_day=end)
+        if filtered_bookings(span, now, all_statuses=all_statuses).filter(anonymized_at__isnull=False).exists():
+            return [ANONYMIZED_NOTE]
+    return []
 
 
 def _components(now):

@@ -22,6 +22,9 @@ from core.models import OutboundEmail, SecurityEvent, StaffUser
 # signale à la supervision (SRV-12), sans changer « status » : rien n'est jamais redémarré automatiquement, la DSI le
 # planifie. Lisible par le service malgré son bac à sable (ProtectSystem=strict : lecture seule).
 REBOOT_REQUIRED_FILE = Path("/run/reboot-required")
+# Adresses différentes refusées en 24 heures à partir desquelles /sante passe à « degraded » : ce n'est plus une faute
+# de frappe isolée, plutôt un relais qui refuse à tort ou une vague de réservations avec de fausses adresses.
+MANY_REFUSED_ADDRESSES = 5
 
 
 @never_cache
@@ -46,13 +49,19 @@ def health(request):
         status=OutboundEmail.Status.PENDING,
         next_attempt_at__lt=timezone.now() - dt.timedelta(minutes=15),
     ).count()
-    failed = OutboundEmail.objects.filter(
-        status=OutboundEmail.Status.FAILED,
-        created_at__gt=timezone.now() - dt.timedelta(days=1),
-    ).count()
+    all_failed = OutboundEmail.objects.filter(
+        status=OutboundEmail.Status.FAILED, created_at__gt=timezone.now() - dt.timedelta(days=1)
+    )
+    # Adresse de destinataire refusée définitivement (faute de frappe d'une famille) : le message est abandonné avant
+    # le nombre maximal d'essais (notifications.services._record_failure). L'envoi fonctionne : information seulement,
+    # sauf si beaucoup d'adresses différentes sont refusées.
+    refused = all_failed.filter(attempts__lt=OutboundEmail.MAX_ATTEMPTS)
+    refused_addresses = refused.values("to_address").distinct().count()
+    failed = all_failed.filter(attempts__gte=OutboundEmail.MAX_ATTEMPTS).count()
     checks["mail_queue_late"] = late
     checks["mail_failed_24h"] = failed
-    if late or failed:
+    checks["mail_refused_24h"] = refused_addresses
+    if late or failed or refused_addresses >= MANY_REFUSED_ADDRESSES:
         healthy = False
     # Alertes de sécurité des 15 dernières minutes (core/security_alerts.py), envoyées ou plafonnées. Information pour
     # la supervision de la DSI : ne change pas « status » (le site fonctionne).
