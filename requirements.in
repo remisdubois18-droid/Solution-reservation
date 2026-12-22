@@ -7,7 +7,8 @@ segno>=1.6,<2
 
 # Connexion des agents par l'annuaire LDAP / Active Directory (facultative) : pure Python, rien
 # n'est compilé. Seul accounts/directory.py l'importe, et seulement si RESCO_LDAP_URI est
-# renseignée (docs/cadrage/05-connexion-annuaire.md).
+# renseignée (docs/cadrage/05-connexion-annuaire.md). Aucune version stable depuis la 2.9.1 (2021) : risque et
+# décision attendue (garder, remplacer, ou préférer la connexion Microsoft) dans docs/securite/mesures.md, §5 point 29.
 ldap3>=2.9.1,<3
 
 # Dépendance de ldap3, bornée ici volontairement :

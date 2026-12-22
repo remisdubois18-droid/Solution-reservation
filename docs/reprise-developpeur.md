@@ -1764,7 +1764,7 @@ Prérequis : Python 3.13, PostgreSQL 16 ou 17 avec un rôle pouvant créer des b
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install --require-hashes -r requirements.txt
-.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pip install --require-hashes -r requirements-dev.txt
 
 # Variables de développement (PostgreSQL local ; adaptez)
 export RESCO_DB_HOST=localhost RESCO_DB_PORT=5432 RESCO_DB_USER=postgres RESCO_DB_NAME=resco

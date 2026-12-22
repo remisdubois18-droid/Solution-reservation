@@ -284,3 +284,30 @@ stop_background_jobs() {
 start_background_jobs() {
     systemctl start "${RESCO_TIMERS[@]}"
 }
+
+# check_demo_accounts VERSION : en production, refuse une base qui a encore des comptes de démonstration ACTIFS
+# (@demo.invalid, identifiants peut-être connus de tous : contrôle resco.E203 de core/checks.py, constat CHA-10). Ne lit
+# que les contrôles de la base (--tag database) et n'échoue que sur une erreur : les avertissements (coordonnées du
+# conservatoire…) restent pour l'assistant et « resco-manage check --deploy --database default ». Rien n'est affiché
+# si tout va bien. Hors production (recette, essais), le contrôle ne signale rien. La commande donnée pour retirer les
+# comptes passe par resco-manage s'il est installé, sinon (installation neuve sur une base existante) par le dossier de
+# la version, avec les réglages de resco.env.
+check_demo_accounts() {
+    local output command
+    if output="$(manage_in "$1" check --deploy --database default --tag database --fail-level ERROR 2>&1)"; then
+        return 0
+    fi
+    printf '%s\n' "$output" >&2
+    if ! grep -q '(resco\.E203)' <<<"$output"; then
+        log_error "Contrôle de la base impossible ou refusé (détail ci-dessus) : corrigez la cause, puis relancez."
+        return 1
+    fi
+    if command -v resco-manage >/dev/null 2>&1; then
+        command="resco-manage seed_demo --retirer-comptes"
+    else
+        command="set -a; . $RESCO_ENV_FILE; set +a; cd $1 && runuser -u $RESCO_USER -- venv/bin/python manage.py seed_demo --retirer-comptes"
+    fi
+    log_error "Comptes de démonstration actifs en production (resco.E203, liste ci-dessus) : supprimez-les avec la commande suivante, puis relancez."
+    log_error "    $command"
+    return 1
+}

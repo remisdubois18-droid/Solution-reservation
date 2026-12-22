@@ -70,6 +70,13 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   redémarrage demandé par Debian (`/run/reboot-required`) est écrit au journal, signalé par `/sante`
   (`"reboot_required": true`, sans changer `status`) et par une remarque des vérifications de l'assistant. Retiré
   par `deploy/desinstaller.sh`.
+- **Signalement des failles** (audit du 21/12/2026, CHA-06) : `SECURITY.md` dit comment signaler une faille, et le
+  site sert `/.well-known/security.txt` (RFC 9116 : contact, date d'expiration, langue fr) depuis
+  `/etc/nginx/snippets/resco-security.txt`, fichier du site jamais remplacé par les mises à jour. L'assistant (et
+  `deploy/regler-ouverture.sh`) demande l'adresse et sa date de validité (questions `SIGNALEMENT_CONTACT` et
+  `SIGNALEMENT_EXPIRATION`, sans valeur proposée) ; tant qu'aucune adresse n'a été donnée, rien n'est publié (404).
+  Le bilan signale une adresse absente, valable moins de 30 jours ou périmée, ou un fichier que nginx ne sert pas
+  (`resco-locations.inc` adapté à la main). « aucun » à l'écran retire une adresse déjà publiée.
 
 ### Modifié
 
@@ -91,6 +98,10 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   conservé, et le nouveau modèle, déjà rempli de ces valeurs, déposé à côté (`resco.nouveau`). Si nginx refuse la
   nouvelle configuration, les anciens fichiers sont remis (mise à jour, et désormais réinstallation par `install.sh`). Empreintes des modèles
   `resco.conf` et `resco-frontal.conf` ajoutées à `deploy/nginx/modeles-livres.sha256`.
+- Documentation des risques de la chaîne logicielle : `ldap3` sans version stable depuis 2021, décision attendue
+  (`docs/securite/mesures.md`, §5 point 29, CHA-07) ; bibliothèques natives embarquées par `psycopg-binary` hors des
+  mises à jour de Debian, règle de livraison et variante préparée avec la libpq du système, non appliquée
+  (`docs/exploitation/mise-a-jour.md`, §8 ; `THIRD-PARTY-NOTICES.md`, §11 point 1 ; CHA-08).
 
 ### Corrigé
 
@@ -203,6 +214,16 @@ Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
   `RESEAUX_LARGES=oui` dans le fichier de réponses) ; le frontal de la DSI (`FRONTAL`, `install.sh --frontal`) ne
   s'indique plus que par des adresses IP précises, jamais par un réseau. Un site nginx qui croit encore un réseau
   (`set_real_ip_from`) est signalé à chaque mise à jour.
+- **Comptes de démonstration en production** (audit du 21/12/2026, CHA-10) : nouveau contrôle `resco.E203` de
+  `check --deploy --database default`, une erreur en production pour tout compte actif en `@demo.invalid` (identifiants
+  peut-être publics). `deploy/install.sh` et `deploy/upgrade.sh` le lancent avant de basculer vers la nouvelle version
+  et s'arrêtent, l'ancienne version restant en service, avec la commande `resco-manage seed_demo --retirer-comptes`.
+  Comptes illisibles alors que la table existe : erreur `resco.E204` (refus plutôt que passage sans contrôle). Le bilan
+  de l'assistant signale aussi `resco.E203`.
+- **Chaîne de construction** (CHA-09) : actions GitHub épinglées par empreinte de commit et images de conteneur par
+  empreinte `sha256` (relevées à la source officielle) ; outils de développement générés par pip-compile avec leurs
+  empreintes (`requirements-dev.in` → `requirements-dev.txt`, à installer avec `--require-hashes`). Les workflows
+  restent lancés à la demande seulement.
 
 ### Mise à jour
 
@@ -219,6 +240,8 @@ Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
 - Paquet Debian `gpg` ajouté à ceux qu'installent `install.sh` et l'assistant (chiffrement des copies hors du
   serveur). Sur un serveur déjà installé qui utilise `resco-copie-hors-serveur` : `apt-get install gpg` (la commande
   le dit si `gpg` manque). Aucune migration.
+- Aucune migration. Une mise à jour s'arrête (sans rien modifier) si la base de production contient encore un compte de
+  démonstration actif : `resco-manage seed_demo --retirer-comptes`, puis relancer.
 
 ## [1.4.2] - 2026-12-18
 

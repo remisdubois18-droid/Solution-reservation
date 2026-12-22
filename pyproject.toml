@@ -3,7 +3,7 @@
 # Ce fichier ne décrit PAS l'installation de l'application (il n'y a volontairement pas de
 # section [project] : le dépôt n'est pas un paquet à installer avec pip). Les dépendances
 # d'exécution sont dans requirements.in / requirements.txt, celles de développement dans
-# requirements-dev.txt.
+# requirements-dev.in / requirements-dev.txt.
 #
 # Licence du code : PROPRIÉTAIRE, avec droit d'utilisation gratuit concédé à la collectivité (ni libre, ni
 # cédé). Le texte est dans le fichier LICENSE ; la convention est dans docs/juridique/. Comme il n'y a pas de

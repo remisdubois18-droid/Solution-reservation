@@ -174,6 +174,9 @@ install_release "$SRC_DIR"
 # Contrôles de production de Django (INJ-01) : une erreur (mode de débogage, clé absente…) arrête ici, avant que le
 # service ne soit touché ; les avertissements sont affichés sans bloquer.
 manage_in "$NEW" check --deploy
+# En production, pas de compte de démonstration actif (resco.E203, identifiants peut-être publics) : refus ici, avant
+# de toucher au service (l'ancienne version reste en place, sans rien modifier).
+check_demo_accounts "$NEW"
 trap - ERR
 
 # --- À partir d'ici, le service est touché : toute erreur déclenche le retour automatique. ---

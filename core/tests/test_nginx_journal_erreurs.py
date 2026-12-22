@@ -259,3 +259,21 @@ class VraiNginxTests(SimpleTestCase):
         self.assertNotIn("SENTINELLE-JETON-429", self.logs("resco-error.log"))
         self.assertNotIn("SENTINELLE-JETON-429", self.logs("global-error.log"))
         self.assertIn('/gestion/connexion-annuaire/activation/***/***/ HTTP/1.1" 429', self.logs("resco-access.log"))
+
+    def test_security_txt_servi_seulement_une_fois_ecrit(self):
+        # CHA-06 : fichier du site (/etc/nginx/snippets/resco-security.txt, ici dans le dossier de test), écrit par
+        # l'assistant. Pas encore écrit : 404, sans ligne au journal d'erreurs ; écrit : servi tel quel, en texte.
+        target = self.dir / "resco-security.txt"
+        target.unlink(missing_ok=True)
+        status, _headers, _body = self.response("/.well-known/security.txt")
+        self.assertEqual(status, 404)
+        time.sleep(0.2)
+        self.assertNotIn("security.txt", self.logs("resco-error.log"))
+        target.write_text("Contact: mailto:rssi@ville.invalid\nExpires: 2027-06-30T23:59:59+02:00\n", encoding="utf-8")
+        target.chmod(0o644)
+        self.addCleanup(target.unlink, missing_ok=True)
+        status, headers, body = self.response("/.well-known/security.txt")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "text/plain; charset=utf-8")
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertIn("Contact: mailto:rssi@ville.invalid", body)

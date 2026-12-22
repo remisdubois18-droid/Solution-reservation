@@ -261,6 +261,9 @@ step "6/9 Installation de l'application"
 # =============================================================================
 install_release "$SRC_DIR"
 RELEASE="$RESCO_PREFIX/releases/$VERSION"
+# Relance sur une base existante : en production, pas de compte de démonstration actif (resco.E203), vérifié AVANT de
+# basculer vers cette version (base neuve : rien à lire, le contrôle passe).
+check_demo_accounts "$RELEASE"
 if [[ "$(current_release)" != "$RELEASE" ]]; then
     switch_link current "$RELEASE"
 fi
