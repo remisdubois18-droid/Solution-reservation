@@ -33,6 +33,7 @@ OUTLOOK_EVENTS = ("outlook_feed_created", "outlook_feed_renewed", "outlook_feed_
 # message encore en file), libellés des anciens événements du journal, note de l'export complet sur son fichier
 # gardé vide, libellés des colonnes gardées en base (jamais affichés : aucun formulaire ne les contient).
 OUTLOOK_ALLOWED = {
+    "administration/journal_labels.py",
     "administration/views_journal.py",
     "administration/views_settings.py",
     "administration/views_teachers.py",

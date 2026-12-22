@@ -164,7 +164,7 @@ class VraiNginxTests(SimpleTestCase):
         self.assertEqual(status, 503)
         self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
         self.assertIn("Maintenance en cours", body)
-        statuses = [self.response("/gestion/connexion", method="POST") for _ in range(12)]
+        statuses = [self.response("/gestion/connexion", method="POST") for _ in range(30)]  # réserve de 20
         refused = [entry for entry in statuses if entry[0] == 429]
         self.assertTrue(refused)
         _status, headers, body = refused[0]
@@ -253,7 +253,7 @@ class VraiNginxTests(SimpleTestCase):
 
     def test_refus_de_debit_sans_jeton_au_journal(self):
         path = reverse("accounts:ldap_activation", kwargs={"uidb64": "MQ", "token": "SENTINELLE-JETON-429"})
-        statuses = [self.request(path, method="POST") for _ in range(12)]
+        statuses = [self.request(path, method="POST") for _ in range(30)]  # réserve de 20
         self.assertIn(429, statuses)
         time.sleep(0.2)
         self.assertNotIn("SENTINELLE-JETON-429", self.logs("resco-error.log"))
