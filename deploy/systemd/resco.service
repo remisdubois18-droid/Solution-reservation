@@ -11,6 +11,8 @@ Documentation=file:///opt/resco/current/docs/exploitation/installation.md
 After=network.target postgresql.service
 Wants=postgresql.service
 ConditionPathExists=/etc/resco/resco.env
+# Échec (état « failed ») : un e-mail prévient l'exploitant, directement par le relais SMTP (audit EXP-02).
+OnFailure=resco-alerte@%n.service
 
 [Service]
 # gunicorn prévient systemd quand il est prêt (Type=notify) : « systemctl start » n'attend plus au hasard.

@@ -8,6 +8,8 @@ Documentation=file:///opt/resco/current/docs/exploitation/supervision.md
 After=network.target postgresql.service
 Wants=postgresql.service
 ConditionPathExists=/etc/resco/resco.env
+# Échec (état « failed ») : un e-mail prévient l'exploitant, directement par le relais SMTP (audit EXP-02).
+OnFailure=resco-alerte@%n.service
 
 [Service]
 # « oneshot » : une exécution à la fois. Si la précédente dure encore, le minuteur n'en lance pas

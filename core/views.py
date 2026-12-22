@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_safe
 
-from core import antirobot, retention, security, teacher_colors
+from core import antirobot, retention, security, security_alerts, teacher_colors
 from core import third_party as third_party_list
 from core.models import OutboundEmail, SecurityEvent
 
@@ -23,6 +23,7 @@ from core.models import OutboundEmail, SecurityEvent
 def health(request):
     """Contrôle de santé pour la supervision : base de données et file d'e-mails.
 
+    Ajoute le nombre d'alertes de sécurité des 15 dernières minutes (security_alerts_15min), à titre d'information.
     Si la connexion par l'annuaire LDAP est activée, ajoute le nombre d'incidents d'annuaire des
     15 dernières minutes, à titre d'information (aucune connexion à l'annuaire n'est ouverte ici).
     """
@@ -47,6 +48,9 @@ def health(request):
     checks["mail_failed_24h"] = failed
     if late or failed:
         healthy = False
+    # Alertes de sécurité des 15 dernières minutes (core/security_alerts.py), envoyées ou plafonnées. Information pour
+    # la supervision de la DSI : ne change pas « status » (le site fonctionne).
+    checks["security_alerts_15min"] = security_alerts.recent_count(15)
     if settings.RESCO_LDAP_URI:
         # Ne change PAS « status » : une panne de l'annuaire ne doit pas déclencher l'alerte « site en panne »
         # (les comptes locaux et le site public fonctionnent toujours). Clé absente si la fonction est désactivée.

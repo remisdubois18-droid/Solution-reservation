@@ -151,6 +151,21 @@ grep -q "cd /root/kit-RESCO-0.4.0/serveur/resco-0.4.0 && ./deploy/upgrade.sh" "$
 [[ -L "$WORK/sbin/resco-backup" && ! -e "$WORK/sbin/resco-copie-hors-serveur" ]] &&
     ok "raccourcis : ceux des scripts de la version remise en service" || fail "raccourcis : $(ls -l "$WORK/sbin" 2>&1)"
 
+echo "== 3 bis. rollback.sh vers une version sans l'unité d'alerte (resco-alerte@.service, version 1.4.2 et avant)"
+fresh_install 0.4.0 0.3.0
+rm -f "$PREFIX/releases/0.3.0/deploy/systemd/resco-alerte@.service"
+: >"$WORK/systemd/resco-alerte@.service"
+echo "ancienne unité" >"$WORK/systemd/resco-ldap-check.service"
+DRY_RUN_VERDICTS="ok ok" run "$REPO/deploy/rollback.sh" 0.3.0
+[[ "$RC" -eq 0 && "$(readlink -f "$PREFIX/current")" == "$PREFIX/releases/0.3.0" ]] &&
+    ok "retour réussi malgré l'unité absente de la version" || { fail "code $RC"; tail -20 "$WORK/out"; }
+[[ ! -e "$WORK/systemd/resco-alerte@.service" && -f "$WORK/systemd/resco-backup.service" ]] &&
+    ok "unité d'alerte retirée, autres unités installées" || fail "unités : $(ls "$WORK/systemd")"
+cmp -s "$WORK/systemd/resco-ldap-check.service" "$PREFIX/releases/0.3.0/deploy/systemd/resco-ldap-check.service" &&
+    [[ ! -e "$WORK/systemd/resco-ldap-check.timer" ]] &&
+    ok "contrôle de l'annuaire déjà en place : unité remise à jour ; minuteur absent : non installé" ||
+    fail "resco-ldap-check : $(ls "$WORK/systemd")"
+
 echo "== 4. upgrade.sh : sauvegarde préalable en échec, resco.env intact"
 fresh_install 0.3.0
 ARCHIVE="$WORK/resco-0.4.0"

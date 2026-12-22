@@ -398,7 +398,8 @@ main() {
     step "1/5 Arrêt des services"
     local unites=() unite
     for unite in "$RESCO_SYSTEMD_DIR"/resco*.service "$RESCO_SYSTEMD_DIR"/resco*.timer; do
-        if [[ -e "$unite" ]]; then unites+=("$(basename "$unite")"); fi
+        # Un gabarit (resco-alerte@.service) ne s'arrête pas par son nom : systemctl refuserait toute la commande.
+        if [[ -e "$unite" && "$unite" != *@.service ]]; then unites+=("$(basename "$unite")"); fi
     done
     if [[ ${#unites[@]} -gt 0 ]]; then
         systemctl disable --now "${unites[@]}" >/dev/null 2>&1 || true
