@@ -15,6 +15,7 @@ from accounts import oidc
 from accounts.tests.helpers import clock_at, code_for
 from accounts.tests.oidc_helpers import OidcTestCase, events, make_oidc_agent, path_of, query_of
 from accounts.tests.oidc_provider import CLIENT_ID, CLIENT_SECRET, KEYS, TENANT_ID, b64url, jwk, make_jwt
+from accounts.views import RATE_WINDOW_SECONDS
 from accounts.views_oidc import (
     OIDC_EXPIRED_MESSAGE,
     OIDC_FAILED_MESSAGE,
@@ -24,6 +25,7 @@ from accounts.views_oidc import (
     OIDC_OUT_OF_SERVICE_MESSAGE,
     OIDC_UNAVAILABLE_MESSAGE,
 )
+from core import security
 from core.models import SecurityEvent, StaffUser
 
 
@@ -546,9 +548,13 @@ class TokenValidationTests(OidcTestCase):
 
     def test_alerte_plafonnee(self):
         self.provider.signing_key = "pirate"
-        for _ in range(5):
-            self.client = Client()
-            self.full_login()
+        # Le plafond vaut par tranche de 10 minutes d'horloge : tranche figée, sinon des essais de part et d'autre
+        # de 11 h 30 (par exemple) comptent dans deux tranches et le test échoue.
+        window = security.window_start(RATE_WINDOW_SECONDS)
+        with mock.patch.object(security, "_window_start", return_value=window):
+            for _ in range(5):
+                self.client = Client()
+                self.full_login()
         self.assertEqual(len(events("oidc_token_invalid")), 3)
         self.assertEqual(len(events("login_failed")), 5)
 
