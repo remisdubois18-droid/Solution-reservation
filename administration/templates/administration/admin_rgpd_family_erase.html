@@ -39,7 +39,7 @@ l'empreinte de ce qui est montré ici est revérifiée à l'envoi : rien n'est e
         {% if form.code %}{% include "administration/admin_field.html" with field=form.code %}{% endif %}
         <div class="button-row">
           <button class="button danger" type="submit">{% icon "trash" %} Anonymiser définitivement</button>
-          <a class="button secondary" href="{{ family_url }}">Annuler</a>
+          <a class="button secondary" href="{{ family_url }}">Revenir sans enregistrer</a>
         </div>
       </form>
     {% endif %}

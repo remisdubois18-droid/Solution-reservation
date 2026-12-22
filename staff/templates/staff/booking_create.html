@@ -43,7 +43,7 @@
         {% endif %}
         {% if "category" in form.fields %}{% include "staff/_look_fields.html" %}{% endif %}
         <div class="button-row end">
-          <a class="button secondary" href="{{ back_url }}">Annuler la saisie</a>
+          <a class="button secondary" href="{{ back_url }}">Revenir sans enregistrer</a>
           <button class="button" type="submit">Enregistrer le rendez-vous {% icon "check" %}</button>
         </div>
       {% endif %}

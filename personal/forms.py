@@ -12,7 +12,7 @@ from django import forms
 
 from core import site_texts, timeutils
 from core.models import FamilyRequest
-from core.validators import OneLineField
+from core.validators import EMAIL_ERROR, OneLineField, clean_email_address
 
 # Motifs proposés à la famille qui annule (version 0.7.0-rc3, motif obligatoire). Depuis la version 0.7.0-rc6, leur
 # liste se modifie dans Réglages → Textes du site (texte « annulation.motifs », core/site_texts.py) ; au départ :
@@ -170,3 +170,18 @@ class PrivacyRequestForm(forms.Form):
         if cleaned.get("demande") == FamilyRequest.Kind.RECTIFICATION and not cleaned.get("precisions"):
             self.add_error("precisions", "Indiquez l'information à corriger.")
         return cleaned
+
+
+class LinkRequestForm(forms.Form):
+    """« Recevoir de nouveau mes liens » (personal/views_links.py) : l'adresse e-mail des réservations."""
+
+    email = forms.EmailField(
+        label="Adresse e-mail utilisée pour réserver",
+        max_length=254,
+        help_text="Les liens partent seulement à cette adresse, si elle correspond à un rendez-vous à venir.",
+        error_messages={"required": "Indiquez l'adresse e-mail utilisée pour réserver.", "invalid": EMAIL_ERROR},
+        widget=forms.EmailInput(attrs={"autocomplete": "email", "autocapitalize": "off", "spellcheck": "false"}),
+    )
+
+    def clean_email(self):
+        return clean_email_address(self.cleaned_data["email"], EMAIL_ERROR)

@@ -99,14 +99,28 @@ class RequestFormMixin(forms.Form):
     request_number = forms.CharField(label="Numéro de la demande", max_length=60, help_text=REQUEST_NUMBER_HELP)
 
     def clean_request_number(self):
-        value = "".join((self.cleaned_data.get("request_number") or "").split()).upper()
-        # 10 chiffres ou plus : un téléphone ou un numéro de sécurité sociale, pas un numéro de dossier.
-        if not REQUEST_NUMBER_PATTERN.fullmatch(value) or len(re.sub(r"\D", "", value)) >= 10:
-            raise forms.ValidationError(
-                "Saisissez un numéro de dossier comme DEM-2026-014 : quelques lettres facultatives, puis des "
-                "chiffres et des tirets."
-            )
+        value = normalize_request_number(self.cleaned_data.get("request_number"))
+        if value is None:
+            raise forms.ValidationError(REQUEST_NUMBER_ERROR)
         return value
+
+
+REQUEST_NUMBER_ERROR = (
+    "Saisissez un numéro de dossier comme DEM-2026-014 : quelques lettres facultatives, puis des chiffres et des "
+    "tirets."
+)
+
+
+def normalize_request_number(value):
+    """Numéro de dossier du DPO, sans espaces et en majuscules ; None s'il n'a pas la forme attendue.
+
+    Même règle pour la page de l'administration et la commande erase_personal_data (audit RGP-12).
+    """
+    value = "".join((value or "").split()).upper()
+    # 10 chiffres ou plus : un téléphone ou un numéro de sécurité sociale, pas un numéro de dossier.
+    if not REQUEST_NUMBER_PATTERN.fullmatch(value) or len(re.sub(r"\D", "", value)) >= 10:
+        return None
+    return value
 
 
 def _ask_code(form, needs_code):

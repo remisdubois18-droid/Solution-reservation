@@ -10,6 +10,7 @@ nouveau : les anciens e-mails ne fonctionnent plus.
 """
 
 import base64
+import datetime as dt
 import hashlib
 import hmac
 import secrets
@@ -19,7 +20,7 @@ from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 
-from core.models import PersonalLink
+from core.models import PersonalLink, SiteSettings
 
 
 def _key():
@@ -109,6 +110,16 @@ def resolve(token):
         .filter(token_hash=hash_token(token), revoked_at__isnull=True)
         .first()
     )
+
+
+def link_expired(booking, now=None, site=None):
+    """Vrai si le lien personnel de ce rendez-vous ne doit plus s'ouvrir (audit RGP-15) : plus de
+    SiteSettings.personal_link_days jours après la fin du rendez-vous. Réglage vide : jamais (le lien vaut jusqu'à
+    l'anonymisation, comme avant ce réglage)."""
+    days = (site or SiteSettings.load()).personal_link_days
+    if not days:
+        return False
+    return (now or timezone.now()) > booking.ends_at + dt.timedelta(days=days)
 
 
 def link_url(token):

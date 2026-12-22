@@ -25,7 +25,7 @@ POST). data-unsaved-guard : admin.js prévient si l'on quitte la page avec des m
     </div>
     <div class="button-row form-actions">
       <button class="button" type="submit">{% icon "check" %} Enregistrer</button>
-      <a class="button secondary" href="{{ back_url }}" data-leave-guard>Annuler</a>
+      <a class="button secondary" href="{{ back_url }}" data-leave-guard>Revenir sans enregistrer</a>
       {% if page_url %}<a class="button quiet" href="{{ page_url }}" target="_blank" rel="noopener">Voir la page<span class="sr-only"> (nouvel onglet)</span></a>{% endif %}
     </div>
   </form>

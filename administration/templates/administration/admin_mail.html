@@ -57,7 +57,7 @@ affichée qu'avec le droit « Toutes les coordonnées » (et chaque affichage es
                       </form>
                     {% endif %}
                     {# Page de confirmation avant l'annulation, définitive (audit ux-agents#4). #}
-                    <a class="button danger-quiet small-button" href="{% url 'administration:mail_cancel' pk=mail.pk %}?suite={{ here|urlencode }}">Annuler l'envoi&hellip;<span class="sr-only"> du message «&nbsp;{{ mail.subject }}&nbsp;»</span></a>
+                    {% if row.can_cancel %}<a class="button danger-quiet small-button" href="{% url 'administration:mail_cancel' pk=mail.pk %}?suite={{ here|urlencode }}">Annuler l'envoi&hellip;<span class="sr-only"> du message «&nbsp;{{ mail.subject }}&nbsp;»</span></a>{% endif %}
                   </div>
                 </details>
               {% endif %}

@@ -85,7 +85,7 @@ class OpenInvalidLinkTests(PersonalTestCase):
         response = self.open_link(token="x" * 43)
         self.assertEqual(response.status_code, 404)
         self.assertContains(response, "Ce lien n'est plus utilisable", status_code=404)
-        self.assertContains(response, "expiré, révoqué ou incorrect", status_code=404)
+        self.assertContains(response, "expiré, désactivé ou incorrect", status_code=404)
         self.assertContains(response, "adressez-vous directement au conservatoire", status_code=404)
         self.assertIsNone(self.client.session.get(SESSION_KEY))
 
@@ -93,7 +93,7 @@ class OpenInvalidLinkTests(PersonalTestCase):
         tokens.revoke_links(self.booking)
         response = self.open_link()
         self.assertEqual(response.status_code, 404)
-        self.assertContains(response, "expiré, révoqué ou incorrect", status_code=404)
+        self.assertContains(response, "expiré, désactivé ou incorrect", status_code=404)
         self.assertIsNone(self.client.session.get(SESSION_KEY))
 
     def test_ancien_lien_inutilisable_apres_un_nouveau_lien(self):

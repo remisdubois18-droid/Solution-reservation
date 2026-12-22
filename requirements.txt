@@ -18,7 +18,7 @@
 # wheelhouse/ de l'archive :
 #   pip install --no-index --find-links wheelhouse --require-hashes -r requirements.txt
 #
-# Cible : Debian 13, Python 3.13, x86-64. Les 6 bibliothèques directes entraînent 7
+# Cible : Debian 13, Python 3.13, x86-64. Les 7 bibliothèques directes entraînent 8
 # dépendances indirectes, toutes épinglées ci-dessous.
 # =============================================================================
 
@@ -193,6 +193,16 @@ gunicorn==27.0.1 \
 ldap3==2.9.1 \
     --hash=sha256:5869596fc4948797020d3f03b7939da938778a0f9e2009f7a072ccf92b8e8d70 \
     --hash=sha256:f3e7fc4718e3f09dda568b57100095e0ce58633bcabbed8667ce3f8fbaa4229f
+
+# direct : conversion des guides d'utilisation (Markdown) en pages de l'aide intégrée (pure Python)
+markdown-it-py==4.4.0 \
+    --hash=sha256:54aabf22be5c222fb6267aa11bed4c616658c7cee1ba0dc9bd87a1e3258395ad \
+    --hash=sha256:fd3818d620986c906b06e15cd8d2013a55fe58c948ce1fe6f2ebf926145a0503
+
+# indirect (markdown-it-py) : décodage et encodage des adresses des liens (pure Python)
+mdurl==0.1.2 \
+    --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8 \
+    --hash=sha256:bb413d29f5eea38f31dd4754dd7377d4465116fb207585f97bf925588687c1ba
 
 # direct : pilote PostgreSQL
 psycopg==3.2.13 \

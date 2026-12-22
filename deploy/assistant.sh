@@ -31,7 +31,8 @@
 #                        public un essai installé sur l'adresse IP du serveur) : adresse des liens envoyés par e-mail,
 #                        nom accepté par le site, configuration nginx et certificat
 #   --partie PARTIE      refait UNE partie seulement, sur une installation existante (sauf « systeme ») :
-#                        ouverture (nom du site, relais de la DSI, pare-feu, supervision, certificat), annuaire
+#                        ouverture (nom du site, relais de la DSI, pare-feu, supervision, certificat, adresse de
+#                        signalement des failles), annuaire
 #                        (connexion des agents par l'annuaire), systeme (paquets Debian, Python, PostgreSQL, heure,
 #                        mises à jour). Plus simple : deploy/regler-ouverture.sh, deploy/regler-annuaire.sh,
 #                        deploy/regler-systeme.sh, qui la lancent
@@ -66,14 +67,17 @@ NFT_MARK="# Pare-feu écrit par deploy/assistant.sh (Rendevo)"
 HOSTS_FILE="${RESCO_HOSTS_FILE:-/etc/hosts}"
 HOSTS_MARK="# Rendevo : contrôleur de l'annuaire (deploy/assistant.sh)"
 SYSTEMD_DIR="${RESCO_SYSTEMD_DIR:-/etc/systemd/system}"
+# Fichier que Debian pose quand un redémarrage du SERVEUR est nécessaire (jamais fait automatiquement, SRV-12). Le
+# réglage d'APT qui relance l'application après une mise à jour des paquets : scripts/lib/common.sh.
+REBOOT_REQUIRED_FILE="${RESCO_REBOOT_REQUIRED_FILE:-/run/reboot-required}"
 
 # Les réponses : une clé par question. Le fichier de réponses utilise exactement ces noms.
-REPONSE_CLES=(DOMAINE ESSAI_INTERNE FRONTAL RESEAU_ADMIN PARE_FEU RESEAU_SUPERVISION SERVEURS_NTP MISES_A_JOUR_AUTO
+REPONSE_CLES=(DOMAINE ESSAI_INTERNE FRONTAL RESEAU_ADMIN PARE_FEU RESEAU_SUPERVISION RESEAUX_LARGES SERVEURS_NTP MISES_A_JOUR_AUTO
     CERTIFICAT CERTIFICAT_FULLCHAIN CERTIFICAT_CLE LETSENCRYPT_EMAIL
     MAIL_EXPEDITEUR SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR SMTP_MOT_DE_PASSE EMAIL_TEST
     ANNUAIRE ANNUAIRE_ADRESSE ANNUAIRE_SANS_CHIFFREMENT ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_COMPTE ANNUAIRE_MOT_DE_PASSE ANNUAIRE_BASE
     ANNUAIRE_GROUPE ANNUAIRE_FILTRE ANNUAIRE_ATTRIBUT ANNUAIRE_SEUIL ANNUAIRE_FENETRE
-    ADMIN_EMAIL ADMIN_NOM CONTACT_TELEPHONE CONTACT_EMAIL)
+    ADMIN_EMAIL ADMIN_NOM CONTACT_TELEPHONE CONTACT_EMAIL SIGNALEMENT_CONTACT SIGNALEMENT_EXPIRATION)
 # Réponses secrètes : jamais affichées, et le fichier de réponses qui en contient doit être protégé (chmod 600).
 REPONSES_SECRETES=(SMTP_MOT_DE_PASSE ANNUAIRE_MOT_DE_PASSE)
 declare -A REP=()
@@ -95,6 +99,8 @@ RESULTATS_REMARQUES=0
 SCRIPT_A_RELANCER="./deploy/assistant.sh"
 # Partie à refaire seule (option --partie, utilisée par deploy/regler-*.sh) : vide = installation complète.
 PARTIE=""
+# 1 quand « aucun » a été tapé à la question du signalement alors qu'une adresse était publiée : security.txt est retiré.
+SIGNALEMENT_RETIRER=0
 
 usage() {
     sed -n '3,/^# =====/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | head -n -1
@@ -114,8 +120,9 @@ DOMAINE=reservation.exemple.fr
 # deploy/assistant.sh --changer-domaine.
 ESSAI_INTERNE=
 
-# Seulement si la DSI place son propre frontal (reverse proxy) devant ce serveur : son adresse IP
-# (plusieurs : séparées par des virgules). Vide = ce serveur reçoit lui-même le trafic Internet (cas courant).
+# Seulement si la DSI place son propre frontal (reverse proxy) devant ce serveur : son adresse IP précise
+# (plusieurs : séparées par des virgules ; jamais un réseau). Vide = ce serveur reçoit lui-même le trafic Internet
+# (cas courant).
 FRONTAL=
 
 # Réseau(x) d'où la DSI administre le serveur en SSH (bastion, VPN), par exemple 192.0.2.0/24.
@@ -124,6 +131,10 @@ RESEAU_ADMIN=
 PARE_FEU=oui
 # Réseau(x) de la supervision de la DSI, autorisé(s) à lire /sante. Vide = personne (hors serveur lui-même).
 RESEAU_SUPERVISION=
+# Un réseau plus large qu'un /16 (IPv4) ou qu'un /32 (IPv6) dans RESEAU_ADMIN ou RESEAU_SUPERVISION, et à plus forte
+# raison Internet entier (0.0.0.0/0, ::/0), est refusé : SSH ou /sante seraient ouverts à beaucoup trop de monde.
+# oui = ce choix est voulu et confirmé par la DSI. Vide = refusé.
+RESEAUX_LARGES=
 # Serveur(s) de temps de la DSI, séparés par des espaces. Vide = serveurs publics de Debian.
 SERVEURS_NTP=
 # Mises à jour de sécurité de Debian installées automatiquement chaque jour : oui ou non.
@@ -195,6 +206,14 @@ ADMIN_NOM=
 # contact »).
 CONTACT_TELEPHONE=
 CONTACT_EMAIL=
+
+# Signalement des failles de sécurité, publié à https://DOMAINE/.well-known/security.txt (RFC 9116 ; SECURITY.md) :
+# adresse e-mail suivie par la DSI ou le RSSI (ou adresse https:// d'un formulaire de la collectivité), et date jusqu'à
+# laquelle elle est valable (AAAA-MM-JJ, à moins d'un an : à repousser chaque année avec deploy/regler-ouverture.sh).
+# Aucune valeur n'est proposée : à décider par la collectivité. Vide = rien de changé (rien de publié tant qu'aucune
+# adresse n'a été donnée).
+SIGNALEMENT_CONTACT=
+SIGNALEMENT_EXPIRATION=
 
 # Facultatif : réglages supplémentaires de /etc/resco/resco.env, une ligne RESCO_…=valeur (configuration.md), sans
 # mot de passe ni clé. Ils y sont recopiés après l'installation, sauf ceux qui y sont déjà.
@@ -345,6 +364,40 @@ sys.exit(0 if items else 1)
 PY
 }
 
+# reseaux_larges "a,b" : les réseaux plus larges qu'un /16 en IPv4 ou qu'un /32 en IPv6 (Internet entier compris :
+# 0.0.0.0/0, ::/0), écrits « a, b » ; rien s'il n'y en a pas (SRV-14). Liste déjà contrôlée par reseaux_valides.
+reseaux_larges() {
+    python3 -I - "$1" <<'PY'
+import ipaddress, sys
+nets = [ipaddress.ip_network(x.strip(), strict=False) for x in sys.argv[1].split(",") if x.strip()]
+print(", ".join(str(n) for n in nets if n.prefixlen < (16 if n.version == 4 else 32)))
+PY
+}
+
+# confirmer_reseaux_larges CLE QUESTION : RESEAU_ADMIN ou RESEAU_SUPERVISION qui contient un réseau très large
+# (reseaux_larges) : SSH ou /sante seraient ouverts à beaucoup trop de monde, jusqu'à Internet entier (SRV-14). Refusé
+# sauf confirmation explicite : à l'écran, question oui/non (non = la question CLE est reposée) ; sans terminal, ligne
+# RESEAUX_LARGES=oui du fichier de réponses.
+confirmer_reseaux_larges() {
+    local cle="$1" question="$2" larges
+    while true; do
+        larges="$(reseaux_larges "${REP[$cle]:-}")"
+        if [[ -z "$larges" ]]; then return 0; fi
+        if [[ "$INTERACTIF" != "1" ]]; then
+            [[ "${REP[RESEAUX_LARGES]:-}" == "oui" ]] ||
+                die "$cle=${REP[$cle]} contient un réseau très large ($larges) : plus large qu'un /16 (IPv4) ou qu'un /32 (IPv6), jusqu'à Internet entier pour 0.0.0.0/0 ou ::/0. Indiquez le réseau exact de la DSI, ou, si ce choix est voulu, ajoutez la ligne RESEAUX_LARGES=oui au fichier de réponses."
+            log_warn "$cle : réseau très large gardé ($larges), confirmé par RESEAUX_LARGES=oui."
+            return 0
+        fi
+        log_warn "$cle : « ${REP[$cle]} » contient un réseau très large ($larges), plus large qu'un /16 (IPv4) ou qu'un /32 (IPv6) ; 0.0.0.0/0 et ::/0 désignent Internet entier."
+        unset "REP[RESEAUX_LARGES]"
+        demander RESEAUX_LARGES "Garder ce réseau très large ? oui (choix voulu, confirmé par la DSI) ou non (le corriger)" "non" valide_oui_non
+        if [[ "${REP[RESEAUX_LARGES]}" == "oui" ]]; then return 0; fi
+        unset "REP[$cle]"
+        demander "$cle" "$question" "" v_reseaux
+    done
+}
+
 # reseaux_famille "a,b" 4|6 : les réseaux de cette famille, écrits « a, b » (forme normalisée), ou rien.
 reseaux_famille() {
     python3 -I - "$1" "$2" <<'PY'
@@ -417,6 +470,8 @@ aide_reponse() {
         SMTP_UTILISATEUR | SMTP_MOT_DE_PASSE)
             printf ' Une valeur qui contient à la fois une apostrophe et un guillemet ou une barre oblique inverse ne peut pas être enregistrée : demandez-en une autre à la DSI, ou renseignez-la à la main (configuration.md).' ;;
         DOMAINE) printf ' Exemple : reservation.ville.fr (sans https:// ni barre oblique).' ;;
+        FRONTAL)
+            printf '%s' " La ou les adresses IP PRÉCISES du relais de la DSI, séparées par des virgules (par exemple 192.0.2.10), jamais un réseau (192.0.2.0/24, 0.0.0.0/0) : ce serveur croit l'adresse du visiteur qu'elles annoncent." ;;
         ANNUAIRE_ADRESSE)
             printf '%s' " Exemple : ldaps://dc1.ville.fr:636. Le NOM du contrôleur, celui que porte son certificat, jamais son adresse IP (elle va dans la question suivante, pour /etc/hosts)." ;;
         ANNUAIRE_SANS_CHIFFREMENT) printf '%s' " Répondez oui ou non." ;;
@@ -434,12 +489,16 @@ aide_reponse() {
         ANNUAIRE_SEUIL)
             printf '%s' " Un nombre entier, fourni par la DSI (0 si l'annuaire ne bloque jamais les comptes). 1 et 2 sont refusés : trop bas pour laisser une marge aux autres appareils de l'agent ; demandez à la DSI d'en appliquer au moins 3 (5 de préférence)." ;;
         ANNUAIRE_FENETRE) printf '%s' " Un nombre entier de minutes, au moins 1, fourni par la DSI." ;;
+        SIGNALEMENT_CONTACT)
+            printf '%s' " Une adresse e-mail (par exemple celle du RSSI), ou une adresse https:// complète ; « aucun » = rien de publié (une adresse déjà publiée est retirée)." ;;
+        SIGNALEMENT_EXPIRATION)
+            printf '%s' " Une date au format AAAA-MM-JJ, après aujourd'hui et à moins d'un an (par exemple $(date -d '+6 months' '+%Y-%m-%d'))." ;;
         *) ;;
     esac
 }
 
 v_domaine() { valide_domaine "$1"; }
-v_frontal() { vide_ou reseaux_valides "$1"; }
+v_frontal() { vide_ou adresses_precises "$1"; }
 v_reseaux() { vide_ou reseaux_valides "$1"; }
 v_ntp() { vide_ou valide_ntp "$1"; }
 v_email_facultatif() { vide_ou valide_email "$1"; }
@@ -447,6 +506,19 @@ v_email_facultatif() { vide_ou valide_email "$1"; }
 valide_telephone() { [[ "$1" =~ ^[0-9+().[:space:]-]{6,40}$ && "$1" =~ [0-9] ]]; }
 v_telephone_facultatif() { vide_ou valide_telephone "$1"; }
 v_hote_facultatif() { vide_ou valide_hote "$1"; }
+# valide_signalement : adresse e-mail, ou adresse https:// (formulaire de signalement de la collectivité).
+valide_signalement() {
+    valide_email "$1" || [[ "$1" =~ ^https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/[^[:space:]\"\'\<\>]*)?$ ]]
+}
+v_signalement() { vide_ou valide_signalement "$1"; }
+# valide_expiration AAAA-MM-JJ : une vraie date, après aujourd'hui et à moins d'un an (RFC 9116, §2.5.5 : une adresse
+# de signalement ne doit pas rester publiée sans que personne ne l'ait revue).
+valide_expiration() {
+    local jour
+    [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
+    jour="$(date -d "$1" '+%Y-%m-%d' 2>/dev/null)" || return 1
+    [[ "$jour" == "$1" && "$1" > "$(date '+%Y-%m-%d')" && "$1" < "$(date -d '+1 year' '+%Y-%m-%d')" ]]
+}
 # Identifiant et mot de passe du relais : tout est permis, sauf ce qui ne pourrait pas être relu à l'identique (valeur_env).
 v_ecrivable() { valeur_env "$1" >/dev/null; }
 v_expediteur() { valide_expediteur "$1" && valeur_env "$1" >/dev/null; }
@@ -656,6 +728,7 @@ poser_les_questions() {
     demander FRONTAL "Adresse IP du frontal de la DSI, s'il y en a un devant ce serveur (Entrée = aucun)" "" v_frontal
     if [[ "$PREPARATION" == "1" ]]; then
         demander RESEAU_ADMIN "Réseau d'administration SSH de la DSI, par exemple 192.0.2.0/24 (Entrée = aucun)" "" v_reseaux
+        confirmer_reseaux_larges RESEAU_ADMIN "Réseau d'administration SSH de la DSI, par exemple 192.0.2.0/24 (Entrée = aucun)"
         local defaut_pf=non
         if [[ -n "${REP[RESEAU_ADMIN]}" ]]; then defaut_pf=oui; fi
         demander PARE_FEU "Installer le pare-feu (SSH depuis ce réseau seulement, 80 et 443) ? oui/non" "$defaut_pf" valide_oui_non
@@ -666,6 +739,7 @@ poser_les_questions() {
         demander MISES_A_JOUR_AUTO "Mises à jour de sécurité automatiques ? oui/non" "oui" valide_oui_non
     fi
     demander RESEAU_SUPERVISION "Réseau de la supervision autorisé à lire /sante (Entrée = aucun)" "" v_reseaux
+    confirmer_reseaux_larges RESEAU_SUPERVISION "Réseau de la supervision autorisé à lire /sante (Entrée = aucun)"
     if [[ -z "${REP[FRONTAL]}" ]]; then
         demander_certificat
     else
@@ -691,6 +765,46 @@ poser_les_questions() {
         demander ADMIN_NOM "Nom complet de l'administrateur (par exemple Camille Durand)" "" valide_nom
     fi
     demander_contact
+    demander_signalement
+}
+
+# demander_signalement : adresse publiée pour signaler une faille de sécurité (/.well-known/security.txt) et date
+# jusqu'à laquelle elle est valable. Aucune valeur n'est inventée : à la relance, celles déjà publiées sont proposées
+# (réglages en place, lus par deploy/desinstaller.sh) ; sinon rien. Sans adresse, rien n'est changé.
+demander_signalement() {
+    if [[ "$INTERACTIF" == "1" && ! -v "REP[SIGNALEMENT_CONTACT]" ]]; then
+        cat >&2 <<'EOF'
+
+Signalement des failles de sécurité (https://<site>/.well-known/security.txt, SECURITY.md) : l'adresse où écrire
+quand on découvre une faille dans ce site (adresse e-mail suivie par la DSI ou le RSSI, ou adresse https:// d'un
+formulaire), et la date jusqu'à laquelle elle est valable (moins d'un an ; à repousser avec deploy/regler-ouverture.sh).
+Entrée sans valeur proposée : rien de publié pour l'instant. « aucun » : retire l'adresse déjà publiée.
+EOF
+    fi
+    demander SIGNALEMENT_CONTACT "Adresse pour signaler une faille de sécurité (e-mail ou https://)" "" v_signalement
+    # À l'écran, avec une adresse publiée proposée entre crochets, une réponse vide ne peut venir que de « aucun ».
+    if [[ "$INTERACTIF" == "1" && -z "${REP[SIGNALEMENT_CONTACT]}" && -n "${GARDES[SIGNALEMENT_CONTACT]:-}" ]]; then
+        SIGNALEMENT_RETIRER=1
+    fi
+    if [[ -n "${REP[SIGNALEMENT_CONTACT]}" ]]; then
+        demander SIGNALEMENT_EXPIRATION "Adresse valable jusqu'au (AAAA-MM-JJ, à moins d'un an)" "" valide_expiration
+    fi
+}
+
+# enregistrer_signalement : publie les réponses dans security.txt (scripts/lib/nginx.sh). Sans adresse : rien de changé,
+# sauf « aucun » tapé à l'écran à la place d'une adresse publiée (SIGNALEMENT_RETIRER) : le fichier est retiré.
+enregistrer_signalement() {
+    if [[ "$SIGNALEMENT_RETIRER" == "1" ]]; then
+        rm -f -- "$RESCO_SECURITY_TXT"
+        log_info "Adresse de signalement des failles retirée : /.well-known/security.txt répond 404."
+        return 0
+    fi
+    [[ -n "${REP[SIGNALEMENT_CONTACT]:-}" ]] || return 0
+    if security_txt_ecrire "${REP[SIGNALEMENT_CONTACT]}" "${REP[SIGNALEMENT_EXPIRATION]}"; then
+        log_info "Signalement des failles publié : https://${REP[DOMAINE]:-<site>}/.well-known/security.txt (valable jusqu'au ${REP[SIGNALEMENT_EXPIRATION]})."
+    else
+        log_warn "Signalement des failles NON publié ($RESCO_SECURITY_TXT) : relancez ./deploy/regler-ouverture.sh."
+    fi
 }
 
 # demander_contact : coordonnées du conservatoire affichées aux familles (Réglages, « Établissement et contact »). À
@@ -1422,6 +1536,16 @@ preparer_mises_a_jour() {
     printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' \
         >/etc/apt/apt.conf.d/20auto-upgrades
     log_info "Mises à jour de sécurité automatiques activées (unattended-upgrades)."
+    ecrire_relance_apres_paquets
+}
+
+# remarque_redemarrage_serveur : signale un redémarrage du serveur demandé par une mise à jour (Debian pose
+# /run/reboot-required : noyau, bibliothèque C…). Une remarque, pas une panne : rien n'est redémarré automatiquement.
+remarque_redemarrage_serveur() {
+    local paquets
+    [[ -e "$REBOOT_REQUIRED_FILE" ]] || return 0
+    paquets="$(paste -sd ' ' -- "$REBOOT_REQUIRED_FILE.pkgs" 2>/dev/null || true)"
+    remarque "Redémarrage du serveur demandé par une mise à jour${paquets:+ ($paquets)} : les correctifs concernés ne s'appliquent qu'après lui. Rien n'est redémarré automatiquement : à planifier avec la DSI, à un moment calme (systemctl reboot ; le site est coupé environ une minute)"
 }
 
 # --- Vérifications finales ------------------------------------------------------------
@@ -1459,10 +1583,37 @@ reglages_ouverture() {
         resultat 1 "Coordonnées du conservatoire pour les familles : contrôle impossible (resco-manage check --deploy --database default)"
         return 0
     fi
+    if grep -q '(resco\.E203)' <<<"$sortie"; then
+        resultat 1 "Comptes de démonstration ACTIFS dans cette base de production (resco.E203 ; identifiants peut-être connus de tous) : resco-manage seed_demo --retirer-comptes"
+    fi
     if grep -q '(resco\.W201)' <<<"$sortie"; then
         resultat 1 "Coordonnées du conservatoire pour les familles : AUCUNE, à renseigner avant l'ouverture (Administration → Réglages, « Établissement et contact »)"
     else
         resultat 0 "Coordonnées du conservatoire pour les familles renseignées (téléphone ou e-mail)"
+    fi
+}
+
+# verifier_signalement : adresse publiée pour signaler une faille (/.well-known/security.txt) et sa date de validité.
+# Pas encore publiée : remarque (la collectivité doit d'abord la choisir). Périmée : ✗. Moins de 30 jours : remarque.
+verifier_signalement() {
+    local expires fin maintenant
+    if [[ ! -s "$RESCO_SECURITY_TXT" ]]; then
+        remarque "Aucune adresse publiée pour signaler une faille de sécurité (/.well-known/security.txt) : une fois choisie par la collectivité, relancez ./deploy/regler-ouverture.sh (SECURITY.md)"
+        return 0
+    fi
+    if ! security_txt_servi; then
+        resultat 1 "Adresse de signalement des failles écrite, mais nginx ne sert pas /.well-known/security.txt : $NGINX_DIR/snippets/resco-locations.inc a été adapté à la main ; reportez-y l'emplacement « security.txt » du modèle ($NGINX_DIR/snippets/resco-locations.inc.nouveau, ou deploy/nginx/resco-locations.inc), puis : nginx -t && systemctl reload nginx"
+        return 0
+    fi
+    expires="$(security_txt_champ Expires)"
+    maintenant="$(date '+%s')"
+    fin="$(date -d "$expires" '+%s' 2>/dev/null || echo 0)"
+    if ((fin <= maintenant)); then
+        resultat 1 "Adresse de signalement des failles (security.txt) PÉRIMÉE depuis le ${expires:0:10} : relancez ./deploy/regler-ouverture.sh pour la confirmer et repousser la date"
+    elif ((fin - maintenant < 30 * 86400)); then
+        remarque "Adresse de signalement des failles (security.txt) valable jusqu'au ${expires:0:10} seulement : relancez ./deploy/regler-ouverture.sh pour la confirmer et repousser la date"
+    else
+        resultat 0 "Adresse de signalement des failles publiée (security.txt, valable jusqu'au ${expires:0:10})"
     fi
 }
 
@@ -1507,6 +1658,7 @@ verifications() {
     manage_in "$release" totp_key >/dev/null 2>&1
     resultat $? "Clé de la double authentification (totp_key)"
     reglages_ouverture "$release"
+    verifier_signalement
 
     if [[ -n "$frontal" ]]; then attendus="22 80"; else attendus="22 80 443"; fi
     ports="$(ports_publics | tr '\n' ' ')"
@@ -1563,6 +1715,7 @@ verifications() {
     if [[ -n "$(valeur_reglage RESCO_LDAP_URI)" ]]; then
         verifier_annuaire "$release"
     fi
+    remarque_redemarrage_serveur
 }
 
 # verifier_annuaire VERSION : la connexion par l'annuaire, contrôlée par ldap_check (contrôleur, certificat, compte de
@@ -1751,6 +1904,7 @@ partie_ouverture() {
         "${GARDES[FRONTAL]}" v_frontal
     if [[ "$PREPARATION" == "1" ]]; then
         demander RESEAU_ADMIN "Réseau d'administration SSH de la DSI, par exemple 192.0.2.0/24 (Entrée = aucun)" "" v_reseaux
+        confirmer_reseaux_larges RESEAU_ADMIN "Réseau d'administration SSH de la DSI, par exemple 192.0.2.0/24 (Entrée = aucun)"
         local defaut_pf=non
         if [[ -n "${REP[RESEAU_ADMIN]}" ]]; then defaut_pf=oui; fi
         demander PARE_FEU "Installer le pare-feu (SSH depuis ce réseau seulement, 80 et 443) ? oui/non" "$defaut_pf" valide_oui_non
@@ -1759,11 +1913,13 @@ partie_ouverture() {
         fi
     fi
     demander RESEAU_SUPERVISION "Réseau de la supervision autorisé à lire /sante (Entrée = aucun)" "" v_reseaux
+    confirmer_reseaux_larges RESEAU_SUPERVISION "Réseau de la supervision autorisé à lire /sante (Entrée = aucun)"
     if [[ -z "${REP[FRONTAL]}" ]]; then
         demander_certificat
     else
         REP[CERTIFICAT]=frontal
     fi
+    demander_signalement
     recapitulatif
     if [[ -n "$ancien" && "${ancien,,}" != "${REP[DOMAINE],,}" ]]; then
         printf '  Nom actuel du site : %s, remplacé par : %s\n' "$ancien" "${REP[DOMAINE]}" >&2
@@ -1800,6 +1956,7 @@ partie_ouverture() {
     if [[ -n "${REP[RESEAU_SUPERVISION]}" && -f "$NGINX_DIR/snippets/resco-locations.inc" ]]; then
         autoriser_supervision "${REP[RESEAU_SUPERVISION]}"
     fi
+    enregistrer_signalement
     if [[ "${REP[CERTIFICAT]}" == "letsencrypt" ]]; then
         if installer_letsencrypt; then certificat_definitif_hsts; fi
     elif [[ "${REP[CERTIFICAT]}" == "dsi" || "${REP[CERTIFICAT]}" == "frontal" ]]; then
@@ -1823,7 +1980,7 @@ partie_ouverture() {
 # --- Système seul (système d'exploitation, paquets, Python, base de données, heure, mises à jour) ---
 
 # PAQUETS_SYSTEME : paquets Debian indispensables au site (installés par deploy/install.sh et l'assistant).
-PAQUETS_SYSTEME=(python3 python3-venv postgresql nginx curl openssl ca-certificates nftables iproute2)
+PAQUETS_SYSTEME=(python3 python3-venv postgresql nginx curl openssl ca-certificates nftables iproute2 gpg)
 
 # paquet_installe NOM : 0 si le paquet Debian est installé.
 paquet_installe() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
@@ -1893,9 +2050,12 @@ partie_systeme() {
     if [[ "${REP[MISES_A_JOUR_AUTO]}" == "oui" ]]; then
         paquet_installe unattended-upgrades && grep -qE 'Unattended-Upgrade[[:space:]]+"1"' /etc/apt/apt.conf.d/20auto-upgrades 2>/dev/null
         resultat $? "Mises à jour de sécurité automatiques"
+        grep -qF 'relance_apres_paquets.sh' "$APT_RELANCE_FILE" 2>/dev/null
+        resultat $? "Application relancée après les mises à jour des paquets ($APT_RELANCE_FILE)"
     else
         remarque "Mises à jour de sécurité automatiques : non (choisi aux questions)"
     fi
+    remarque_redemarrage_serveur
     libre="$(free_mb / 2>/dev/null)"
     [[ "$libre" =~ ^[0-9]+$ ]] && ((libre >= 1024))
     resultat $? "Espace disque libre : ${libre:-?} Mo (au moins 1024 Mo conseillés)"
@@ -2195,6 +2355,7 @@ main() {
     systemctl restart resco.service
     wait_health 30 2 || die "L'application ne répond plus après les réglages : journalctl -u resco -n 100 --no-pager"
     enregistrer_contact "$release"
+    enregistrer_signalement
 
     if [[ -n "${REP[RESEAU_SUPERVISION]}" && -f "$NGINX_DIR/snippets/resco-locations.inc" ]]; then
         autoriser_supervision "${REP[RESEAU_SUPERVISION]}"

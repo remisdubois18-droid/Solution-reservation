@@ -196,10 +196,19 @@ Vous recevez un e-mail de rappel **[24 heures]** avant le rendez-vous.
 **Je n'ai pas reçu l'e-mail de confirmation.**
 Si la page « Votre réservation reste à confirmer » est encore ouverte, utilisez le bouton « Renvoyer l'e-mail ». Regardez
 d'abord dans vos courriers indésirables. Vérifiez que l'adresse saisie est la bonne (la page « Votre
-réservation est enregistrée » la rappelle). Sinon, contactez le conservatoire : on peut vous renvoyer votre lien.
+réservation est enregistrée » la rappelle). Sinon, utilisez « Recevoir de nouveau mes liens » (question suivante),
+ou contactez le conservatoire : on peut vous renvoyer votre lien.
 
 **J'ai perdu mon lien personnel.**
-Contactez le conservatoire : un agent peut vous envoyer un nouveau lien. L'ancien lien cesse alors de fonctionner.
+Ouvrez la page « Recevoir de nouveau mes liens » : le lien est sur la page d'accueil des réservations (« Bon à
+savoir »), sur la page « Ouvrez votre lien personnel » (adresse `/rendez-vous/` du site), ou directement à l'adresse `/rendez-vous/mes-liens/`. Indiquez l'adresse e-mail
+utilisée pour réserver. Si elle correspond à des rendez-vous à venir, vous recevez dans les minutes qui suivent, à
+cette adresse et seulement à celle-ci, un e-mail par rendez-vous avec son lien personnel (au plus un par rendez-vous
+et par jour). Le site affiche toujours le même message, que l'adresse
+soit connue ou non : il ne dit jamais si une adresse a des rendez-vous. Vos liens précédents restent valables.
+Quelques demandes seulement sont acceptées par jour pour une même adresse. Si vous ne recevez rien (adresse
+différente, lien désactivé par le conservatoire), contactez le conservatoire : un agent peut vous envoyer un nouveau
+lien, et l'ancien cesse alors de fonctionner.
 
 **Quelqu'un d'autre a pu utiliser mon lien ?**
 Le lien est long et impossible à deviner, et il ne donne accès qu'à un seul rendez-vous. Si vous pensez qu'il a été

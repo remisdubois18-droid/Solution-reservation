@@ -445,3 +445,31 @@ class RelectureTests(LocalSessionsTestCase):
         self.assertEqual(seen, [[store.session_key]])
         self.assertEqual(StaffSession.purge_closed(), 0)
         self.assertEqual(StaffSession.objects.get().session_key, store.session_key)
+
+
+class AncienneCleTests(LocalSessionsTestCase):
+    """Changement de SECRET_KEY par prudence, ancienne clé dans SECRET_KEY_FALLBACKS (audit AUT-06, relecture) : une
+    session que Django accepte encore reste comptée et visible ; sans l'ancienne clé, elle est fermée partout."""
+
+    NEW_KEY = "nouvelle-cle-secrete-apres-changement-par-prudence-" + "q" * 30
+
+    def test_session_de_l_ancienne_cle_comptee_tant_que_django_l_accepte(self):
+        from django.conf import settings
+        from django.test import override_settings
+
+        client = self.login(0)
+        old_key = settings.SECRET_KEY
+        with override_settings(SECRET_KEY=self.NEW_KEY, SECRET_KEY_FALLBACKS=[old_key]):
+            self.assertEqual(len(sessions.open_sessions(self.user)), 1)
+            self.assertTrue(is_open(client))
+            self.assertEqual(StaffSession.objects.filter(user=self.user).count(), 1)
+
+    def test_sans_l_ancienne_cle_la_session_est_fermee(self):
+        from django.conf import settings
+        from django.test import override_settings
+
+        client = self.login(0)
+        self.assertTrue(settings.SECRET_KEY)
+        with override_settings(SECRET_KEY=self.NEW_KEY, SECRET_KEY_FALLBACKS=[]):
+            self.assertEqual(sessions.open_sessions(self.user), [])
+            self.assertFalse(is_open(client))

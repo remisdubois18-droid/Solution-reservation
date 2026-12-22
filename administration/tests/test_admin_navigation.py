@@ -191,7 +191,7 @@ class TodoTests(AdminTestCase):
         # Un nouvel envoi (lien annulé et renvoyé) remet le compteur à zéro.
         response = self.client.post(url("user_invite", pk=invited.pk), {"next": url("home")})
         self.assertRedirects(response, url("home"))
-        self.assertTrue(any("invitation est mise en file" in text for text in messages_of(response)))
+        self.assertTrue(any("invitation part dans quelques minutes" in text for text in messages_of(response)))
         self.assertEqual(self.items(), [])
         # Compte désactivé : rien à traiter.
         StaffUser.objects.filter(pk=invited.pk).update(links_revoked_at=sent, is_active=False)
@@ -351,7 +351,7 @@ class DataSecurityTests(AdminTestCase):
         response = client.get(url("rgpd"))
         self.assertEqual(response.status_code, 403)  # refus serveur inchangé
         self.assertContains(response, "le droit «&nbsp;Toutes les coordonnées&nbsp;»", status_code=403)
-        self.assertContains(response, "Transmettez la demande au DPO", status_code=403)
+        self.assertContains(response, "Transmettez la demande au délégué à la protection des données (DPO)", status_code=403)
         self.assertNotContains(response, "habilitation", status_code=403)
         self.assertEqual(current_links(response.content.decode()), ["Administration", "Données et sécurité",
                                                                      "Demandes des familles"])

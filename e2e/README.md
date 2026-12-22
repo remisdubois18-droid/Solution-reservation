@@ -44,6 +44,37 @@ secret TOTP de démonstration), `E2E_OUT` (dossier des captures).
 Les comptes et le secret TOTP de démonstration viennent de `manage.py seed_demo`
 (interdit en production). Ne jamais lancer ce test contre la production.
 
+## Tout lancer avant une livraison (recette sur un poste de développement)
+
+Les scénarios ne sont dans aucune intégration continue : ils se lancent sur un poste, **jamais contre la production**,
+uniquement sur 127.0.0.1. Ordre conseillé, base `resco_e2e` préparée comme ci-dessus :
+
+| Scénario | Comment le lancer | Serveur |
+|---|---|---|
+| `session.cjs`, `antirobot.cjs`, `saisie.cjs`, `integre.cjs`, `calendrier.cjs`, `agenda-tablette.cjs` | par les tests Django `*_js.py` (ci-dessous) | aucun (pages rendues par le test) |
+| `run.cjs` | `node run.cjs` | `runserver 127.0.0.1:8801` sur `resco_e2e` |
+| `csp.cjs` | `node csp.cjs` | le même |
+| `rappels.cjs` | `node rappels.cjs` (un peu plus de deux minutes) | le même |
+| `oidc.cjs` | `node oidc.cjs` | le même, relancé avec les variables `RESCO_OIDC_*` et le faux fournisseur (section suivante) |
+
+Les modules sont cherchés comme le fait Node (`require.resolve`) : `npm ci` dans ce dossier, ou un Playwright et un
+axe-core déjà installés ailleurs (variable `NODE_PATH`). Un Chromium déjà installé convient s'il correspond à la version
+de Playwright ; sinon `npx playwright install chromium`.
+
+**Tests Django qui pilotent Chromium** (`core/tests/navigateur.py`) : sans Node, Playwright, axe-core ou Chromium, ils
+sont *ignorés* (« skipped »), ce qui laisse croire à « 0 échec » sur un poste mal équipé. Avec
+`RESCO_NAVIGATEUR_REQUIS=1`, l'absence d'un outil les fait **échouer** : à poser sur le poste de recette.
+
+```bash
+RESCO_NAVIGATEUR_REQUIS=1 RESCO_ENV=test ../.venv/bin/python ../manage.py test --parallel 1 \
+  core.tests.test_session_js core.tests.test_antirobot_js public.tests.test_saisie_js public.tests.test_integre_js \
+  public.tests.test_calendrier_couleurs_js staff.tests.test_agenda_tablette_js
+```
+
+Dernier passage complet : 21/12/2026, sur le code de la version 1.4.2 corrigé (chantier 18 de l'audit) : les dix
+scénarios sans problème (Node 22, axe-core 4.10.2, et un Playwright 1.63 avec son Chromium installés hors de ce dossier
+par `NODE_PATH`, et non le 1.56.1 de `package.json`).
+
 ## Connexion par le compte Microsoft (OIDC), contre le faux fournisseur
 
 `oidc.cjs` vérifie dans Chromium ce que les tests Django ne voient pas : la directive CSP `form-action` de la page

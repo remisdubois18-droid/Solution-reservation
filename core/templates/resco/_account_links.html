@@ -1,8 +1,11 @@
-{# Liens du compte de l'agent, avec un texte visible, dans le menu « Mon compte » de l'en-tête (resco/staff_base.html). #}
+{# Liens du compte de l'agent (et l'aide), avec un texte visible, dans le menu « Mon compte » de l'en-tête (resco/staff_base.html). #}
 <a href="{% url 'accounts:recovery_codes' %}" class="account-link">{% icon "key" %}<span>Mes codes de secours</span></a>
 <a href="{% url 'accounts:mfa_change_phone' %}" class="account-link">{% icon "phone" %}<span>Changer de téléphone</span></a>
 <a href="{% url 'accounts:my_sessions' %}" class="account-link">{% icon "screen" %}<span>Mes sessions</span></a>
 <a href="{% url 'staff:agenda_display' %}" class="account-link">{% icon "calendar" %}<span>Personnaliser mon agenda</span></a>
+{# Aide intégrée (chantier 20, UTI-01) : les guides d'utilisation, ouverts à tous les agents. #}
+<a href="{% url 'staff:help' %}" class="account-link">{% icon "question" %}<span>Aide</span></a>
+<a href="{% url 'public:home' %}" class="account-link">{% icon "eye" %}<span>Voir le site public</span></a>
 {% if request.user.is_local %}
   <a href="{% url 'accounts:password_change' %}" class="account-link">{% icon "lock" %}<span>Modifier mon mot de passe</span></a>
 {% endif %}

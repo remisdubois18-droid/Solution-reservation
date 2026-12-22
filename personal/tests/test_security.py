@@ -254,6 +254,10 @@ class AccessibilityTests(PersonalTestCase):
             "cancel": self.client.get(reverse("personal:cancel")),
             "invalid": self.client_class().get(reverse("personal:open", kwargs={"token": "z" * 43})),
             "session": self.client_class().get(reverse("personal:home")),
+            # « Recevoir de nouveau mes liens » : formulaire, formulaire en erreur, réponse neutre.
+            "links": self.client_class().get(reverse("personal:resend_links")),
+            "links_error": self.client_class().post(reverse("personal:resend_links"), {"email": "pas-une-adresse"}),
+            "links_sent": self.client_class().get(reverse("personal:links_sent")),
         }
         self.client.post(reverse("personal:cancel"), {"motif": "empechement", "version": 1, "reference": self.booking.reference})
         pages["cancelled"] = self.client.get(reverse("personal:cancelled"))
@@ -331,7 +335,7 @@ class ContactInformationTests(PersonalTestCase):
         response = client.get(reverse("personal:open", kwargs={"token": "n" * 43}))
         # Aucun moyen de contact renseigné : une phrase qui ne promet rien, sans lien vide (resco/_contact.html).
         self.assertContains(
-            response, "Si vous avez besoin d'aide, adressez-vous directement au conservatoire.", status_code=404
+            response, "Si cela ne marche toujours pas, adressez-vous directement au conservatoire.", status_code=404
         )
         self.assertNotContains(response, "contactez le conservatoire", status_code=404)
         self.assertNotContains(response, "mailto:", status_code=404)

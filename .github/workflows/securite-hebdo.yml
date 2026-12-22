@@ -6,6 +6,8 @@
 # En cas d'échec, GitHub envoie un message au propriétaire du dépôt : il faut alors mettre à jour
 # la bibliothèque concernée (Dependabot propose en général déjà la correction), tester, puis
 # livrer une nouvelle version (docs/exploitation/mise-a-jour.md).
+#
+# Action et image épinglées par empreinte, pas par étiquette (constat CHA-09) : voir l'en-tête de ci.yml.
 # =============================================================================
 name: Audit hebdomadaire des dépendances
 
@@ -25,7 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
-      image: debian:trixie
+      image: debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
     env:
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
     steps:
@@ -35,12 +37,12 @@ jobs:
           apt-get install -y --no-install-recommends ca-certificates git python3 python3-venv
 
       - name: Récupération du code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Installation de pip-audit (version épinglée dans requirements-dev.txt)
+      - name: Installation de pip-audit (outils épinglés avec empreintes dans requirements-dev.txt)
         run: |
           python3 -m venv .venv
-          .venv/bin/pip install "$(grep -E '^pip-audit==' requirements-dev.txt)"
+          .venv/bin/pip install --require-hashes -r requirements-dev.txt
 
       - name: Audit des dépendances d'exécution
         run: .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip

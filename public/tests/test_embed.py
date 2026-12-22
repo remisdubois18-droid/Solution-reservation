@@ -139,7 +139,9 @@ class EmbedPageContentTests(PublicTestCase):
             self.client.get(form_url("/integre", self.teacher, self.slot(14, 10))),
             self.client.get("/integre/professeur/99999/"),
         ]
-        shared = ("/confidentialite", "/accessibilite", "/static/", "/anti-robot/")
+        # Pages communes et « Recevoir de nouveau mes liens » : ouvertes dans un nouvel onglet (test suivant,
+        # test_parcours_familles_audit.py).
+        shared = ("/confidentialite", "/accessibilite", "/static/", "/anti-robot/", "/rendez-vous/mes-liens/")
         for page in pages:
             parser = parse(page)
             for href, _ in parser.links:

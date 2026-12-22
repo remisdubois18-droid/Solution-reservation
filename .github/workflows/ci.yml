@@ -13,6 +13,15 @@
 # OpenLDAP (scripts/banc-ldap/) : voir docs/cadrage/05-connexion-annuaire.md, section 15.2.
 #
 # Pour reproduire en local : voir docs/reprise-developpeur.md, section « Lancer les tests ».
+#
+# Actions et images épinglées par EMPREINTE, pas par étiquette (constat CHA-09 de l'audit du 21/12/2026) : une
+# étiquette (v4, trixie, 17) peut être déplacée vers un autre contenu, une empreinte non. Relevées le 21/12/2026 à la
+# source officielle : « git ls-remote https://github.com/actions/<nom> refs/tags/<étiquette> refs/tags/<étiquette>^{} »
+# pour les actions (pour une étiquette annotée, prendre la ligne ^{}, qui est le commit ; le commentaire # vX.Y.Z donne
+# la version), registre Docker Hub pour les images (index multi-architecture). Pour les rafraîchir (les images
+# reçoivent les correctifs de Debian et de PostgreSQL) : relever les nouvelles empreintes de la même façon (images :
+# « docker buildx imagetools inspect debian:trixie », ligne Digest). Dependabot sait aussi proposer celles des
+# actions, mais ses propositions sont arrêtées pour le moment (open-pull-requests-limit: 0 dans dependabot.yml).
 # =============================================================================
 name: Intégration continue
 
@@ -34,14 +43,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
-      image: debian:trixie
+      image: debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
       # Droits réseau du conteneur (lui seul) : scripts/tests/test_assistant.sh fait valider le pare-feu par
       # « nft -c », qui en a besoin même pour une simple vérification.
       options: --cap-add=NET_ADMIN
     services:
       # Même famille de PostgreSQL que Debian 13 (version 17).
       postgres:
-        image: postgres:17
+        image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
         env:
           POSTGRES_PASSWORD: postgres
         options: >-
@@ -75,7 +84,7 @@ jobs:
       # Historique complet : scripts/tests/test_nginx_mise_a_jour.sh relit dans git les fichiers nginx des versions
       # livrées (sans lui, ce test s'ignore lui-même).
       - name: Récupération du code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
@@ -88,7 +97,7 @@ jobs:
           python3 --version
           python3 -m venv .venv
           .venv/bin/pip install --require-hashes -r requirements.txt
-          .venv/bin/pip install -r requirements-dev.txt
+          .venv/bin/pip install --require-hashes -r requirements-dev.txt
 
       - name: Analyse statique (ruff)
         run: .venv/bin/ruff check .
@@ -179,7 +188,7 @@ jobs:
         run: scripts/build_release.sh --sans-dossier
 
       - name: Dépôt de l'archive (artefact téléchargeable)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: resco-archive-${{ github.sha }}
           path: |
@@ -198,11 +207,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
-      image: debian:trixie
+      image: debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
     services:
       # Même base que la tâche « tests » : les tests de la commande ldap_check utilisent la base.
       postgres:
-        image: postgres:17
+        image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
         env:
           POSTGRES_PASSWORD: postgres
         options: >-
@@ -231,7 +240,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends slapd ldap-utils openssl util-linux
 
       - name: Récupération du code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Environnement Python (dépendances épinglées avec empreintes)
         run: |
@@ -293,7 +302,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -313,10 +322,10 @@ jobs:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - name: Récupération du code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Python 3.13 (celui de Debian 13)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
 
@@ -354,7 +363,7 @@ jobs:
 
       - name: Rapports du scan (artefact téléchargeable)
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: rapports-zap-${{ github.sha }}
           path: var/zap/rapports/

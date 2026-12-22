@@ -3,7 +3,7 @@
   {# Code de l'application : seulement si la dernière double authentification date de plus de 5 minutes. #}
   {% if code_error %}
     <div class="error-summary" id="error-summary" role="group" aria-labelledby="error-summary-title" tabindex="-1" data-focus-on-load>
-      <h2 id="error-summary-title">Un problème a été détecté</h2>
+      <h2 id="error-summary-title">{% error_summary_title %}</h2>
       <ul class="errorlist"><li><a href="#id_{{ code_field }}">Code de double authentification&nbsp;: {{ code_error }}</a></li></ul>
     </div>
   {% endif %}

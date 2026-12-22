@@ -104,13 +104,18 @@ def agenda(request):
     single = None
     if not several:
         single = next((t for t in teachers if t.pk == teacher_id), None) if teacher_id else (teachers or [None])[0]
-    # Version 1.2.0 : il modifie quelque chose dans cet agenda (rendez-vous ou disponibilités), et ses disponibilités.
+    # Droits de l'agent sur l'agenda d'un seul professeur : modifier ses rendez-vous ou ses disponibilités
+    # (organizes), et régler ses disponibilités (availability).
     can_edit_single = single is not None and single.pk in snapshot.organizes
     can_plan_single = single is not None and single.pk in snapshot.availability
 
     start, _ = timeutils.day_bounds(monday)
     _, end = timeutils.day_bounds(monday + dt.timedelta(days=6))
-    bookings = Booking.objects.filter(starts_at__gte=start, starts_at__lt=end, teacher_id__in=snapshot.visible)
+    # Un rendez-vous anonymisé n'a plus de date réelle (début ramené au premier jour du mois, audit RGP-06) : il
+    # n'est plus dessiné dans la grille. Il reste compté dans les statistiques.
+    bookings = Booking.objects.filter(
+        starts_at__gte=start, starts_at__lt=end, teacher_id__in=snapshot.visible, anonymized_at__isnull=True
+    )
     if teacher_id:
         bookings = bookings.filter(teacher_id=teacher_id)
     if not show_cancelled:
@@ -148,8 +153,9 @@ def agenda(request):
             monday,
             now,
             can_manage=can_plan_single,
-            # Tout agenda consulté : un clic sur un créneau libre ouvre la saisie d'un rendez-vous (version 0.7.0-rc3).
-            can_book=True,
+            # Tout agenda consulté : un clic sur un créneau libre ouvre la saisie d'un rendez-vous, sauf pour un profil
+            # en consultation seule (constat d'audit DRO-03).
+            can_book=permissions.can_book(user),
             agenda_url=full_path,
             show_teacher=False,
             settings=request._resco_site,
@@ -175,10 +181,12 @@ def agenda(request):
         )
         closures = []
     personal_rows = [personal_row(slot, snapshot, show_teacher=several) for slot in personal_slots]
-    # Hauteur des heures : celle de l'agent, ou « Très grande » pour une semaine de rendez-vous courts s'il a gardé
-    # « Normale » (staff.affichage.AgendaLook.week_scale). Toujours un nom de SCALES : « Normale, sans agrandissement »
-    # (« fixe ») y est déjà traduite en « normal ».
-    scale = look.week_scale(rows + free_slots + personal_rows)
+    # Hauteur des heures : celle de l'agent (staff.affichage.AgendaLook.week_scale). Toujours un nom de SCALES :
+    # « Normale, sans agrandissement » (« fixe ») y est déjà traduite en « normal ». Une semaine de rendez-vous courts
+    # en « Normale » garde l'échelle normale à la souris et s'agrandit au doigt seulement (classe de la grille,
+    # AgendaLook.grid_scale_class ; audit du 21 décembre 2026, constat DES-01).
+    shown_rows = rows + free_slots + personal_rows
+    scale = look.week_scale(shown_rows)
     pixels_per_minute = SCALES[scale]
     grid = build_week(
         rows + free_slots + personal_rows + closures,
@@ -242,7 +250,8 @@ def agenda(request):
     booking_url = new_booking_url(snapshot, single, monday, today, full_path)
     # « Nouveau rendez-vous » : pour tout agenda consulté (version 0.7.0-rc3) ; le menu « Ajouter ou modifier » ne le
     # reprend que pour qui gère un agenda affiché (ses autres entrées lui sont réservées).
-    can_create = any(t.active for t in teachers)
+    # Constat d'audit DRO-03 : sauf pour un profil en consultation seule (case « saisir un rendez-vous » décochée).
+    can_create = permissions.can_book(user) and any(t.active for t in teachers)
     can_manage_create = any(t.active and t.pk in snapshot.managed for t in teachers)
     # Catégories : pour qui gère un agenda, et pour l'administrateur même avant le premier professeur (catégories
     # communes, staff/categories.py).
@@ -314,7 +323,7 @@ def agenda(request):
         "duration_base": reverse("staff:agenda_duration", args=["SORTE", 0]),
         "today": today,
         "pixels_per_minute": f"{pixels_per_minute:g}",
-        "grid_scale_class": look.class_of_scale(scale),
+        "grid_scale_class": look.grid_scale_class(shown_rows),
         # Affichage choisi par l'agent (staff/affichage.py) et lien vers la page où il le règle.
         "look": look,
         "legend_statuses": look.legend_statuses(grid.booking_rows) if look.status_legend else [],
@@ -534,7 +543,7 @@ def bookings(request):
         "next_url": f"{base}?{query_string(page=page.next_page_number())}" if page.has_next() else "",
         "next_qs": urlencode({"next": full_path}),
         "show_contacts_column": snapshot.scope != StaffUser.ContactsScope.NONE,
-        "can_create": any(t.active for t in teachers),
+        "can_create": permissions.can_book(request.user) and any(t.active for t in teachers),
         "can_bulk_cancel": permissions.can_bulk_cancel(request.user),
     }
     return render(request, "staff/bookings.html", context)

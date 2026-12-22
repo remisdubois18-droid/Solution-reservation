@@ -18,6 +18,8 @@ import datetime as dt
 import unicodedata
 from dataclasses import dataclass, field
 
+from django.db.models import Count, Max, Min, Q
+
 from administration import privacy
 from core import francais, timeutils
 from core.models import Booking, FamilyRequest, SiteSettings
@@ -43,11 +45,6 @@ def _student_key(first_name, last_name):
 
 def _initials(first_name, last_name):
     return "".join(word[:1] for word in (first_name.strip(), last_name.strip()) if word).upper() or "?"
-
-
-def _is_upcoming(status, ends_at, now):
-    # Même règle que l'effacement (administration.privacy.upcoming_of) : ce qui serait annulé avant l'anonymisation.
-    return status in ERASURE_UPCOMING_STATUSES and ends_at > now
 
 
 # ---------------------------------------------------------------------------
@@ -97,27 +94,55 @@ class FamilyRow:
 def family_rows(now=None):
     """Les familles qui ont au moins un rendez-vous non anonymisé, rangées par nom de l'élève.
 
-    Une seule requête ; aucune coordonnée n'est lue (la liste n'en montre pas : rien au journal des consultations).
+    Regroupement fait par la base (audit MET-06) : la liste ne lit plus chaque rendez-vous, mais une ligne par famille
+    (nombres et dates) et une ligne par élève, en trois requêtes quel que soit le nombre de rendez-vous. Même résultat
+    qu'un parcours des rendez-vous du plus récent au plus ancien : une famille est désignée par son rendez-vous le plus
+    récent, ses élèves vont du plus récent au plus ancien, avec l'écriture de leur rendez-vous le plus récent.
+    Aucune coordonnée n'est montrée (la liste n'en affiche pas : rien au journal des consultations) ; l'adresse ne
+    sert qu'à regrouper.
     """
     now = now or timeutils.now()
+    bookings = Booking.objects.filter(anonymized_at__isnull=True)
+    # À venir : même règle que l'effacement (administration.privacy.upcoming_of), ce qui serait annulé avant
+    # l'anonymisation.
+    upcoming = Q(status__in=ERASURE_UPCOMING_STATUSES, ends_at__gt=now)
     rows = {}
-    bookings = (
-        Booking.objects.filter(anonymized_at__isnull=True)
-        .order_by("-starts_at", "-pk")
-        .values_list("pk", "email", "student_first_name", "student_last_name", "starts_at", "ends_at", "status")
+    # 1. Rendez-vous le plus récent de chaque famille (DISTINCT ON) : il la désigne dans l'adresse de la fiche.
+    for email, pk in (
+        bookings.order_by("email", "-starts_at", "-pk").distinct("email").values_list("email", "pk")
+    ):
+        rows[email] = FamilyRow(pk=pk)
+    # 2. Nombres et dates, une ligne par famille.
+    totals = (
+        bookings.order_by()
+        .values("email")
+        .annotate(
+            total=Count("pk"),
+            upcoming=Count("pk", filter=upcoming),
+            next_start=Min("starts_at", filter=upcoming),
+            last_start=Max("starts_at", filter=Q(starts_at__lte=now) & ~upcoming),
+        )
     )
-    for pk, email, first_name, last_name, starts_at, ends_at, status in bookings.iterator(chunk_size=2000):
+    for item in totals:
+        row = rows.get(item["email"])
+        if row is not None:
+            row.total = item["total"]
+            row.upcoming = item["upcoming"]
+            row.next_start = item["next_start"]
+            row.last_start = item["last_start"]
+    # 3. Élèves : le rendez-vous le plus récent de chaque écriture (prénom, nom) d'une famille, du plus récent au plus
+    # ancien ; add_student ne garde que la première écriture d'un même élève (majuscules, accents).
+    students = (
+        bookings.order_by("email", "student_first_name", "student_last_name", "-starts_at", "-pk")
+        .distinct("email", "student_first_name", "student_last_name")
+        .values_list("email", "student_first_name", "student_last_name", "starts_at", "pk")
+    )
+    for email, first_name, last_name, *_ in sorted(students, key=lambda item: (item[3], item[4]), reverse=True):
         row = rows.get(email)
-        if row is None:
-            row = rows[email] = FamilyRow(pk=pk)
-        row.add_student(first_name, last_name)
-        row.total += 1
-        if _is_upcoming(status, ends_at, now):
-            row.upcoming += 1
-            row.next_start = starts_at  # parcours du plus récent au plus ancien : le dernier vu est le plus proche
-        elif starts_at <= now and row.last_start is None:
-            row.last_start = starts_at
-    return sorted(rows.values(), key=lambda row: row.sort_key)
+        if row is not None:
+            row.add_student(first_name, last_name)
+    # Une famille anonymisée entre deux lectures n'a plus d'élève : elle n'est pas listée (elle n'a plus de fiche).
+    return sorted((row for row in rows.values() if row.students), key=lambda row: row.sort_key)
 
 
 # ---------------------------------------------------------------------------

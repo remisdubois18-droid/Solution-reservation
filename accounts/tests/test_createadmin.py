@@ -11,7 +11,7 @@ from django.urls import reverse
 from accounts.tests.helpers import PASSWORD
 from core.models import SecurityEvent, StaffUser
 
-GOOD_PASSWORD = "Administrateur-mdp-42"
+GOOD_PASSWORD = "Violoncelle-Rouge-42"
 
 
 def run(*args, env=None, prompts=None, **kwargs):

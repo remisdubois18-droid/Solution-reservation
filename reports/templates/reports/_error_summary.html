@@ -4,7 +4,7 @@ Variables : error_list = [(identifiant du champ, libellé, message), …] ; summ
 {% endcomment %}
 {% if error_list %}
   <div class="error-summary" id="{{ summary_id|default:'error-summary' }}" role="group" aria-labelledby="{{ summary_id|default:'error-summary' }}-title" tabindex="-1" data-focus-on-load>
-    <h2 id="{{ summary_id|default:'error-summary' }}-title">{% if error_list|length == 1 %}Un problème a été détecté{% else %}{{ error_list|length }} problèmes ont été détectés{% endif %}</h2>
+    <h2 id="{{ summary_id|default:'error-summary' }}-title">{% error_summary_title error_list %}</h2>
     <ul class="errorlist">
       {% for field_id, label, message in error_list %}
         <li>{% if field_id %}<a href="#{{ field_id }}">{{ label }}&nbsp;: {{ message }}</a>{% else %}{{ message }}{% endif %}</li>

@@ -4,7 +4,9 @@ Un tableur, une requête Power Query ou un script de la DSI repère les colonnes
 est un changement incompatible : reports/EXPORT.md promet alors d'augmenter `format_version` et de l'annoncer
 (« Évolution du format »). Ce test échoue à tout renommage, ajout ou retrait de colonne : la liste attendue se met à
 jour en même temps que la version du format et que EXPORT.md, jamais seule. Version 2 (0.7.0) : sept en-têtes renommés
-pour suivre les noms de l'application, et une colonne de durée ajoutée à la fin de deux fichiers.
+pour suivre les noms de l'application, et une colonne de durée ajoutée à la fin de deux fichiers. Version 3 (constat
+EXP-07 de l'audit du 21/12/2026) : cinq fichiers ajoutés et le profil de chaque compte, en dernière colonne de
+comptes-agents.csv ; aucun en-tête existant renommé.
 """
 
 import csv
@@ -33,6 +35,7 @@ EXPECTED = {
         "Droit de voir les coordonnées (none = aucune, own = de ses rendez-vous, all = toutes)", "Actif",
         "Mode de connexion (local = compte local, ldap = annuaire)", "Double authentification activée le", "Créé le",
         "Agendas choisis (professeurs)", "Professeurs gérés en plus",
+        "Profil de droits (identifiant, voir profils-de-droits.csv)",
     ],
     "horaires-hebdomadaires.csv": [
         "Identifiant", "Professeur", "Jour (0 = lundi)", "Début", "Fin", "Valable à partir du", "Valable jusqu'au",
@@ -73,6 +76,37 @@ EXPECTED = {
         "Identifiant", "Professeur", "Professeur (nom)", "Créneaux personnels compris", "Adresse créée le",
         "Adresse active",
     ],
+    # Version 3 : fichiers ajoutés.
+    "profils-de-droits.csv": [
+        "Identifiant", "Code", "Nom du profil", "Pour qui", "Ordre", "Administration du site",
+        "Rendez-vous des familles (none = aucun accès, read = lecture, write = modification)",
+        "Disponibilités et créneaux personnels (none, read, write)",
+        "Coordonnées des familles (none = aucune, own = de ses rendez-vous, all = toutes)",
+        "Statistiques (none, read, write)", "Annuler plusieurs rendez-vous en une fois",
+        "Agendas qu'il modifie (seen = tous ceux qu'il voit, own = le sien et ceux qu'il gère en plus)",
+        "Fiches des professeurs (none, read, write)", "Comptes des agents (none, read, write)",
+        "Réglages du site, e-mails et adresses bloquées (none, read, write)",
+        "Données personnelles des familles et journaux (none, read, write)", "Créé le",
+    ],
+    "textes-du-site.csv": [
+        "Identifiant", "Texte (code)", "Texte affiché", "Modifié le", "Modifié par (compte)", "Modifié par (nom)",
+    ],
+    "adresses-bloquees.csv": [
+        "Identifiant", "Type (address = adresse e-mail, domain = domaine)", "Adresse ou domaine", "Motif",
+        "Ajoutée par (compte)", "Ajoutée par (nom, si le compte a été supprimé)", "Ajoutée le",
+    ],
+    "demandes-des-familles.csv": [
+        "Identifiant", "Rendez-vous (identifiant)", "Rendez-vous (référence)",
+        "Demande (access = copie de ses données, rectification = correction, erasure = effacement)",
+        "Précisions de la famille (effacées une fois la demande traitée)", "Reçue le", "Traitée le (vide = à traiter)",
+        "Traitée par (compte)", "Traitée par (nom)",
+    ],
+    "demandes-rgpd-traitees.csv": [
+        "Identifiant", "Type (erasure = effacement, access = accès)", "Numéro de la demande", "Traitée par (compte)",
+        "Traitée par (nom)", "Traitée le",
+        "Recherche par (reference = référence, email = adresse ; jamais la valeur cherchée)", "Nombres",
+        "Rendez-vous concernés (références)",
+    ],
     "parametres.csv": ["Paramètre", "Valeur"],
 }
 
@@ -101,14 +135,14 @@ class CsvHeadersTests(ExportTestCase):
                 self.assertEqual(header_of(archive, name), expected)
 
     def test_version_du_format_et_anciens_en_tetes(self):
-        self.assertEqual(fulldump.FORMAT_VERSION, 2)
+        self.assertEqual(fulldump.FORMAT_VERSION, 3)
         archive, _response = self.zip_export()
-        self.assertIn("Export complet Rendevo (format_version 2).", archive.read("LISEZMOI.txt").decode("utf-8"))
+        self.assertIn("Export complet Rendevo (format_version 3).", archive.read("LISEZMOI.txt").decode("utf-8"))
         headers = [label for name in EXPECTED for label in header_of(archive, name)]
         for label in FORMER:
             self.assertNotIn(label, headers)
         data, _response = self.json_export()
-        self.assertEqual(data["format_version"], 2)
+        self.assertEqual(data["format_version"], 3)
         # Les clés JSON ne changent pas ; la durée est une clé ajoutée.
         self.assertIn("duration", data["weekly_availabilities"][0])
         self.assertEqual(

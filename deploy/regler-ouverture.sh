@@ -11,9 +11,10 @@
 #   - adresse IP du relais (frontal) de la DSI devant ce serveur, ou aucun (nginx gère alors HTTPS lui-même) ;
 #   - réseau d'administration SSH et pare-feu ;
 #   - réseau de la supervision autorisé à lire /sante ;
-#   - certificat HTTPS (dsi, letsencrypt ou temporaire), seulement sans relais devant.
+#   - certificat HTTPS (dsi, letsencrypt ou temporaire), seulement sans relais devant ;
+#   - adresse publiée pour signaler une faille de sécurité, et date de validité (/.well-known/security.txt, SECURITY.md).
 # Puis un récapitulatif à confirmer, le réglage (passage derrière le relais ou retour sans relais : site nginx refait,
-# l'ancien est gardé à côté ; changement de nom ; pare-feu ; supervision ; certificat), les vérifications et les
+# l'ancien est gardé à côté ; changement de nom ; pare-feu ; supervision ; certificat ; security.txt), les vérifications et les
 # informations à donner à la personne qui gère le relais.
 #
 # Options : --reponses FICHIER (sans question), --sans-preparation (pare-feu laissé à la DSI), --oui, --aide.

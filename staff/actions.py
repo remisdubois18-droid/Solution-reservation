@@ -18,7 +18,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from core import access_log, security, timeutils
+from core import access_log, permissions, security, timeutils
 from core.models import Booking, PersonalLink, SiteSettings
 from core.permissions import can_edit_contacts
 from core.services import availability, categories, personal, priority, tokens
@@ -358,6 +358,7 @@ REFRESHED_EMAILS = {
     "family_confirmation": "la confirmation de sa réservation",
     "family_moved": "l'e-mail d'un déplacement précédent",
     "family_new_link": "son nouveau lien personnel",
+    "family_link_resent": "son lien personnel, qu'elle avait redemandé",
 }
 
 
@@ -410,8 +411,8 @@ def moved_page(request, booking, moved, next_url, over_personal=False, family_no
         messages.success(
             request,
             "Le rendez-vous a été déplacé. La famille en est informée par e-mail, sans lien personnel (son "
-            "lien a été révoqué)\u00a0: pour lui en donner un nouveau, utilisez «\u00a0Envoyer un nouveau "
-            "lien\u00a0» sur la fiche du rendez-vous.",
+            "lien a été désactivé)\u00a0: pour lui en donner un nouveau, utilisez «\u00a0Envoyer un nouveau "
+            "lien à la famille\u00a0» sur la fiche du rendez-vous.",
         )
     return finish(request, booking.pk, next_url)
 
@@ -550,7 +551,7 @@ def booking_cancel(request, pk):
 
 @require_http_methods(["GET", "HEAD", "POST"])
 def booking_attendance(request, pk):
-    """Présence : honoré, absent, ou remise à « À renseigner ».
+    """Présence : venu, absent, ou remise à « À renseigner ».
 
     POST uniquement : un GET ne fait que renvoyer au détail du rendez-vous.
     """
@@ -586,7 +587,7 @@ def booking_attendance(request, pk):
         messages.error(request, error.message)
         return redirect(detail_url(booking.pk, next_url))
     log_action(request, "staff_booking_attendance", booking.pk, status=status)
-    labels = {"attended": "Honoré", "absent": "Absent", "confirmed": "À renseigner"}
+    labels = {"attended": "Venu", "absent": "Absent", "confirmed": "À renseigner"}
     messages.success(request, f"La présence a été enregistrée : {labels[status]}.")
     return finish(request, booking.pk, next_url)
 
@@ -598,7 +599,9 @@ def booking_attendance(request, pk):
 
 @require_http_methods(["GET", "HEAD", "POST"])
 def booking_link(request, pk):
-    """Révocation du lien personnel, avec l'option d'en envoyer un nouveau à la famille."""
+    """Lien personnel de la famille : en envoyer un nouveau (l'ancien est désactivé), ou le désactiver sans en
+    envoyer. Audit UTI-02 : la fiche du rendez-vous envoie ici directement « Envoyer un nouveau lien à la famille »
+    (POST, nouveau_lien=on) ; les droits, la version et la limite de débit sont les mêmes pour les deux actions."""
     booking = get_visible_booking(request, pk)
     next_url = next_url_of(request)
     refused = refuse_unless_manager(request, booking, "link")
@@ -628,12 +631,22 @@ def booking_link(request, pk):
                 messages.error(request, error.message)
                 return redirect(detail_url(booking.pk, next_url))
             log_action(request, "staff_link_revoked", booking.pk, new_link_sent=send_new)
-            if send_new:
+            if send_new and booking.status in Booking.AWAITING_STATUSES:
+                # Réservation pas encore confirmée : le nouveau lien part dans une nouvelle demande de confirmation.
+                messages.success(
+                    request,
+                    "Une nouvelle demande de confirmation, avec un nouveau lien, est envoyée à la famille. L'ancien "
+                    "lien ne fonctionne plus.",
+                )
+            elif send_new:
                 messages.success(
                     request, "Le lien personnel a été remplacé. La famille reçoit un e-mail avec le nouveau lien."
                 )
             else:
-                messages.success(request, "Le lien personnel a été révoqué. L'ancien lien ne fonctionne plus.")
+                messages.success(
+                    request,
+                    "Le lien personnel a été désactivé. L'ancien lien ne fonctionne plus et la famille n'a rien reçu.",
+                )
             return finish(request, booking.pk, next_url)
     else:
         form = LinkForm(initial={"version": booking.version, "nouveau_lien": not link_active})
@@ -696,6 +709,17 @@ def booking_create(request):
     sur un créneau personnel, choisir sa catégorie et sa couleur. Ensuite, le déplacer, le modifier ou l'annuler reste
     aussi réservé à qui gère l'agenda.
     """
+    if not permissions.can_book(request.user):
+        # Constat d'audit DRO-03 : profil en consultation seule (case « saisir un rendez-vous » décochée), en GET
+        # comme en POST.
+        security.log_event("staff_action_refused", request, user=request.user, action="create")
+        return message_page(
+            request,
+            403,
+            "Saisie non autorisée",
+            "Votre profil permet de consulter les agendas, pas d'y enregistrer un rendez-vous.",
+            nav_section="bookings",
+        )
     snapshot = permissions_of(request)
     teachers = [t for t in visible_teachers(request) if t.active]
     managed = [t for t in teachers if t.pk in snapshot.managed]

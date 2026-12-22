@@ -5,6 +5,7 @@ Inventaire établi le 16 octobre 2026 pour la version 0.3.0 du code (dépôt au 
 **Mis à jour le 16 octobre 2026** pour la connexion facultative des agents par l'annuaire (LDAP / Active Directory) : ajout de `ldap3` 2.9.1 et de sa dépendance `pyasn1` 0.6.4, soit **14 roues** (`requirements.txt` du commit `f1eb2b1`) ; les deux nouvelles roues ont été téléchargées depuis PyPI, contrôlées par leurs empreintes SHA-256 et examinées fichier par fichier (§10).
 **Mis à jour le 4 novembre 2026** : `pyasn1` passe de 0.6.4 à 0.6.5 (correctifs de sécurité, §10.3) ; même licence, mêmes fichiers et mêmes en-têtes que la 0.6.4, toujours **14 roues**.
 **Mis à jour le 14 décembre 2026** : `Django` passe de 5.2.19 à 5.2.20 (correctifs de sécurité) ; même licence (`BSD-3-Clause`). Les fichiers de licence de la roue 5.2.20 (et ceux de ses sous-dossiers) sont identiques à ceux de la 5.2.19 ; seule la liste des auteurs (`AUTHORS`) compte un contributeur de plus.
+**Mis à jour pour la version suivant la 1.4.2 (chantier 20 de l'audit du 21 décembre 2026, aide intégrée)** : ajout de `markdown-it-py` 4.4.0 (direct) et de sa dépendance `mdurl` 0.1.2, toutes deux pur Python et sous licence `MIT`, soit **15 roues** (7 directes, 8 indirectes). Les deux roues ont été téléchargées depuis PyPI et contrôlées par leurs empreintes SHA-256 (celles de `requirements.txt`) ; leurs textes de licence sont reproduits en annexes A28 et A29.
 
 **Mis à jour le 27 novembre 2026** : `Django` passe de 5.2.18 à 5.2.19 et `gunicorn` de 23.0.0 à 27.0.1 (correctifs de sécurité) ; mêmes licences (`BSD-3-Clause`, `MIT`). Depuis sa version 26.1, gunicorn ne dépend plus d'aucune bibliothèque : `packaging` n'est plus livré, soit **13 roues**. Les fichiers de licence de la roue Django 5.2.19 (et ceux de ses sous-dossiers) sont identiques à ceux de la 5.2.18 ; dans la roue gunicorn 27.0.1, seule l'année du premier copyright change (2009-2026, annexe A4), et le fichier est rangé dans `dist-info/licenses/`.
 
@@ -21,13 +22,13 @@ Les composants énumérés dans le présent fichier **ne font pas partie du code
 - en cas de contradiction entre la licence du code original et celle d'un composant tiers, **la licence du composant tiers l'emporte pour ce composant** ;
 - l'auteur du code original ne donne sur eux aucune garantie propre : leurs garanties (le plus souvent aucune, voir les avertissements de chaque licence) sont celles de leurs licences.
 
-Seul élément tiers contenu **dans les fichiers du dépôt lui-même** : les tracés d'icônes SVG de `core/templatetags/resco.py` (§7.3). Tout le reste est installé à part, à partir de paquets officiels (§3 à §6), ou n'est pas livré (§8 et §9). Tout fichier du dépôt qui n'est pas désigné dans ce document est du code original.
+Éléments tiers contenus **dans les fichiers du dépôt lui-même** : les tracés d'icônes SVG de `core/templatetags/resco.py` (§7.3) et les deux listes de mots de passe courants de `accounts/data/` (§7.5). Tout le reste est installé à part, à partir de paquets officiels (§3 à §6), ou n'est pas livré (§8 et §9). Tout fichier du dépôt qui n'est pas désigné dans ce document est du code original.
 
 ## 2. Résumé
 
 | Question | Réponse |
 |---|---|
-| Combien de paquets Python sont livrés dans l'archive ? | **13** roues (6 directes, 7 indirectes), toutes **identiques aux fichiers officiels de PyPI** (leurs empreintes SHA-256 sont celles de `requirements.txt`). |
+| Combien de paquets Python sont livrés dans l'archive ? | **15** roues (7 directes, 8 indirectes), toutes **identiques aux fichiers officiels de PyPI** (leurs empreintes SHA-256 sont celles de `requirements.txt`). |
 | Une licence interdit-elle de les redistribuer dans l'archive ? | **Non.** Aucune licence « non commerciale », « sans redistribution » ou « copyleft fort » (GPL, AGPL) parmi les composants livrés. |
 | Quelles licences ? | MIT, MIT-0, BSD à 2 et 3 clauses, **LGPL-3.0 pour `psycopg` et `psycopg-binary`**, **LGPL-3.0 ou toute version ultérieure pour `ldap3`**. |
 | Connexion par l'annuaire ? | `ldap3` (LGPL, **remplaçable comme `psycopg`**, §5) et `pyasn1` (`BSD-2-Clause`), pur Python. Livrés dans toutes les archives, mais chargés seulement si la fonction est configurée (§10). |
@@ -55,6 +56,8 @@ Source : `requirements.txt` (`requirements.in` pour les bibliothèques directes)
 | pycparser | 3.11 | indirect (cffi) | `BSD-3-Clause` | Eli Bendersky | Oui | Annexe A7. |
 | gunicorn | 27.0.1 | direct : serveur d'application | `MIT` | Benoît Chesneau, Paul J. Davis | Oui | Annexe A4. |
 | segno | 1.6.6 | direct : codes QR de la double authentification | `BSD-3-Clause` (déduit du texte ; la métadonnée ne donne que « BSD License ») | Lars Heuer | Oui | Annexe A8. |
+| markdown-it-py | 4.4.0 | direct : conversion des guides d'utilisation (`docs/utilisateur/*.md`) en pages de l'aide intégrée ; importé par le seul fichier `core/guides.py`, HTML brut désactivé | `MIT` (`dist-info/licenses/LICENSE`) ; reprend markdown-it (JavaScript), `MIT` (`dist-info/licenses/LICENSE.markdown-it`) | ExecutableBookProject ; markdown-it : Vitaly Puzrin, Alex Kocharin | Oui | Conserver les deux mentions de copyright et le texte (annexe A28). |
+| mdurl | 0.1.2 | indirect (markdown-it-py) : décodage et encodage des adresses des liens | `MIT` ; la fonction `parse` reprend du code de node.js, `MIT` (même fichier `dist-info/LICENSE`) | Vitaly Puzrin, Alex Kocharin, Taneli Hukkinen ; Joyent, Inc. et contributeurs de node.js | Oui | Conserver les mentions de copyright et le texte (annexe A29). |
 | ldap3 | 2.9.1 | direct : connexion facultative des agents par l'annuaire LDAP / Active Directory ; importé par le seul fichier `accounts/directory.py`, et seulement si `RESCO_LDAP_URI` est renseignée | `LGPL-3.0-or-later` (en-tête de chaque fichier : « version 3 of the License, or (at your option) any later version » ; la métadonnée ne donne que « LGPL v3 ») ; quelques extraits tiers, §10.2 | Giovanni Cannata et contributeurs (dont Azaria Zornberg) | Oui, **avec conditions** | Voir §5 (texte LGPL, GPL, remplacement, sources) ; notices en annexe A27. |
 | pyasn1 | 0.6.5 | indirect (ldap3) : codage ASN.1 des échanges LDAP ; borné dans `requirements.in` (§10.3) | `BSD-2-Clause` | Ilya Etingof ; maintenu par l'organisation « pyasn1 » | Oui | Conserver le copyright, les conditions et l'avertissement (annexe A26). |
 
@@ -124,7 +127,7 @@ Dossiers examinés : tous les dossiers `*/static/` et `*/templates/` (accounts, 
 | Images | **Aucun fichier image** (les 400 fichiers suivis par git sont tous textuels, dont 25 fichiers vides). Le monogramme de l'en-tête (`core/templates/resco/base.html`) est un tracé SVG original (comparaison avec 6 769 icônes de Feather, Lucide et Tabler : aucune ressemblance, meilleur indice 0,33). |
 | Services externes | Aucun `<script>`, `<link>` ni `@import` vers un autre domaine : tout passe par `{% static %}`. Pas de CDN, pas de police distante. |
 | Profil TLS de nginx | `deploy/nginx/resco.conf` reprend la liste de suites « intermédiaire » recommandée par Mozilla : ce sont des noms d'algorithmes standards, aucun code n'est recopié, aucune obligation. |
-| `docs/maquette/Rendevo-0.2.1-apercu.html` | Fichier unique de 164 Ko (maquette), sans bibliothèque tierce ni image encodée ; contient les mêmes tracés d'icônes qu'au §7.3. Exclu de l'archive d'installation, présent dans l'archive source. |
+| `docs/maquette/PRJ-RESCO-0.2.1-apercu.html` | Fichier unique de 164 Ko (maquette), sans bibliothèque tierce ni image encodée ; contient les mêmes tracés d'icônes qu'au §7.3. Exclu de l'archive d'installation, présent dans l'archive source. |
 
 ### 7.2 Anti-robot « compatible ALTCHA » : du code ALTCHA a-t-il été copié ?
 
@@ -172,6 +175,19 @@ Ces éléments voyagent dans la roue Django, avec leurs fichiers de licence. L'a
 | Code recopié de la bibliothèque standard Python | `PSF-2.0` | Python Software Foundation | **Oui** (noyau de Django) |
 
 Les textes figurent dans la roue : `django-5.2.20.dist-info/licenses/LICENSE`, `LICENSE.python`, et les fichiers `LICENSE` des sous-dossiers ci-dessus.
+
+### 7.5 Listes de mots de passe courants (`accounts/data/`, contrôle des mots de passe des agents)
+
+Ajoutées pour le constat d'audit AUT-02 (`accounts/validators.py`, `WeakPasswordValidator`) : un mot de passe d'agent qui figure dans ces listes est refusé. Les fichiers sont **livrés dans les archives** (données, pas code). Transformation appliquée aux deux listes (nécessaire à la comparaison) : minuscules, accents retirés, doublons supprimés, tri, compression gzip.
+
+| Fichier | Contenu | Source | Licence | Titulaire | Obligation |
+|---|---|---|---|---|---|
+| `mots-de-passe-francais-richelieu.txt.gz` | Projet **Richelieu** : 20 000 mots de passe les plus courants des adresses « .fr » dans des fuites publiques (19 342 après transformation) | `https://github.com/tarraschk/richelieu`, fichier `french_passwords_top20000.txt` (SHA-256 du fichier téléchargé le 21/12/2026 : `094cda0b34492992f68c2aaca7a076f46184365f4c4e614698fec5bffc0dac98`) | `CC-BY-4.0` (fichier `LICENSE` et `README.md` du projet, vérifiés le 21/12/2026) | Maxime Alay-Eddine et Paul Barbaste | Attribution, lien vers la licence et mention des modifications : donnés ici. |
+| `mots-de-passe-divulgues-ncsc.txt.gz` | **100 000 mots de passe les plus fréquents** de la base Pwned Passwords de Have I Been Pwned (Troy Hunt), publiés par le NCSC britannique en avril 2019 (97 746 après transformation) | Copie de la collection **SecLists**, `https://github.com/danielmiessler/SecLists`, fichier `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` (SHA-256 du fichier téléchargé le 21/12/2026 : `c2e5696882c603b76bb67a47ee970897e5a76fc4c3f5547abe3d0ca340c576e0`) | SecLists : `MIT` (fichier `LICENSE` vérifié le 21/12/2026, © 2018 Daniel Miessler). Licence de la publication d'origine : **non vérifiée** (§11, point 17) | Daniel Miessler (collection) ; NCSC et Troy Hunt (données d'origine) | Conserver la mention MIT de SecLists (ci-dessous) ; citer le NCSC et Have I Been Pwned. |
+
+> Listes de mots de passe : « Richelieu » de Maxime Alay-Eddine et Paul Barbaste, licence CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modifiée (minuscules, accents retirés, doublons supprimés) ; liste des 100 000 mots de passe les plus fréquents publiée par le NCSC à partir de Have I Been Pwned, copie de SecLists (MIT License, Copyright (c) 2018 Daniel Miessler : « Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. »), modifiée de la même façon.
+
+Le validateur lit tout fichier `*.txt.gz` de `accounts/data/` : retirer l'une des deux listes ne demande aucun changement du code (la liste anglaise de Django, `CommonPasswordValidator`, reste appliquée).
 
 ## 8. Outils de développement et de test (non distribués)
 
@@ -246,7 +262,7 @@ Fichiers de licence de la roue : `LICENSE.txt` (avis LGPL de l'auteur, annexe A2
 
 Priorités : **[A]** à traiter avant la prochaine livraison ; **[B]** à décider ou corriger dans les documents ; **[C]** information.
 
-1. **[A] Bibliothèques natives sans texte de licence dans `psycopg-binary` (§6.1).** Redistribuer cette roue sans les mentions de OpenLDAP, Kerberos, Cyrus SASL, PCRE, PostgreSQL, OpenSSL… ne serait vraisemblablement pas conforme à leurs licences (reproduction exigée en distribution binaire). Ce fichier, une fois présent dans l'archive, répare le défaut. **Option plus simple et recommandée** : remplacer `psycopg[binary]` par `psycopg` seul (version pure Python) et utiliser la `libpq5` de Debian, normalement déjà installée avec `postgresql` (à vérifier sur le serveur) : les 14 bibliothèques embarquées disparaissent de l'archive, avec leurs obligations, et leurs mises à jour de sécurité passent par Debian. Coût : une dépendance au système (déjà acceptée par ENF-08) et des performances légèrement moindres, sans effet visible à environ 2 000 réservations par an. **Rien n'a été modifié** : c'est une décision du porteur.
+1. **[A] Bibliothèques natives sans texte de licence dans `psycopg-binary` (§6.1).** Redistribuer cette roue sans les mentions de OpenLDAP, Kerberos, Cyrus SASL, PCRE, PostgreSQL, OpenSSL… ne serait vraisemblablement pas conforme à leurs licences (reproduction exigée en distribution binaire). Ce fichier, une fois présent dans l'archive, répare le défaut. **Option plus simple et recommandée** : remplacer `psycopg[binary]` par `psycopg` seul (version pure Python) et utiliser la `libpq5` de Debian, normalement déjà installée avec `postgresql` (à vérifier sur le serveur) : les 14 bibliothèques embarquées disparaissent de l'archive, avec leurs obligations, et leurs mises à jour de sécurité passent par Debian. Coût : une dépendance au système (déjà acceptée par ENF-08) et des performances légèrement moindres, sans effet visible à environ 2 000 réservations par an. **Rien n'a été modifié** : c'est une décision du porteur. **Audit du 21/12/2026 (constat CHA-08)** : même remède, pour la sécurité cette fois (les copies embarquées échappent aux mises à jour de Debian et à `pip-audit`). En attendant la décision, la règle « une nouvelle version de Rendevo à chaque `psycopg-binary` qui corrige la libpq ou OpenSSL » est écrite dans [`docs/exploitation/mise-a-jour.md`, §8](docs/exploitation/mise-a-jour.md). Changements préparés, **non appliqués** (à faire ensemble, dans une version notée au `CHANGELOG.md`) : (a) `requirements.in` : `psycopg>=3.2,<3.3` au lieu de `psycopg[binary]>=3.2,<3.3` ; régénérer `requirements.txt` (`psycopg-binary` disparaît, 12 roues au lieu de 13) ; (b) ce fichier : retirer `psycopg-binary` du tableau du §3 (contrôlé par `scripts/build_release.sh`), le §6.1 et ses annexes, mettre à jour le §2 ; (c) `deploy/install.sh` et la liste `PAQUETS_SYSTEME` de `deploy/assistant.sh` : ajouter `libpq5` aux paquets installés (déjà tiré par `postgresql`, via `postgresql-client`, mais à nommer pour ne pas en dépendre) ; (d) `deploy/upgrade.sh`, à l'étape 3 (avant de toucher au service) : vérifier que `libpq5` est installé (`dpkg-query -W libpq5`), sinon l'installer ou s'arrêter avec la commande à taper, l'ancienne version restant en service ; (e) un test qui vérifie que l'application charge la libpq du système (`psycopg.pq.__impl__ == "python"`). **Essai local du 21/12/2026** : toute la suite de tests passée avec `psycopg` 3.2.13 sans l'option `binary` et la libpq du système (16.15), sur Ubuntu 24.04 et non sur Debian 13 (pas de Debian 13 disponible pour l'essai) : à refaire sur une recette Debian 13 avant de livrer.
 2. **[A] Bibliothèques embarquées anciennes et invisibles pour `pip-audit` (§6.1).** Kerberos 1.15.1 (2017), PCRE 8.32 (2012) et keyutils 1.5.8 viennent d'un système de type CentOS 7 (norme « manylinux2014 »), qui n'est plus maintenu depuis juin 2024. `pip-audit` ne contrôle que les paquets Python, pas ces bibliothèques. Le risque est faible ici (connexion PostgreSQL par socket Unix, sans Kerberos ni LDAP), mais c'est de la dette de sécurité silencieuse ; même remède que le point 1.
 3. **[A] Licence propriétaire et LGPL : la rédaction compte (§5).** La licence du code original et la convention ne doivent **pas** interdire la modification des composants LGPL ni la rétro-ingénierie de débogage. Clause de réserve à intégrer (à faire valider par le juridique) : « *Les composants tiers distribués avec le logiciel, listés dans THIRD-PARTY-NOTICES.md, ne sont pas couverts par la présente licence. Ils restent régis par leurs propres licences, y compris celles qui autorisent leur modification et la rétro-ingénierie nécessaire pour déboguer ces modifications. Aucune stipulation de la présente licence ne restreint les droits que ces licences confèrent.* » Toute clause interdisant la décompilation ou la modification du « logiciel » doit viser le seul code original. **État au 16 octobre 2026** : la clause figure dans `LICENSE` (article 14) ; elle vaut aussi pour `ldap3` (article 14.4).
 4. **[A] Sources des composants LGPL.** L'archive source de Rendevo ne contient pas les sources de `psycopg`, de `ldap3` ni de `libkeyutils`. Une offre écrite ou un lien suffisent en pratique (https://github.com/psycopg/psycopg, https://pypi.org/project/psycopg/3.2.13/, https://github.com/cannatag/ldap3, https://pypi.org/project/ldap3/2.9.1/) : à intégrer au `README.md` ou à la convention, ou à supprimer par le remplacement du point 1 (il resterait alors `psycopg` et `ldap3`). **État au 16 octobre 2026** : `LICENSE` (article 14.3) renvoie aux adresses de ce fichier.
@@ -262,6 +278,7 @@ Priorités : **[A]** à traiter avant la prochaine livraison ; **[B]** à décid
 14. **[C] Limites de cet inventaire.** (a) Les textes de licence des bibliothèques natives du §6.1 ne sont pas dans les roues : ils ont été repris des dépôts amont. Ceux d'OpenSSL 3.5.4 et de Kerberos 1.15.1 sont ceux de la version embarquée, celui d'e2fsprogs est celui de la version 1.42.9 (version vraisemblable de `libcom_err`, non confirmée) ; ceux de PostgreSQL, OpenLDAP, Cyrus SASL, libffi, PCRE 8.x (dernière version 8, années de copyright à lire « 1997-2012 » pour la 8.32), libselinux et LGPL-2.1 sont ceux de la version courante. (b) La version exacte d'OpenLDAP et le titulaire exact de `libkeyutils` n'ont pas pu être confirmés dans les fichiers. (c) Les dépendances des outils de développement n'ont pas toutes été inventoriées. (d) Les licences des paquets Debian sont données à titre indicatif. (e) La comparaison d'icônes est une mesure de similitude, pas une preuve de copie. (f) Pour `ldap3` et `pyasn1`, les textes sont ceux des roues (copie exacte) ; le relevé des extraits tiers de `ldap3` (§10.2) repose sur les en-têtes et commentaires des fichiers, pas sur une comparaison avec d'autres codes.
 15. **[B] `ldap3` sous LGPL et licence propriétaire (risque R14 de la conception).** La clause de réserve de `LICENSE` (article 14) et le caractère remplaçable de la bibliothèque (§5) répondent aux conditions de la LGPL-3.0, qui sont celles déjà acceptées pour `psycopg`. **Aucun juriste n'a relu ce point** : le faire confirmer par le service juridique de la collectivité en même temps que la licence (décision 5 du §19.5 de la conception), avant de livrer la version qui contient la connexion par l'annuaire.
 16. **[C] Extraits tiers dans `ldap3` (§10.2).** Du code de la bibliothèque standard Python (`PSF-2.0`) et le module ASN.1 de la RFC 4511 (« Copyright (C) The Internet Society (2006) ») ont été placés par l'auteur de `ldap3` dans des fichiers sous LGPL, avec leurs mentions. La reprise des modules ASN.1 des RFC pour les implémenter est d'usage courant ; ce point n'a pas été examiné par un juriste. La roue est redistribuée sans modification : aucune action, sauf si du code de `ldap3` était un jour modifié ou copié dans le dépôt (reprendre alors ces mentions).
+17. **[B] Licence d'origine de la liste du NCSC (§7.5).** La liste est livrée d'après la licence MIT de la collection SecLists, qui la diffuse. Les conditions de la publication d'origine (site du NCSC et données Pwned Passwords de Have I Been Pwned) n'ont **pas pu être lues** le 21/12/2026 (sites inaccessibles depuis le poste de travail). À confirmer avant la prochaine diffusion de l'archive ; à défaut, supprimer `accounts/data/mots-de-passe-divulgues-ncsc.txt.gz` (le contrôle garde la liste française et celle de Django).
 
 ## 12. Annexe : textes des licences et mentions
 
@@ -3332,4 +3349,110 @@ If not, see <http://www.gnu.org/licenses/>.
 #     WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 #     FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 #     OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### A28. MIT : markdown-it-py 4.4.0
+
+Source du texte : roue markdown_it_py-4.4.0, dist-info/licenses/LICENSE puis dist-info/licenses/LICENSE.markdown-it (tels quels).
+
+```text
+MIT License
+
+Copyright (c) 2020 ExecutableBookProject
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+```text
+Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### A29. MIT : mdurl 0.1.2
+
+Source du texte : roue mdurl-0.1.2, dist-info/LICENSE (tel quel).
+
+```text
+Copyright (c) 2015 Vitaly Puzrin, Alex Kocharin.
+Copyright (c) 2021 Taneli Hukkinen
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+.parse() is based on Joyent's node.js `url` code:
+
+Copyright Joyent, Inc. and other Node contributors. All rights reserved.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to
+deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+IN THE SOFTWARE.
 ```

@@ -25,7 +25,13 @@ revérifie les droits et revient ici (champ « next »). Rien n'y révèle les c
   {% else %}
     <div class="panel empty-state todo-empty">
       <h2>Rien à traiter pour le moment.</h2>
-      <p>Pour régler le site, ajouter un professeur ou aider un agent&nbsp;: <a href="{% url 'administration:tasks' %}">Que voulez-vous faire&nbsp;?</a></p>
+      {% if task_examples %}
+        <p>Ce que vos droits vous permettent, par exemple&nbsp;:</p>
+        <ul class="todo-examples">{% for label in task_examples %}<li>{{ label }}</li>{% endfor %}</ul>
+        <p>Toutes vos tâches&nbsp;: <a href="{% url 'administration:tasks' %}">Que voulez-vous faire&nbsp;?</a></p>
+      {% else %}
+        <p>Vos droits permettent de consulter l'administration, sans rien y modifier.</p>
+      {% endif %}
     </div>
   {% endif %}
 {% endblock %}

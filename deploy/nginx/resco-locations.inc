@@ -25,12 +25,19 @@ access_log /var/log/nginx/resco-access.log resco_masque;
 #   - les fichiers statiques et la page de maintenance n'écrivent que le niveau « crit » : un fichier absent ou
 #     illisible citait la requête d'origine (la page de maintenance est servie À LA PLACE d'une page à jeton quand
 #     l'application ne répond pas) ou la page à jeton en « referrer ». Un fichier statique manquant reste visible
-#     dans le journal d'accès des pages (statut 404) et par scripts/check_deploy.sh.
+#     dans le journal d'accès des pages (statut 404) et par scripts/check_deploy.sh ;
+#   - l'espace de gestion (/gestion/) n'écrit lui aussi que le niveau « crit » : ses adresses portent les recherches
+#     des agents (nom d'élève, adresse e-mail), voir plus bas.
 # Le journal reste lisible par root et le groupe adm seulement ; gardez-le à ce niveau.
 error_log  /var/log/nginx/resco-error.log warn;
 
 # --- Réglages généraux ---------------------------------------------------------------------------------------------------
-server_tokens off;
+server_tokens off;   # répété ici pour un ancien resco-http.inc adapté à la main (il est aussi au niveau « http »)
+# Pas de compression des pages de l'application (SRV-10) : Debian l'active pour tout le serveur (gzip on; dans
+# /etc/nginx/nginx.conf). Or une page compressée qui contient à la fois un secret (jeton CSRF, lien personnel) et un
+# texte choisi par le visiteur (recherche, champ renvoyé) laisse deviner le secret par la taille des réponses (attaque
+# « BREACH »). Les fichiers statiques, sans secret, restent compressés (« gzip on; » de leur emplacement, plus bas).
+gzip off;
 # Les formulaires sont petits : 1 Mo suffit largement (un corps plus gros est refusé avec l'erreur 413).
 client_max_body_size 1m;
 client_body_timeout 15s;
@@ -150,6 +157,24 @@ location ^~ /static/ {
     gzip_types text/css application/javascript image/svg+xml;
 }
 
+# --- Signalement des failles de sécurité (RFC 9116) : /.well-known/security.txt -----------------------------------
+# Fichier propre à chaque site, écrit par l'assistant d'installation à partir de ses réponses (questions
+# SIGNALEMENT_CONTACT et SIGNALEMENT_EXPIRATION ; plus tard : deploy/regler-ouverture.sh ; SECURITY.md) dans
+# /etc/nginx/snippets/resco-security.txt, que l'installation et les mises à jour ne remplacent jamais. Tant qu'il n'a
+# pas été écrit : 404 (aucun contact n'est inventé). Lu à chaque demande : aucun rechargement de nginx à prévoir.
+location = /.well-known/security.txt {
+    alias /etc/nginx/snippets/resco-security.txt;
+    types { }
+    default_type "text/plain; charset=utf-8";
+    add_header Cache-Control "max-age=86400" always;
+    add_header Content-Security-Policy "default-src 'none'; sandbox" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Permitted-Cross-Domain-Policies "none" always;
+    access_log off;
+    # Fichier absent (pas encore écrit) : pas de ligne au journal d'erreurs à chaque robot qui le cherche.
+    error_log /var/log/nginx/resco-error.log crit;
+}
+
 # --- Contrôle de santé : réservé au serveur et au réseau de supervision -------------------------------------------
 # Les adresses de la supervision de la DSI sont dans un fichier À PART, resco-supervision.inc (« allow 192.0.2.0/24; »),
 # que l'installation et les mises à jour ne remplacent jamais : ce fichier-ci peut ainsi être mis à jour sans perdre
@@ -171,7 +196,7 @@ location = /sante {
 # Activation d'un compte de l'annuaire ou Microsoft, retour de Microsoft (code d'autorisation) : pages de connexion.
 location ~ ^/gestion/connexion-(annuaire/activation/|oidc/activation/|oidc/retour) {
     limit_req zone=resco_global     burst=60 nodelay;
-    limit_req zone=resco_connexion  burst=5  nodelay;
+    limit_req zone=resco_connexion  burst=20 nodelay;
     error_log /var/log/nginx/resco-error.log crit;
     # Les pages servies à une adresse à jeton (formulaires de réinitialisation, d'activation, page « lien non
     # valable ») ne transmettent que l'origine du site comme « referrer » : la page suivante ne reçoit plus le jeton,
@@ -222,11 +247,15 @@ location ~ ^/calendrier/ {
 }
 
 # --- Pages sensibles : limitation de débit renforcée sur les envois de formulaires (POST) ---------------
-# Connexion des agents, double authentification, mot de passe oublié : 10 envois par minute et par adresse
-# (rafale de 5). La limite fine (par compte, par fenêtre de 10 minutes) est faite par l'application.
+# Connexion des agents, double authentification, mot de passe oublié : 30 envois par minute et par adresse
+# (rafale de 20). La limite fine (échecs par adresse, par compte et par appareil, fenêtre de 10 minutes) est faite par
+# l'application.
+# Journal d'erreurs « crit » : comme tout l'espace de gestion (plus bas), l'adresse de retour après connexion (« next »)
+# peut citer une recherche d'agent.
 location ~ ^/gestion/(connexion|double-authentification|mot-de-passe-oublie) {
     limit_req zone=resco_global     burst=60 nodelay;
-    limit_req zone=resco_connexion  burst=5  nodelay;
+    limit_req zone=resco_connexion  burst=20 nodelay;
+    error_log /var/log/nginx/resco-error.log crit;
     proxy_pass http://resco_app;
 }
 
@@ -235,6 +264,32 @@ location ~ ^/gestion/(connexion|double-authentification|mot-de-passe-oublie) {
 location ~ ^/(integre/)?professeur/[0-9]+/reserver/ {
     limit_req zone=resco_global      burst=60 nodelay;
     limit_req zone=resco_reservation burst=10 nodelay;
+    proxy_pass http://resco_app;
+}
+
+# --- Espace de gestion (agents) : journal d'erreurs « crit » (SRV-06) ----------------------------------------------------
+# Les recherches des agents passent dans l'adresse (nom d'élève, adresse e-mail : /gestion/reservations?q=…, recherche
+# des réservations à annuler…). Quand l'application est lente ou arrêtée, nginx citerait cette adresse en clair dans le
+# journal d'erreurs, gardé environ quinze jours. Comme pour les adresses à jeton, ce journal ne garde ici que le niveau
+# « crit » : une panne reste visible dans le journal d'accès (statut 502 ou 503), dans celui de gunicorn, et par les
+# pages publiques. Emplacement par PRÉFIXE simple, sans « ^~ » : les emplacements « regex » ci-dessus (connexion, adresses
+# à jeton, avec leurs limites de débit propres) restent prioritaires pour les adresses qu'ils couvrent.
+location /gestion/ {
+    limit_req zone=resco_global burst=60 nodelay;
+    error_log /var/log/nginx/resco-error.log crit;
+    proxy_pass http://resco_app;
+}
+# Même règle pour « /gestion » sans barre finale, et pour la feuille de style des couleurs des professeurs : chargée par
+# l'agenda des agents, sa requête porte en « referrer » l'adresse de la page, recherche comprise (la page de gestion
+# garde son « referrer » complet : l'application s'en sert pour ramener l'agent à sa page après une reconnexion).
+location = /gestion {
+    limit_req zone=resco_global burst=60 nodelay;
+    error_log /var/log/nginx/resco-error.log crit;
+    proxy_pass http://resco_app;
+}
+location = /couleurs-professeurs.css {
+    limit_req zone=resco_global burst=60 nodelay;
+    error_log /var/log/nginx/resco-error.log crit;
     proxy_pass http://resco_app;
 }
 

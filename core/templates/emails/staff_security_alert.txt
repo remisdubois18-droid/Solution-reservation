@@ -1,0 +1,18 @@
+Bonjour,
+
+Le site de réservation a noté un événement de sécurité à vérifier, le {{ at|local_day }} à {{ at|local_time }} (heure de Paris) :
+{{ reason }}.
+{% if account %}
+Compte d'agent concerné : {{ account.full_name }} ({{ account.email }}).{% endif %}{% if author %}
+Action faite par : {{ author.full_name }} ({{ author.email }}).{% endif %}
+
+Si cette action est connue et voulue, il n'y a rien à faire. Sinon, prévenez le RSSI et suivez la procédure d'incident de l'exploitation (« Activité suspecte »).
+
+Détail (adresse IP, heure exacte, événements voisins) : espace agents, Administration, « Journal de sécurité » :
+{{ site_url }}{% url 'administration:security' %}
+{% if last_before_cap %}
+Plafond atteint : {{ cap }} alertes de sécurité {{ cap_scope }} dans l'heure. Les suivantes de cette heure ne sont plus envoyées par e-mail ; elles restent dans le journal de sécurité.
+{% endif %}
+Ce message ne contient volontairement aucune donnée des familles.
+
+{% include "emails/_footer.txt" %}

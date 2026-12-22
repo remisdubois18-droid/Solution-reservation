@@ -1,4 +1,4 @@
-# Export complet des données (EF-22) — format `format_version` 2
+# Export complet des données (EF-22) — format `format_version` 3
 
 Cet export permet de récupérer **toutes les données** de Rendevo dans des formats ouverts, par exemple pour
 changer d'outil (ENF-01) ou pour une sauvegarde de sécurité. Il contient des **données personnelles de mineurs** :
@@ -8,7 +8,7 @@ changer d'outil (ENF-01) ou pour une sauvegarde de sécurité. Il contient des *
 
 | Moyen | Qui | Détail |
 |---|---|---|
-| Page « Export complet » de l'espace agents (`/gestion/rapports/export-complet/`) | Administrateur uniquement | Téléchargement par un formulaire POST (jeton CSRF). L'accès est inscrit dans le journal de sécurité (`export_all`). Limité à 5 exports par heure. |
+| Page « Export complet » de l'espace agents (`/gestion/rapports/export-complet/`) | Administrateur uniquement | Téléchargement par un formulaire POST (jeton CSRF). L'accès est inscrit dans le journal de sécurité (`export_all`) et dans le journal des consultations (rendez-vous exportés et, depuis la version 3, nombre d'adresses bloquées). Limité à 5 exports par heure. |
 | `python manage.py export_data --format json --output <dossier>` | Personne ayant accès au serveur | Un fichier JSON. |
 | `python manage.py export_data --format csv --output <dossier>` | Idem | Plusieurs fichiers CSV + `LISEZMOI.txt`. |
 
@@ -34,6 +34,11 @@ créneaux personnels de l'agenda (titre, note, horaires, blocage des réservatio
 catégories de l'agenda (communes ou propres à un professeur, avec leur couleur), catégorie, couleur propre et série
 de chaque rendez-vous, créneau personnel, créneau ponctuel ou prioritaire et fermeture. La liste des abonnements d'agenda pour Outlook est
 toujours vide : le lien avec Outlook est retiré (voir « Évolution du format »).
+Depuis la version 3 du format : **profils de droits** (et le profil de chaque compte), **textes du site** modifiés par
+un administrateur, **adresses et domaines bloqués** (adresses e-mail : données personnelles), **demandes des
+familles** sur leurs données, en attente ou traitées (avec les précisions écrites par la famille tant que la demande
+n'est pas traitée), **demandes RGPD traitées** depuis l'application (reçus pour le délégué à la protection des données :
+numéro de la demande, agent, nombres et références des rendez-vous, jamais de nom ni de coordonnée de la famille).
 
 **Jamais exporté** : mots de passe (même hachés), secrets de double authentification, compteurs de verrouillage,
 jetons et empreintes des liens personnels des familles, sel et empreinte des adresses d'abonnement d'agenda (l'adresse
@@ -45,6 +50,26 @@ l'identifiant de son entrée dans l'annuaire (`external_id`), ni les compteurs e
 (`ldap_failures`, `ldap_locked_until`) ; seul le mode de connexion (`auth_source`) est exporté. Les champs exportés
 sont écrits **un par un** dans `reports/fulldump.py` (liste blanche) : un champ ajouté plus tard au modèle de données
 ne sort donc pas par erreur.
+
+Chaque table de la base est soit exportée, soit nommée ci-dessous avec la raison pour laquelle elle ne l'est jamais
+(`NOT_EXPORTED` dans `reports/fulldump.py`). Un test (`reports/tests/test_export_complet.py`) échoue si une table
+ajoutée plus tard n'est rangée nulle part, ou si elle manque à ce tableau.
+
+| Table jamais exportée | Raison |
+|---|---|
+| `PersonalLink` | jetons et empreintes des liens personnels des familles : secrets |
+| `StaffRecoveryCode` | codes de secours de la double authentification : secrets |
+| `OutboundEmail` | file d'e-mails : leur texte contient les liens personnels des familles |
+| `CalendarFeed` | anciens abonnements d'agenda pour Outlook (lien retiré) : sel et empreinte de l'adresse secrète ; la liste `calendar_feeds` reste vide |
+| `StaffSession` | sessions ouvertes des agents (appareil, adresse masquée) : elles ne vivent pas plus que la session |
+| `RateLimitBucket`, `UsedChallenge` | compteurs de limitation de débit et défis anti-robot déjà utilisés : éphémères |
+| `LinkResendRequest` | demandes « Recevoir de nouveau mes liens » en attente (empreinte de l'adresse) : supprimées dès leur traitement |
+| `LoginFailureAlert` | alertes d'échecs de connexion de « À traiter » : des dates seulement |
+| `SecurityEvent` | journal de sécurité : consultable dans l'administration, purgé après sa durée de conservation |
+| `DataAccessLog` | journal des consultations : consultable et exportable (CSV) dans l'administration, purgé après sa durée de conservation |
+| `BulkCancellation` | trace des annulations en masse, purgée avec les journaux : chaque rendez-vous annulé garde son annulation (statut, date, motif) dans `bookings` et `booking_events` |
+| `AgendaDisplay`, `AgendaCategoryColor`, `AgendaReminder`, `AgendaReminderState` | préférences d'affichage propres à chaque agent : affichage de son agenda, couleurs choisies pour lui seul, rappels et suite qu'il leur a donnée |
+| Tables propres à Django (`auth`, `contenttypes`, `sessions`) | recréées par l'installation, sans donnée saisie dans l'application ; les sessions de connexion sont des secrets |
 
 ## Format JSON
 
@@ -58,7 +83,7 @@ est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume 
 ```json
 {
   "format": "resco-export",
-  "format_version": 2,
+  "format_version": 3,
   "exported_at": "2026-10-15T14:30:00+02:00",
   "exported_by": "Prénom Nom <adresse@exemple.fr>",
   "timezone": "Europe/Paris",
@@ -80,7 +105,14 @@ est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume 
                       "note": "", "blocks_bookings": true, "created_by_id": 2, "category_id": 3, "color": "",
                       "series": "6f1c…", "...": "..."}],
   "agenda_categories": [{"id": 3, "teacher_id": 1, "name": "Réunion", "color": "#2c6e49", "...": "..."}],
-  "calendar_feeds": []
+  "calendar_feeds": [],
+  "profiles": [{"id": 1, "code": "administrateur", "name": "Administrateur", "is_admin": true, "...": "..."}],
+  "site_texts": [{"id": 1, "key": "...", "text": "...", "updated_at": "...", "updated_by_id": 1, "...": "..."}],
+  "blocked_emails": [{"id": 1, "kind": "address", "value": "...", "reason": "...", "...": "..."}],
+  "family_requests": [{"id": 1, "booking_id": 1, "booking_reference": "K7M2XQ4P", "kind": "access",
+                       "message": "...", "handled_at": null, "...": "..."}],
+  "privacy_requests": [{"id": 1, "kind": "erasure", "request_number": "...", "search_by": "reference",
+                        "counts": {}, "references": ["K7M2XQ4P"], "...": "..."}]
 }
 ```
 
@@ -106,6 +138,12 @@ est écrit au fur et à mesure (la mémoire du serveur ne dépend pas du volume 
 | `staff_accounts[].role` | `reader`, `professor`, `manager`, `admin` |
 | `staff_accounts[].contacts_scope` | `none`, `own`, `all` |
 | `staff_accounts[].auth_source` | `local` (compte local : mot de passe propre à l'application), `ldap` (annuaire de la collectivité : le mot de passe est vérifié par l'annuaire, l'application n'en a aucun) |
+| `staff_accounts[].profile_id` | profil de droits du compte (liste `profiles`) |
+| `profiles[].bookings`, `availability`, `reports`, `teachers_admin`, `accounts_admin`, `settings_admin`, `privacy_admin` | `none` (aucun accès), `read` (lecture), `write` (modification) |
+| `profiles[].agendas` | `seen` (tous les agendas qu'il voit), `own` (son agenda et ceux qu'il gère en plus) |
+| `blocked_emails[].kind` | `address` (adresse e-mail), `domain` (domaine, sous-domaines compris) |
+| `family_requests[].kind` | `access` (copie de ses données), `rectification` (correction), `erasure` (effacement) ; `handled_at` vide : demande encore à traiter |
+| `privacy_requests[].kind`, `search_by` | `erasure` ou `access` ; recherche par `reference` ou `email` (jamais la valeur cherchée) |
 | `staff_accounts[].mfa_confirmed_at` | date d'activation de la double authentification, ou `null` (le secret n'est jamais exporté) |
 
 Un rendez-vous dont `anonymized_at` est renseigné a déjà perdu ses données personnelles (durée de conservation, EF-20).
@@ -119,6 +157,7 @@ Une archive ZIP `rendevo-export-complet_<date-heure>_csv.zip` (page web) ou plus
 `rendevo-export-<date-heure>-<nom>.csv` (ligne de commande), un fichier par type d'élément :
 `professeurs`, `instruments`, `classes`, `comptes-agents`, `horaires-hebdomadaires`, `ouvertures-et-fermetures`,
 `rendez-vous`, `historique`, `rapports-enregistres`, `creneaux-personnels`, `categories-agenda`, `abonnements-outlook`,
+`profils-de-droits`, `textes-du-site`, `adresses-bloquees`, `demandes-des-familles`, `demandes-rgpd-traitees`,
 `parametres`, plus un fichier `LISEZMOI`.
 
 - UTF-8 **avec BOM**, séparateur **point-virgule**, fin de ligne `CRLF`, première ligne = en-têtes en français ;
@@ -156,7 +195,8 @@ pas.
 
 Version 0.7.0-rc2 : **le lien avec Outlook est retiré** ; `format_version` **reste 2**. Choix retenu pour que les
 outils de la DSI continuent de fonctionner sans rien changer : les clés, le fichier et les colonnes sont **gardés à leur
-place, avec une valeur neutre**, plutôt que retirés (un retrait serait un changement incompatible, donc une version 3).
+place, avec une valeur neutre**, plutôt que retirés (un retrait serait un changement incompatible, donc une nouvelle
+version).
 
 | Élément | Avant | Depuis la 0.7.0-rc2 |
 |---|---|---|
@@ -165,11 +205,28 @@ place, avec une valeur neutre**, plutôt que retirés (un retrait serait un chan
 
 Un outil qui lisait ces éléments n'a rien à changer : il trouve une liste vide et des réglages désactivés, ce qui est
 exact. Une version suivante retirera ces clés, ce fichier et ces colonnes, avec les colonnes et la table restées en
-base : ce sera `format_version` 3, annoncé ici.
+base : ce sera `format_version` 4, annoncé ici.
+
+Version 3 (constat EXP-07 de l'audit du 21/12/2026) : **`format_version` passe à 3**, parce que l'export devient
+réellement complet. Cinq listes sont ajoutées **à la fin** du JSON, et cinq fichiers CSV à l'archive :
+
+| Clé JSON | Fichier CSV | Contenu |
+|---|---|---|
+| `profiles` | `profils-de-droits` | profils de droits (Administration → Comptes → Profils) |
+| `site_texts` | `textes-du-site` | textes du site modifiés par un administrateur (les autres gardent leur texte d'origine) |
+| `blocked_emails` | `adresses-bloquees` | adresses et domaines bloqués pour les nouvelles réservations en ligne |
+| `family_requests` | `demandes-des-familles` | demandes des familles sur leurs données, en attente ou traitées |
+| `privacy_requests` | `demandes-rgpd-traitees` | reçus des effacements et extraits faits depuis l'application |
+
+La clé `profile_id` est ajoutée aux comptes des agents (`staff_accounts`), et la colonne « Profil de droits
+(identifiant, voir profils-de-droits.csv) » **à la fin** de `comptes-agents.csv`. Rien n'est renommé ni retiré : un
+outil de la version 2 qui ignore les clés et les fichiers qu'il ne connaît pas lit toujours l'export. La nouvelle
+version dit qu'une liste absente est une erreur, et non un export fait avant l'ajout de ces listes.
 
 `format_version` est augmenté à chaque changement **incompatible** (champ renommé ou supprimé, changement de sens),
 en JSON comme en CSV : renommer un en-tête de colonne CSV en est un. Les en-têtes de chaque fichier CSV sont figés
 par un test ; tout renommage passe par une nouvelle version, annoncée ici.
-Ajouter un champ ou une nouvelle liste ne change pas la version : un lecteur doit ignorer les clés qu'il ne connaît pas.
+Ajouter un champ ou une nouvelle liste ne change pas la version à lui seul (la version 3 est une exception voulue, pour
+marquer l'export devenu complet) : un lecteur doit ignorer les clés qu'il ne connaît pas.
 Une nouvelle valeur possible d'un champ (par exemple un futur mode de connexion dans `auth_source`) ne la change pas
 non plus : un lecteur doit accepter une valeur qu'il ne connaît pas.

@@ -2,6 +2,8 @@
 Un champ de formulaire : libellé, aide, erreur, champ. À inclure avec `field=form.nom`.
 Les identifiants aide-… / erreur-… sont repris par aria-describedby (administration/forms_admin.py).
 Trois présentations : groupe de cases ou de boutons radio (fieldset), case à cocher seule, champ simple.
+`optional_unless_role` / `hide_optional` (attributs facultatifs du champ, audit UTI-03) : « (facultatif) » disparaît
+quand le profil choisi a ce rôle (admin.js, et dès le serveur avec hide_optional), car le champ devient obligatoire.
 `more_help` (attribut facultatif du champ, posé par le formulaire) : explications longues derrière « En savoir plus »
 (élément details, sans script) ; la phrase d'aide (`help_text`), reliée au champ, dit seulement quoi faire.
 {% endcomment %}
@@ -34,7 +36,7 @@ Trois présentations : groupe de cases ou de boutons radio (fieldset), case à c
   </div>
 {% else %}
   <div class="field">
-    <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="optional">(facultatif)</span>{% endif %}</label>
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="optional"{% if field.field.optional_unless_role %} data-optional-unless-role="{{ field.field.optional_unless_role }}"{% if field.field.hide_optional %} hidden{% endif %}{% endif %}>(facultatif)</span>{% endif %}</label>
     {% if field.help_text %}<div class="field-help" id="aide-{{ field.html_name }}">{{ field.help_text }}</div>{% endif %}
     {% if field.errors %}
       <ul class="errorlist" id="erreur-{{ field.html_name }}">

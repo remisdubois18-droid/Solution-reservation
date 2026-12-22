@@ -7,7 +7,8 @@ segno>=1.6,<2
 
 # Connexion des agents par l'annuaire LDAP / Active Directory (facultative) : pure Python, rien
 # n'est compilé. Seul accounts/directory.py l'importe, et seulement si RESCO_LDAP_URI est
-# renseignée (docs/cadrage/05-connexion-annuaire.md).
+# renseignée (docs/cadrage/05-connexion-annuaire.md). Aucune version stable depuis la 2.9.1 (2021) : risque et
+# décision attendue (garder, remplacer, ou préférer la connexion Microsoft) dans docs/securite/mesures.md, §5 point 29.
 ldap3>=2.9.1,<3
 
 # Dépendance de ldap3, bornée ici volontairement :
@@ -17,3 +18,8 @@ ldap3>=2.9.1,<3
 #    que la série 0.6 garde (avec un avertissement DeprecationWarning à l'import) et qu'une
 #    version suivante peut retirer, ce qui casserait ldap3.
 pyasn1>=0.6.5,<0.7
+
+# Aide intégrée (version suivant la 1.4.2, chantier 20, constat UTI-01) : les guides docs/utilisateur/*.md affichés en
+# page lisible dans l'espace agents. Pure Python, sans aucune dépendance compilée ; HTML brut désactivé (core/guides.py).
+# Seul core/guides.py l'importe. Licence MIT, comme sa dépendance mdurl (THIRD-PARTY-NOTICES.md, §3).
+markdown-it-py>=4.4,<5

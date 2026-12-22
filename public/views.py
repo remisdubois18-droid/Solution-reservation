@@ -24,8 +24,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_http_methods, require_safe
 
-from core import antirobot, security, timeutils
-from core.models import Booking, OutboundEmail, SiteSettings, Teacher
+from core import antirobot, instruments, security, timeutils
+from core.models import Booking, Instrument, OutboundEmail, SiteSettings, Teacher
 from core.services import availability as availability_service
 from core.services import confirmation, priority
 from core.services.booking import (
@@ -298,7 +298,7 @@ def availability(request, teacher_id):
     # Une seule passe de calcul pour toute la semaine (trois requêtes SQL en tout). Les créneaux prioritaires déjà
     # réservés avec « Non » et encore remplaçables sont proposés aussi, présentés à part (core/services/priority.py).
     slots_by_day = availability_service.free_slots_by_day(
-        teacher, week_days[0], week_days[-1], settings=site_settings, include_replaceable=True
+        teacher, week_days[0], week_days[-1], settings=site_settings, include_replaceable=True, family=True
     )
     # Hors période réservable (jours passés, au-delà de l'horizon) il n'y a jamais de créneau.
     shown_by_day = {day: slots_by_day[day] if today <= day <= last_day else [] for day in week_days}
@@ -436,7 +436,9 @@ def _render_form(request, teacher, form, site_settings, *, starts_at=None, lost_
     """
     slot = None
     if starts_at is not None:
-        slot = availability_service.find_slot(teacher, starts_at, settings=site_settings, include_replaceable=True)
+        slot = availability_service.find_slot(
+            teacher, starts_at, settings=site_settings, include_replaceable=True, family=True
+        )
         if slot is None:
             lost_start, notice = starts_at, NOTICE_SLOT_TAKEN
     if lost_start is not None and notice is NOTICE_SLOT_TAKEN and _own_recent_booking(request, teacher, lost_start):
@@ -526,7 +528,17 @@ def _show_booking_form(request, teacher):
     starts_at = planning.parse_start(request.GET.get("debut"), today, last_day)
     if starts_at is None:
         return redirect(url_for(request, "availability", teacher_id=teacher.pk))
-    return _render_form(request, teacher, BookingForm(), site_settings, starts_at=starts_at)
+    form = BookingForm(initial={"instrument": discipline_instrument(teacher)})
+    return _render_form(request, teacher, form, site_settings, starts_at=starts_at)
+
+
+def discipline_instrument(teacher):
+    """Instrument de la liste de l'administrateur qui porte le nom de la discipline du professeur (« Piano »), écrit
+    autrement ou non ; "" s'il n'y en a pas. Présélectionné dans le formulaire : la famille peut le changer (DES-09)."""
+    if not teacher.discipline:
+        return ""
+    match = instruments.same_label(Instrument.objects.filter(active=True), teacher.discipline).first()
+    return match.name if match else ""
 
 
 def _booking_by_key(form_key):
@@ -626,7 +638,7 @@ def _submit_booking_form(request, teacher):
 
     # 7. Validation des champs (sur un créneau prioritaire, la question est obligatoire).
     chosen_slot = availability_service.find_slot(
-        teacher, starts_at, settings=site_settings, include_replaceable=True
+        teacher, starts_at, settings=site_settings, include_replaceable=True, family=True
     )
     form = BookingForm(post, priority_slot=chosen_slot)
     if not form.is_valid():
@@ -649,7 +661,7 @@ def _submit_booking_form(request, teacher):
     except PriorityAnswerRequired as error:
         # Le créneau est devenu prioritaire pendant la saisie : la question s'affiche, rien n'est enregistré.
         form = BookingForm(post, priority_slot=availability_service.find_slot(
-            teacher, starts_at, settings=site_settings, include_replaceable=True
+            teacher, starts_at, settings=site_settings, include_replaceable=True, family=True
         ))
         form.is_valid()
         if "priority_answer" not in form.errors:

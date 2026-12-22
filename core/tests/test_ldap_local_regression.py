@@ -48,7 +48,13 @@ DIRECTORY_FUNCTIONS = ("lookup", "find_entry", "authenticate", "diagnose", "_lda
 LDAP_LOGIN_URL = "/gestion/connexion-annuaire"  # ancienne adresse : renvoie vers la page de connexion commune
 # Les deux seuls ajouts aux pages locales quand la fonction est activée (section 4.4). Une seule page de connexion
 # pour tous les agents (version 0.7.0-rc10) : l'aide dit quel mot de passe saisir pour un compte de l'annuaire.
-LOGIN_HELP = re.compile(r'<p class="form-note">Votre compte est relié à l\'annuaire de la collectivité.*?</p>', re.S)
+# Partie propre à l'annuaire de la page de connexion : l'aide, puis le champ du code (audit du 21/12/2026, AUT-01 : un
+# compte de l'annuaire donne son code dans le même envoi que son mot de passe), jusqu'à la fin du bloc de ce champ
+# (aide du champ « code », puis fermeture du bloc ; le champ n'est jamais en erreur : il est facultatif).
+LOGIN_HELP = re.compile(
+    r'<p class="form-note">Votre compte est relié à l\'annuaire de la collectivité.*?id="aide-code".*?</div>\s*</div>',
+    re.S,
+)
 RESET_HELP = re.compile(r"<p>Si vous vous connectez avec le mot de passe de votre session.*?</p>", re.S)
 
 

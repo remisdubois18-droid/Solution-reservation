@@ -110,7 +110,7 @@ def find_session_link(request):
         .filter(pk=link_id, revoked_at__isnull=True, booking__anonymized_at__isnull=True)
         .first()
     )
-    if link is None:
+    if link is None or tokens.link_expired(link.booking):
         del request.session[SESSION_KEY]
         return None, "revoked"
     return link, ""
@@ -216,7 +216,8 @@ def open_link(request, token):
         return too_many_attempts(request)
 
     link = tokens.resolve(token)
-    if link is None or link.booking.anonymized_at is not None:
+    # Audit RGP-15 : lien expiré (SiteSettings.personal_link_days après la fin du rendez-vous) : même réponse.
+    if link is None or link.booking.anonymized_at is not None or tokens.link_expired(link.booking):
         if not security.allow(f"personal-invalid:{request.client_ip}", INVALID_LIMIT, RATE_WINDOW_SECONDS):
             return too_many_attempts(request)
         # On ne journalise jamais le jeton reçu, même invalide.
@@ -292,6 +293,7 @@ def free_slot_for(booking, starts_at, now, site_settings):
         exclude_booking_id=booking.pk,
         settings=site_settings,
         include_replaceable=True,
+        family=True,
     )
 
 
@@ -403,6 +405,7 @@ def move(request, link):
         exclude_booking_id=booking.pk,
         settings=site_settings,
         include_replaceable=True,
+        family=True,
     )
     free_by_day = {
         day: [slot for slot in slots if slot.starts_at != booking.starts_at] for day, slots in free_by_day.items()
@@ -544,7 +547,8 @@ def perform_move(request, link, now):
     except SlotUnavailable:
         messages.error(
             request,
-            "Ce créneau vient d'être pris. Votre rendez-vous n'a pas été modifié\u00a0: choisissez un autre créneau.",
+            "Ce créneau n'est plus disponible. Votre rendez-vous n'a pas été modifié\u00a0: "
+            "choisissez un autre créneau.",
         )
         return redirect(move_url(timeutils.to_local(starts_at).date(), reference=reference))
     except VersionConflict:

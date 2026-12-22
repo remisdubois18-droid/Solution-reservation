@@ -272,7 +272,7 @@ class AccountCreationTests(AdminLdapTestCase):
         self.assertIn(f"Compte créé et relié à l'entrée «{NBSP}{ENTRY_NAME}{NBSP}» de l'annuaire.", text)
         self.assertIn(account.email, text)
         # Même nom que la fiche du compte (« Invitation en attente », « Renvoyer l'invitation »).
-        self.assertIn("Une invitation a été mise en file d'envoi", text)
+        self.assertIn("Une invitation part dans quelques minutes", text)
         self.assertNotIn("e-mail d'activation", text)
         self.assertFrenchPunctuation(text)
 
@@ -628,7 +628,7 @@ class InvitedAccountsTests(AdminLdapTestCase):
         self.assertRegex(mail.body_text, ACTIVATION_LINK)
         self.assertTrue(self.events("admin_invitation_resent").filter(user=self.pending).exists())
         self.assertIn(
-            f"Une nouvelle invitation est mise en file d'envoi à {self.pending.email}\u00a0: le lien envoyé avant ne "
+            f"Une nouvelle invitation part dans quelques minutes à {self.pending.email}\u00a0: le lien envoyé avant ne "
             "fonctionne plus.",
             messages_of(response),
         )
@@ -739,7 +739,7 @@ class ResetMfaTests(AdminLdapTestCase):
         self.assertEqual(mail.kind, "staff_ldap_welcome")
         self.assertRegex(mail.body_text, ACTIVATION_LINK)
         [text] = messages_of(response)
-        self.assertIn("Un e-mail d'activation a été mis en file d'envoi", text)
+        self.assertIn("Un e-mail d'activation part dans quelques minutes", text)
         self.assertFrenchPunctuation(text)
 
     def test_compte_local_lien_d_activation(self):
@@ -815,7 +815,7 @@ class LinkPageTests(AdminLdapTestCase):
         response = self.link(invited)
         [mail] = self.emails(invited)
         self.assertRegex(mail.body_text, ACTIVATION_LINK)
-        self.assertIn("Un e-mail d'activation a été mis en file d'envoi", messages_of(response)[0])
+        self.assertIn("Un e-mail d'activation part dans quelques minutes", messages_of(response)[0])
 
     def test_nouveau_rattachement_avec_reinitialisation(self):
         agent = make_ldap_agent()
@@ -995,7 +995,7 @@ class UnlinkPageTests(AdminLdapTestCase):
         self.assertEqual(event.detail["by"], self.admin.pk)
         [text] = messages_of(response)
         self.assertIn("c'est de nouveau un compte local", text)
-        self.assertIn(f"Une invitation a été mise en file d'envoi à {agent.email}", text)
+        self.assertIn(f"Une invitation part dans quelques minutes à {agent.email}", text)
         self.assertFrenchPunctuation(text)
         # La fiche propose maintenant l'invitation, plus le retour en local.
         fiche = self.client.get(url("user_edit", pk=agent.pk))

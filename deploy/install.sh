@@ -134,7 +134,9 @@ fi
 [[ "$SERVER_NAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] ||
     die "Indiquez un nom de domaine valide avec --server-name (reçu : « $SERVER_NAME »)."
 if [[ -n "$FRONTAL" ]]; then
-    [[ "$FRONTAL" =~ ^[0-9A-Fa-f:./,]+$ ]] || die "Adresses du frontal invalides : « $FRONTAL »."
+    # Adresses précises seulement (SRV-14) : nginx croit l'adresse du visiteur annoncée par ces machines.
+    adresses_precises "$FRONTAL" ||
+        die "Adresses du frontal invalides : « $FRONTAL ». Indiquez la ou les adresses IP précises du frontal de la DSI, séparées par des virgules (par exemple 192.0.2.10), jamais un réseau (192.0.2.0/24, 0.0.0.0/0)."
 fi
 
 EXISTING="$(current_release)"
@@ -149,7 +151,8 @@ step "2/9 Paquets Debian"
 if [[ "${RESCO_SKIP_APT:-0}" != "1" ]]; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
-    apt-get install -y -qq --no-install-recommends python3 python3-venv postgresql nginx curl openssl ca-certificates
+    # gpg : chiffrement des copies hors du serveur (scripts/copie_hors_serveur.sh).
+    apt-get install -y -qq --no-install-recommends python3 python3-venv postgresql nginx curl openssl ca-certificates gpg
 fi
 python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 1)' ||
     die "Python 3.13 est exigé (les bibliothèques de l'archive sont compilées pour lui). Trouvé : $(python3 --version 2>&1)."
@@ -166,6 +169,11 @@ install -d -m 0755 -o root -g root "$RESCO_PREFIX" "$RESCO_PREFIX/releases"
 install -d -m 0750 -o root -g "$RESCO_USER" "$RESCO_ETC"
 install -d -m 0750 -o "$RESCO_USER" -g "$RESCO_USER" "$RESCO_DATA"
 install -d -m 0700 -o "$RESCO_USER" -g "$RESCO_USER" "$RESCO_BACKUP_DIR"
+# Sauvegardes gardées par une désinstallation (deploy/desinstaller.sh les garde par défaut et les passe à root) :
+# rendues à « resco », pour que la sauvegarde (son verrou .verrou), la purge par âge et la restauration les reprennent.
+# Seulement les fichiers du dossier lui-même qui sont à root (le « / » final suit un dossier remplacé par un lien vers
+# un autre disque) ; sans changer de système de fichiers ni suivre un lien symbolique (-h).
+find "$RESCO_BACKUP_DIR/" -xdev -mindepth 1 -maxdepth 1 -user root -exec chown -h "$RESCO_USER:$RESCO_USER" {} +
 
 # =============================================================================
 step "4/9 Configuration (/etc/resco/resco.env)"
@@ -193,17 +201,18 @@ else
         *) log_warn "Fichier de configuration existant conservé tel quel (sa remise en ordre n'a pas pu être contrôlée ; il fonctionne) : $RESCO_ENV_FILE" ;;
     esac
 fi
-# La clé secrète signe les sessions, les liens de réinitialisation et les défis anti-robot, et sert à
-# recalculer les liens personnels des familles. Elle n'est générée qu'une fois : la changer déconnecte
-# tout le monde et casse les liens personnels des e-mails envoyés ensuite.
+# La clé secrète signe les sessions, les liens de réinitialisation et les défis anti-robot. Elle ne sert aux liens
+# personnels des familles que si RESCO_LINK_KEY est vide (cette dernière est générée juste après). Elle n'est générée
+# qu'une fois : la changer déconnecte tout le monde (docs/exploitation/incident.md, §6.3).
 SECRET_LINE="$(grep -E '^RESCO_SECRET_KEY=' "$RESCO_ENV_FILE" | head -n 1 || true)"
 if [[ -z "${SECRET_LINE#RESCO_SECRET_KEY=}" ]]; then
     set_env_value RESCO_SECRET_KEY "$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"
     log_info "Clé secrète générée (stockée uniquement dans $RESCO_ENV_FILE)."
 fi
 # Clé des liens personnels : DISTINCTE de la clé secrète, pour pouvoir changer la clé secrète (rotation après un
-# incident) sans rendre inutilisables les liens des e-mails déjà envoyés. À sauvegarder avec la configuration :
-# sans elle, les liens personnels existants ne fonctionnent plus (docs/exploitation/sauvegarde-restauration.md).
+# incident) sans toucher aux liens des familles. À sauvegarder avec la configuration : sans elle, les liens des
+# e-mails envoyés ensuite ne fonctionnent plus (docs/exploitation/sauvegarde-restauration.md). La changer ne coupe
+# pas les liens déjà envoyés : seule leur révocation le fait (commande reissue_links, docs/exploitation/incident.md).
 LINK_LINE="$(grep -E '^RESCO_LINK_KEY=' "$RESCO_ENV_FILE" | head -n 1 || true)"
 if [[ -z "${LINK_LINE#RESCO_LINK_KEY=}" ]]; then
     set_env_value RESCO_LINK_KEY "$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"
@@ -257,6 +266,9 @@ step "6/9 Installation de l'application"
 # =============================================================================
 install_release "$SRC_DIR"
 RELEASE="$RESCO_PREFIX/releases/$VERSION"
+# Relance sur une base existante : en production, pas de compte de démonstration actif (resco.E203), vérifié AVANT de
+# basculer vers cette version (base neuve : rien à lire, le contrôle passe).
+check_demo_accounts "$RELEASE"
 if [[ "$(current_release)" != "$RELEASE" ]]; then
     switch_link current "$RELEASE"
 fi
@@ -289,8 +301,10 @@ if [[ "$WITH_NGINX" == "1" ]]; then
     SITE_FILE="$NGINX_DIR/sites-available/resco"
     if [[ -n "$FRONTAL" ]]; then TEMPLATE="$RELEASE/deploy/nginx/resco-frontal.conf"; else TEMPLATE="$RELEASE/deploy/nginx/resco.conf"; fi
     if [[ -f "$SITE_FILE" ]]; then
-        # Le fichier existe peut-être avec des réglages propres au site : on ne l'écrase pas.
-        log_info "Configuration nginx existante conservée : $SITE_FILE (modèle fourni : $TEMPLATE)"
+        # Fichier déjà là (réinstallation) : nginx_update_files, plus haut, l'a réécrit d'après le nouveau modèle s'il
+        # n'avait pas été adapté à la main, en gardant son nom, son certificat et les adresses du relais ; sinon il est
+        # conservé, et le nouveau modèle est à côté (.nouveau). Il n'est jamais écrasé par les réponses de ce lancement.
+        log_info "Configuration nginx existante gardée : $SITE_FILE (modèle de cette version : $TEMPLATE)"
     else
         # Un joker « # @FRONTAUX@ » du modèle devient une ligne set_real_ip_from par adresse de frontal.
         FRONTAL_LINES=""
@@ -343,6 +357,11 @@ if [[ "$WITH_NGINX" == "1" ]]; then
         log_info "nginx configuré et rechargé."
     else
         nginx -t || true
+        # Fichiers livrés remplacés plus haut (réinstallation) : les anciens sont remis, comme le fait upgrade.sh.
+        for f in "${NGINX_SAUVEGARDES[@]}"; do
+            if [[ -f "$f.$NGINX_ESTAMPILLE" ]]; then cp -p -- "$f.$NGINX_ESTAMPILLE" "$f"; fi
+        done
+        if ((${#NGINX_SAUVEGARDES[@]})); then log_warn "Anciens fichiers nginx remis en place : ${NGINX_SAUVEGARDES[*]}."; fi
         rm -f "$NGINX_DIR/sites-enabled/resco"
         die "La configuration nginx est invalide (détail ci-dessus). Corrigez $SITE_FILE puis relancez ce script."
     fi

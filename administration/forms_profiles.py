@@ -33,7 +33,7 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
     class Meta:
         model = Profile
         fields = ["name", "description", "is_admin", "bookings", "availability", "agendas", "bulk_cancel",
-                  "contacts_scope", "reports", *ADMIN_ELEMENTS]
+                  "can_book", "contacts_scope", "reports", *ADMIN_ELEMENTS]
         labels = {
             "name": "Nom du profil",
             "description": "Pour qui\u00a0? (une phrase)",
@@ -42,6 +42,7 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
             "availability": ELEMENTS_BY_FIELD["availability"].title,
             "agendas": ELEMENTS_BY_FIELD["agendas"].title,
             "bulk_cancel": ELEMENTS_BY_FIELD["bulk_cancel"].title,
+            "can_book": ELEMENTS_BY_FIELD["can_book"].title,
             "contacts_scope": ELEMENTS_BY_FIELD["contacts_scope"].title,
             "reports": ELEMENTS_BY_FIELD["reports"].title,
             **{field: ELEMENTS_BY_FIELD[field].title for field in ADMIN_ELEMENTS},
@@ -51,6 +52,7 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
             "description": "Affichée dans la liste des profils et dans la fiche d'un compte.",
             "is_admin": ELEMENTS_BY_FIELD["is_admin"].meanings[0][2],
             "bulk_cancel": ELEMENTS_BY_FIELD["bulk_cancel"].meanings[0][2],
+            "can_book": ELEMENTS_BY_FIELD["can_book"].meanings[0][2],
         }
         widgets = {
             "bookings": forms.RadioSelect,
@@ -71,6 +73,11 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
         # Version 1.4.2 : sans agenda (« Rendez-vous des familles » en Aucun accès), pas de disponibilités ; le
         # réglage peut donc rester sans choix (Profile.normalize le met à Aucun accès).
         self.fields["availability"].required = False
+        # « Aucun accès » n'a de libellé (page Profils, journal) que pour un profil sans agenda : il ne se choisit pas
+        # ici, Profile.normalize le met tout seul quand « Rendez-vous des familles » est en Aucun accès.
+        self.fields["availability"].choices = [
+            choice for choice in self.fields["availability"].choices if choice[0] != Level.NONE
+        ]
         for field in ADMIN_ELEMENTS:
             # Version 1.4.0 : non coché = « Aucun accès » (une page restée ouverte pendant la mise à jour n'a pas ces
             # réglages ; un profil d'administration les ignore).

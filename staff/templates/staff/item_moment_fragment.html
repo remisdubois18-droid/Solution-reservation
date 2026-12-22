@@ -15,7 +15,7 @@ contenu pour que la question et l'état suivent ; le serveur revérifie de toute
     {% include "staff/_item_moment_form.html" with fragment=True %}
   </div>
   <div class="dialog-actions">
-    <button class="button quiet action-left" type="button" data-action="close-dialog">Annuler</button>
+    <button class="button quiet action-left" type="button" data-action="close-dialog">Fermer</button>
     <button class="button" type="submit"{% if conflict %} name="confirmer" value="1"{% endif %}>{% icon "check" %} {% if conflict %}{{ verb }} quand même{% elif copying %}Dupliquer{% else %}Confirmer le déplacement{% endif %}</button>
   </div>
 </form>

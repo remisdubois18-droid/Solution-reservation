@@ -7,6 +7,7 @@ from io import StringIO
 
 from django.core.management import call_command
 
+from core import timeutils
 from core.models import (
     Booking,
     BookingEvent,
@@ -126,7 +127,8 @@ class AnonymizationTests(PurgeTestCase):
         self.assertEqual(booking.email, f"anonyme-{booking.pk}@anonymise.invalid")
         self.assertEqual(booking.phone, "")
         self.assertEqual(booking.cancellation_reason, "")
-        self.assertEqual(booking.anonymized_at, NOW)
+        # Audit RGP-06 : ramené au premier jour du mois (le jour redonnerait celui du rendez-vous).
+        self.assertEqual(booking.anonymized_at, paris(2027, 6, 1))
         self.assertEqual(booking.version, old_version + 1)
         # Liens personnels et e-mails liés supprimés : l'ancien lien ne mène plus nulle part.
         self.assertEqual(PersonalLink.objects.filter(booking=booking).count(), 0)
@@ -137,21 +139,15 @@ class AnonymizationTests(PurgeTestCase):
         for secret in PERSONAL:
             self.assertNotIn(secret, everything)
 
-    def test_l_historique_garde_sa_structure_sans_valeurs_personnelles(self):
+    def test_l_historique_est_reduit_sans_valeurs_personnelles(self):
+        """Audit RGP-06 : il ne reste que la ligne « anonymisé » et la dernière annulation, sans nom ni valeur (son
+        auteur, famille, agent ou système, sert au rapport des annulations)."""
         booking = self.ended(13)
         services.purge_old_data(now=NOW)
-        events = {event.action: event.changes for event in BookingEvent.objects.filter(booking=booking)}
-        self.assertEqual(events["created"]["student_last_name"], "[effacé]")
-        self.assertEqual(events["created"]["email"], "[effacé]")
-        self.assertEqual(events["created"]["phone"], "[effacé]")
-        # Instrument et classe peuvent être du texte libre saisi par la famille : effacés de l'historique.
-        self.assertEqual(events["created"]["instrument"], "[effacé]")
-        self.assertEqual(events["created"]["teacher"], "Alice Martin")
-        self.assertEqual(events["updated"]["email"], ["[effacé]", "[effacé]"])
-        self.assertEqual(events["updated"]["phone"], ["", "[effacé]"])  # une valeur vide reste vide
-        self.assertEqual(events["updated"]["instrument"], ["[effacé]", "[effacé]"])
-        self.assertEqual(events["cancelled"], {"motif": "[effacé]"})
-        self.assertEqual(events["moved"]["après"]["teacher"], "Bruno Petit")
+        events = {event.action: event for event in BookingEvent.objects.filter(booking=booking)}
+        self.assertEqual(set(events), {"anonymized", "cancelled"})
+        cancelled = events["cancelled"]
+        self.assertEqual((cancelled.actor_type, cancelled.actor_label, cancelled.changes), ("staff", "", {}))
 
     def test_evenement_d_anonymisation_ajoute(self):
         booking = self.ended(13)
@@ -175,8 +171,17 @@ class AnonymizationTests(PurgeTestCase):
         self.ended(16, instrument="Chant", status=Booking.Status.CANCELLED)
 
         def statistics():
+            # Audit RGP-06 : le mois et la durée sont gardés, plus le jour ni l'heure.
             return Counter(
-                (b.teacher_id, b.instrument, b.class_name, b.status, b.starts_at, b.ends_at, b.source)
+                (
+                    b.teacher_id,
+                    b.instrument,
+                    b.class_name,
+                    b.status,
+                    timeutils.to_local(b.starts_at).strftime("%Y-%m"),
+                    b.duration,
+                    b.source,
+                )
                 for b in Booking.objects.all()
             )
 

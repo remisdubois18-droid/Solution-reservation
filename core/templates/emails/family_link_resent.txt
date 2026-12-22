@@ -1,0 +1,14 @@
+{% texte "emails.salutation" %}
+
+Vous avez demandé à recevoir de nouveau le lien personnel de vos rendez-vous. Voici celui de ce rendez-vous.
+
+{% include "emails/_details.txt" %}{% include "emails/_priority.txt" %}
+
+{% if link %}Pour consulter, déplacer ou annuler ce rendez-vous, utilisez ce lien personnel (ne le transmettez pas) :
+{{ link }}
+{% if site.family_cutoff_hours %}
+Les modifications en ligne sont possibles jusqu'à {{ site.family_cutoff_hours }} h avant le rendez-vous.{% endif %}{% else %}{% include "emails/_contact.txt" with contact_lead="Pour toute question, ou pour déplacer ou annuler ce rendez-vous" %}{% endif %}
+
+Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer ce message : rien n'a été modifié.
+
+{% include "emails/_footer.txt" %}

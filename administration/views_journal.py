@@ -5,222 +5,51 @@ Les libellés (EVENT_LABELS, DETAIL_LABELS, FIELD_LABELS…) servent aussi à l'
 """
 
 
-from django.views.decorators.http import require_safe
+from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
+from django.utils.http import urlencode
+from django.views.decorators.http import require_POST, require_safe
 
 from administration.common import (
     NBSP,
     SECURITY_LOG_SIZE,
     Source,
+    log,
     page,
+    return_url,
 )
 from administration.decorators import administrator_required
 from administration.forms_admin import (
+    LOGIN_FAILURES_CHOICE,
     SecurityFilterForm,
     security_kinds,
 )
+from administration.journal_labels import EVENT_LABELS
 from administration.views_mail import MAIL_KIND_LABELS
-from core import timeutils
+from core import login_alerts, security, timeutils
 from core.models import (
     Booking,
+    LoginFailureAlert,
     SecurityEvent,
+    SiteSettings,
     StaffUser,
     deleted_account_label,
 )
 from core.services import priority
+from reports import csvutil
 
 # ---------------------------------------------------------------------------
 # Journal de sécurité
 # ---------------------------------------------------------------------------
 
-EVENT_LABELS = {
-    "login_success": "Connexion réussie",
-    "login_password_ok": "Mot de passe validé",
-    "login_failed": "Échec de connexion",
-    "mfa_failed": "Code de double authentification refusé",
-    "mfa_replay": "Code de double authentification déjà utilisé",
-    "mfa_enrolled": "Double authentification activée",
-    "mfa_setup_failed": "Échec de l'activation de la double authentification",
-    "mfa_reset": "Double authentification réinitialisée",
-    "mfa_setup_started": "Code QR d'activation affiché",
-    "mfa_activation_sent": "Lien d'enregistrement du téléphone envoyé",
-    "logout": "Déconnexion",
-    "password_changed": "Mot de passe modifié",
-    "password_reset_requested": "Réinitialisation du mot de passe demandée",
-    "password_reset_throttled": "Réinitialisation du mot de passe bloquée (trop de demandes)",
-    "password_reset_sent": "Lien de réinitialisation envoyé",
-    "password_reset_done": "Mot de passe réinitialisé",
-    "invitation_sent": "Invitation envoyée",
-    "invitation_accepted": "Invitation acceptée",
-    "link_invalid": "Lien de compte invalide ou expiré",
-    "account_locked": "Compte bloqué (trop d'essais)",
-    "account_unlocked": "Compte débloqué",
-    "rate_limited": "Limite de débit atteinte",
-    "admin_created": "Premier administrateur créé",
-    "public_booking_created": "Réservation en ligne",
-    "personal_move": "Rendez-vous déplacé par la famille",
-    "personal_cancel": "Rendez-vous annulé par la famille",
-    "personal_privacy_request": "Demande de la famille sur ses données (lien personnel)",
-    "personal_token_invalid": "Lien personnel inconnu",
-    "personal_rate_limited": "Lien personnel\u00a0: limite de débit atteinte",
-    "personal_session_refused": "Lien personnel\u00a0: session refusée",
-    "admin_access_denied": "Accès refusé à l'administration",
-    "admin_user_created": "Compte créé",
-    "admin_user_updated": "Compte modifié",
-    "admin_rights_changed": "Droits d'un compte modifiés",
-    "admin_profile_created": "Profil de droits créé",
-    "admin_profile_changed": "Profil de droits modifié",
-    "admin_profile_deleted": "Profil de droits supprimé",
-    "preview_started": "Début d'un aperçu «\u00a0Voir comme\u00a0»",
-    "preview_ended": "Fin d'un aperçu «\u00a0Voir comme\u00a0»",
-    "admin_user_deactivated": "Compte désactivé",
-    "admin_user_reactivated": "Compte réactivé",
-    "admin_invitation_resent": "Invitation renvoyée",
-    "admin_phone_activation_sent": "Lien d'activation du téléphone envoyé par un administrateur",
-    "admin_links_cancelled": "Invitation ou lien d'activation du téléphone annulé par un administrateur",
-    "admin_password_link_sent": "Lien pour réinitialiser le mot de passe envoyé par un administrateur",
-    "admin_teacher_created": "Professeur ajouté",
-    "admin_teacher_updated": "Professeur modifié",
-    "admin_teacher_activation": "Professeur retiré de la réservation ou remis dans la réservation",
-    "admin_teacher_reordered": "Ordre des professeurs modifié",
-    "admin_teacher_deleted": "Professeur supprimé",
-    "admin_list_item_created": "Valeur de liste ajoutée",
-    "admin_list_item_updated": "Valeur de liste modifiée",
-    "admin_list_item_activation": "Valeur retirée du formulaire ou remise dans le formulaire",
-    "admin_list_item_reordered": "Ordre d'une liste modifié",
-    "admin_list_item_deleted": "Valeur de liste supprimée",
-    "admin_settings_updated": "Réglages modifiés",
-    # Textes du site (administration/views_texts.py)
-    "admin_site_text_updated": "Texte du site modifié",
-    "admin_site_text_reset": "Texte du site remis à l'origine",
-    "admin_mail_requeued": "E-mail renvoyé",
-    "admin_mail_cancelled": "Envoi d'un e-mail annulé",
-    # Connexion par l'annuaire de la collectivité (section 13.1)
-    "admin_auth_source_changed": "Mode de connexion modifié",
-    "admin_ldap_relinked": "Compte relié de nouveau à l'annuaire",
-    "ldap_unavailable": "Annuaire injoignable",
-    "ldap_service_rejected": "Compte de service refusé par l'annuaire",
-    "ldap_config_error": "Configuration de l'annuaire fautive",
-    "ldap_identity_mismatch": "Identité relue dans l'annuaire différente",
-    "ldap_check_bind": "Essai d'un mot de passe d'annuaire (diagnostic)",
-    # Connexion par le compte Microsoft de la collectivité (docs/cadrage/06-connexion-oidc.md, section 5)
-    "admin_oidc_relinked": "Compte relié à un autre compte Microsoft",
-    "oidc_unavailable": "Service de connexion Microsoft injoignable",
-    "oidc_config_error": "Configuration de la connexion Microsoft fautive",
-    "oidc_token_invalid": "Jeton de connexion Microsoft refusé",
-    "oidc_identity_mismatch": "Activation avec un autre compte Microsoft",
-    "admin_blocklist_added": "Adresse ou domaine bloqué",
-    "admin_blocklist_removed": "Adresse ou domaine débloqué",
-    "password_reset_cancelled": "Lien de réinitialisation annulé par l'agent (« pas à l'origine de la demande »)",
-    "admin_mail_requeued_all": "Tous les e-mails en attente et en échec renvoyés",
-    "admin_blocklist_imported": "Domaines bloqués par import d'un fichier",
-    "admin_blocklist_import_removed": "Import de domaines débloqués (adresses bloquées)",
-    "admin_blocklist_held_added": "Domaines mis de côté lors d'un import, bloqués après vérification",
-    "public_booking_blocked": "Réservation en ligne refusée (adresse bloquée)",
-    "personal_move_blocked": "Déplacement par la famille refusé (adresse bloquée)",
-    "staff_bulk_cancel": "Annulation en masse",
-    "staff_bulk_cancel_failed": "Annulation en masse interrompue",
-    # Données personnelles (RGPD) : administration/views_rgpd.py et commande erase_personal_data
-    "erase_personal_data": "Effacement de données personnelles à la demande",
-    "privacy_access_extract": "Extrait des données d'une personne (droit d'accès)",
-    "privacy_mfa_failed": "Code refusé avant une opération sensible (données personnelles, export, droits, comptes)",
-    "access_log_exported": "Export du journal des consultations",
-    "privacy_erasure_conflict": "Effacement refusé (situation changée depuis l'aperçu)",
-    "privacy_family_request_handled": "Demande d'une famille marquée comme traitée",
-    # Sécurité des comptes : codes de secours, inactivité, appareil reconnu, clé TOTP
-    "recovery_code_used": "Code de secours utilisé",
-    "recovery_codes_generated": "Codes de secours générés",
-    "recovery_codes_shown": "Codes de secours affichés à l'agent",
-    "session_expired": "Session terminée automatiquement",
-    "session_limit_closed": "Session la plus ancienne fermée (limite de sessions simultanées)",
-    "session_closed": "Session fermée par l'agent (page « Mes sessions »)",
-    "trusted_device_bypass": "Connexion depuis un appareil reconnu malgré le blocage du compte",
-    "device_locked": "Appareil reconnu suspendu (trop d'essais)",
-    "totp_key_rotated": "Secrets de double authentification rechiffrés (nouvelle clé)",
-    # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py)
-    "personal_confirm": "Réservation confirmée par la famille",
-    "public_confirmation_resent": "Demande de confirmation renvoyée",
-    "booking_confirmation_expired": "Réservations non confirmées annulées",
-    "booking_confirmation_extended": "Réservations en attente : nouvelle échéance après une restauration",
-    # Parcours des familles : page « merci » et lien personnel
-    "public_email_corrected": "Adresse e-mail corrigée par la famille (page de réservation)",
-    "personal_rebook": "Réservation refaite par la famille après le délai de confirmation",
-    "personal_rebook_elsewhere": (
-        "Autre créneau choisi par la famille après un remplacement par un élève prioritaire "
-        "ou une demande prioritaire non aboutie"
-    ),
-    "personal_other_booking": "Page d'un autre rendez-vous envoyée (lien personnel) : rien n'a été modifié",
-    # Audit ux-agents#2 : tous les autres événements écrits par le code. Sans libellé, le journal montrait le code
-    # informatique (« export_all », « staff_action_refused »…). Le test test_admin_journal_libelles relève dans le
-    # code chaque type passé au journal et exige un libellé ici.
-    "export_all": "Export complet des données téléchargé",
-    "export_all_refused": "Export complet des données refusé (droit «\u00a0Toutes les coordonnées\u00a0» manquant)",
-    "reports_access_denied": "Accès refusé aux rapports",
-    "report_saved": "Rapport enregistré",
-    "report_updated": "Rapport modifié",
-    "report_deleted": "Rapport supprimé",
-    "purge_data": "Purge automatique des anciennes données",
-    "email_failed": "E-mail en échec (abandonné après plusieurs essais)",
-    "mail_queue_neutralized": "E-mails en attente annulés après une restauration",
-    "staff_action_refused": "Action refusée à un agent (droits insuffisants)",
-    "staff_booking_refused": "Accès refusé à un rendez-vous (hors de ses agendas)",
-    "staff_rate_limited": "Espace agents : trop d'actions en peu de temps",
-    "staff_booking_created": "Rendez-vous saisi par un agent",
-    "staff_booking_updated": "Rendez-vous modifié par un agent",
-    "staff_booking_moved": "Rendez-vous déplacé par un agent",
-    # Durée d'un rendez-vous changée depuis l'agenda (staff/agenda_moves.py, version 0.6.1).
-    "staff_booking_duration_changed": "Durée d'un rendez-vous changée par un agent",
-    "staff_booking_cancelled": "Rendez-vous annulé par un agent",
-    "staff_booking_attendance": "Présence notée par un agent",
-    "staff_link_revoked": "Lien personnel d'une famille révoqué par un agent",
-    "staff_notifications_updated": "Notifications d'un professeur modifiées (par lui-même)",
-    # « Personnaliser mon agenda » (staff/personnaliser.py) : affichage propre à l'agent, aucun autre compte touché.
-    "staff_agenda_display_saved": "Affichage de son agenda personnalisé (par l'agent lui-même)",
-    "staff_agenda_display_reset": "Affichage de son agenda remis à l'origine (par l'agent lui-même)",
-    # Créneaux personnels de l'agenda (staff/personnels.py, core/services/personal.py)
-    "staff_personal_slot_added": "Créneau personnel ajouté dans un agenda",
-    "staff_personal_slot_updated": "Créneau personnel modifié",
-    "staff_personal_slot_deleted": "Créneau personnel supprimé",
-    "staff_personal_slot_refused": "Accès refusé à un créneau personnel (hors de ses agendas)",
-    # Catégories de l'agenda, couleur propre et rappel d'un élément (staff/categories.py)
-    "staff_category_added": "Catégorie de l'agenda ajoutée",
-    "staff_category_updated": "Catégorie de l'agenda modifiée",
-    "staff_category_deleted": "Catégorie de l'agenda supprimée",
-    "staff_item_look_saved": "Catégorie, couleur ou rappel d'un élément de l'agenda enregistré",
-    "availability_refused": "Accès refusé aux disponibilités",
-    "availability_rate_limited": "Disponibilités : trop de modifications en peu de temps",
-    "availability_duration_changed": "Durée des rendez-vous d'un professeur modifiée",
-    "availability_weekly_added": "Horaires habituels ajoutés",
-    "availability_weekly_updated": "Horaires habituels modifiés",
-    "availability_weekly_deleted": "Horaires habituels supprimés",
-    "availability_open_added": "Créneaux ponctuels ou prioritaires ajoutés",
-    "availability_open_updated": "Créneaux ponctuels ou prioritaires modifiés",
-    "availability_open_deleted": "Créneaux ponctuels ou prioritaires supprimés",
-    "availability_closure_created": "Fermeture ajoutée",
-    "availability_closure_deleted": "Fermeture supprimée",
-    # Fermeture déplacée ou étirée depuis l'agenda (staff/agenda_moves.py) : aucun rendez-vous annulé.
-    "availability_closure_updated": "Fermeture déplacée ou changée de durée",
-    # Rouvrir un créneau dans une fermeture, depuis l'agenda (views_availability.closure_reopen).
-    "availability_closure_reopened": "Créneau rouvert dans une fermeture",
-    "public_rate_limited": "Réservation en ligne : limite de débit atteinte",
-    "public_honeypot": "Réservation en ligne refusée (envoi automatique d'un robot)",
-    "public_antirobot_failed": "Réservation en ligne refusée (vérification anti-robot non faite)",
-    "public_origin_refused": "Réservation en ligne refusée (formulaire envoyé depuis un autre site)",
-    "admin_user_deleted": "Compte supprimé (jamais utilisé)",
-    # Suppression définitive d'un compte désactivé (administration, views_accounts_delete.user_delete).
-    "admin_account_deleted": "Compte supprimé",
-    "mfa_phone_changed": "Téléphone de double authentification changé par l'agent",
-    # Ancien lien avec Outlook (retiré en version 0.7.0-rc2 : plus aucun nouvel événement de ces types). Libellés
-    # gardés pour que les anciens événements restent lisibles. Jamais l'adresse elle-même.
-    "outlook_feed_created": "Adresse d'abonnement d'agenda créée",
-    "outlook_feed_renewed": "Adresse d'abonnement d'agenda changée (l'ancienne ne fonctionne plus)",
-    "outlook_feed_revoked": "Lien avec Outlook coupé (l'adresse d'abonnement ne fonctionne plus)",
-    "outlook_feed_updated": "Contenu de l'abonnement d'agenda modifié",
-    "calendar_feed_rate_limited": "Abonnement d'agenda : trop de lectures en peu de temps",
-}
-
 # Libellés propres à un événement, quand la même clé n'a pas le même sens ailleurs (« bookings » vaut « rendez-vous
 # anonymisés » pour la purge, « rendez-vous » pour un effacement à la demande).
 EVENT_DETAIL_LABELS = {
+    # Adresse IP qui atteint la limite des échecs de connexion (accounts/ip_limits.py, constat d'audit AUT-03).
+    "ip_limit_reached": {"limit": "Limite des échecs", "window": "Fenêtre (secondes)"},
     # Déplacement fait avec la case « Prévenir la famille » décochée (valeur « non »).
     "staff_booking_moved": {
         "family_notified": "Famille prévenue par e-mail",
@@ -233,7 +62,7 @@ EVENT_DETAIL_LABELS = {
     },
     "purge_data": {
         "bookings": "Rendez-vous anonymisés",
-        "events": "Lignes d'historique effacées",
+        "events": "Lignes d'historique réduites ou effacées",
         "links": "Liens personnels supprimés",
         "family_emails": "E-mails aux familles supprimés",
         "security_events": "Entrées du journal de sécurité supprimées",
@@ -243,8 +72,35 @@ EVENT_DETAIL_LABELS = {
         "access_logs": "Entrées du journal des consultations supprimées",
         "blocked_addresses": "Adresses débloquées",
         "personal_slots": "Créneaux personnels de l'agenda supprimés",
+        "exceptions": "Fermetures et créneaux ponctuels supprimés",
+        "held_for_requests": "Rendez-vous gardés (demande de la famille en attente)",
+        "reinforced": "Anciennes anonymisations reprises (référence, dates, historique)",
     },
     "mail_queue_neutralized": {"count": "E-mails annulés"},
+    "personal_links_reissued": {
+        "new_link_emails": "Rendez-vous confirmés : nouveau lien envoyé",
+        "confirmation_requests": "Réservations en attente : nouvelle demande de confirmation",
+        "without_email": "Liens réémis sans adresse e-mail (rien envoyé)",
+        "revoked_by_staff": "Rendez-vous au lien révoqué par un agent (laissés tels quels)",
+        "already_reissued": "Rendez-vous déjà servis avant une reprise (laissés tels quels)",
+        "changed_meanwhile": "Rendez-vous changés pendant l'opération (laissés tels quels)",
+        "other_links_revoked": "Rendez-vous passés ou annulés : lien révoqué sans envoi",
+        "failed": "Rendez-vous en échec",
+    },
+    "security_log_exported": {
+        "kind": "Type d'événement",
+        "account": "Compte",
+        "ip": "Adresse IP",
+        "from_day": "Du",
+        "to_day": "Au",
+    },
+    "login_alert_seen": {
+        "window_start": "Échecs comptés depuis",
+        "failures": "Échecs de connexion",
+        "accounts": "Comptes visés",
+        "addresses": "Adresses IP",
+        "unknown": "Essais sur des adresses inconnues",
+    },
     # « Retirer de la réservation » / « Remettre dans la réservation » (nom 11) ; « Retirer du formulaire » (nom 13).
     "admin_teacher_activation": {"active": "Réservation ouverte"},
     "admin_list_item_activation": {"active": "Proposé dans le formulaire"},
@@ -302,6 +158,11 @@ NESTED_LABELS = {
 
 DETAIL_LABELS = {
     "by": "Par",
+    # Chantier 9 (constats d'audit AUT-10 et DRO-02).
+    "hours": "Durée (heures)",
+    "until": "Jusqu'au",
+    "email_changed_at": "Adresse changée le",
+    "email_changed_by": "Adresse changée par (numéro du compte)",
     "changes": "Changements",
     "path": "Adresse demandée",
     "profile": "Profil",
@@ -318,6 +179,8 @@ DETAIL_LABELS = {
     "mail_kind": "Type d'e-mail",
     "direction": "Sens",
     "reason": "Raison",
+    "migration": "Mise à jour",
+    "account": "Compte n°",
     "scope": "Zone",
     "booking": "Rendez-vous n°",
     "all_teachers": "Tous les agendas",
@@ -400,6 +263,14 @@ DETAIL_LABELS = {
     "starts_at": "Début",
     "ends_at": "Fin",
     "cancel_bookings": "Rendez-vous annulés avec",
+    # Fermeture de l'établissement (MET-02) et refus définitif d'un e-mail (MET-04).
+    "periods": "Périodes fermées",
+    "created": "Fermetures ajoutées",
+    "already_closed": "Fermetures déjà en place gardées",
+    "school_closure": "Fermeture de l'établissement",
+    "deleted": "Fermetures retirées",
+    "shortened": "Fermetures commencées arrêtées maintenant",
+    "permanent": "Refus définitif du serveur",
     "new_link_sent": "Nouveau lien envoyé",
     "previous": "Ancien rendez-vous n°",
     "reminders": "Rappels marqués comme traités",
@@ -616,8 +487,10 @@ FIELD_LABELS = {
     "booking_horizon_days": "Horizon de réservation (jours)",
     "max_active_bookings_per_email": "Rendez-vous à venir par e-mail",
     "family_cutoff_hours": "Délai limite famille (heures)",
+    "booking_min_notice_hours": "Délai minimal avant un rendez-vous réservé en ligne (heures)",
     "reminder_hours": "Rappel (heures)",
     "retention_months": "Conservation des données (mois)",
+    "personal_link_days": "Validité du lien personnel après le rendez-vous (jours)",
     "log_retention_months": "Conservation des journaux (mois)",
     "access_log_retention_months": "Conservation du journal des consultations (mois)",
     "privacy_notice": "Mentions RGPD",
@@ -635,6 +508,11 @@ FIELD_LABELS = {
     "accessibility_results": "Résultats de l'audit d'accessibilité",
     "accessibility_schema_url": "Schéma pluriannuel d'accessibilité",
     "accessibility_plan_url": "Plan d'action d'accessibilité",
+    "accessibility_auditor": "Auditeurs de l'accessibilité",
+    "accessibility_non_compliant": "Contenus non accessibles",
+    "accessibility_test_environment": "Environnement de test de l'accessibilité",
+    "accessibility_tools": "Outils d'évaluation de l'accessibilité",
+    "accessibility_pages": "Pages vérifiées (accessibilité)",
     "auth_source": "Mode de connexion",
     "external_id": "Identifiant dans l'annuaire",
     "priority_replace_hours": "Délai de remplacement proposé (heures)",
@@ -771,7 +649,7 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
         elif key == "source" and value == "import":
             # Domaines bloqués par l'import d'un fichier (liste de blocage).
             lines.append(f"Origine{NBSP}: import d'un fichier")
-        elif key == "source" and value in ("createadmin", "contact"):
+        elif key == "source" and value in ("createadmin", "contact", "resetmfa", "serveur"):
             # Premier administrateur créé, coordonnées du conservatoire enregistrées (assistant d'installation) : en
             # ligne de commande sur le serveur.
             lines.append(f"Origine{NBSP}: commande lancée sur le serveur")
@@ -783,24 +661,58 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
     return lines
 
 
-@administrator_required  # version 1.4.2 : pas pour le DPO (choix du propriétaire)
-@require_safe
-def security_log(request):
-    choices = sorted(((kind, event_label(kind)) for kind in security_kinds()), key=lambda choice: choice[1].lower())
-    form = SecurityFilterForm(request.GET, kind_choices=choices)
-    kind = form.cleaned_data["kind"] if form.is_valid() else ""
-    events = SecurityEvent.objects.select_related("user")
-    if kind:
-        events = events.filter(kind=kind)
-    events = list(events.order_by("-at", "-pk")[:SECURITY_LOG_SIZE])
+def kind_choices():
+    """Types d'événements présents dans le journal, par ordre alphabétique de leur libellé."""
+    return sorted(((kind, event_label(kind)) for kind in security_kinds()), key=lambda choice: choice[1].lower())
 
-    # Les noms des agents cités dans « by » (un seul accès à la base pour toute la page).
+
+def filtered_events(form):
+    """Événements retenus par les filtres (du plus récent au plus ancien) ; aucun si les filtres sont invalides."""
+    events = SecurityEvent.objects.select_related("user")
+    if not form.is_valid():
+        return events.none()
+    data = form.cleaned_data
+    if data["kind"] == LOGIN_FAILURES_CHOICE:
+        # Les mêmes échecs que ceux de l'alerte de « À traiter » (sans les pannes : core.login_alerts.SYSTEM_REASONS).
+        events = events.filter(pk__in=login_alerts.failures().values("pk"))
+    elif data["kind"]:
+        events = events.filter(kind=data["kind"])
+    deleted = form.deleted_account()
+    if deleted:
+        # Compte supprimé : ses événements, sous le nom et l'adresse recopiés à la suppression, et ce qu'il a fait sur
+        # d'autres comptes (auteur recopié dans by_name : seul le nom est gardé, un homonyme supprimé s'y mêlerait).
+        events = events.filter(
+            Q(user__isnull=True, user_name=deleted[0], user_email=deleted[1]) | Q(by_name=deleted[0])
+        )
+    elif data["compte"]:
+        pk = int(data["compte"])
+        events = events.filter(Q(user_id=pk) | Q(detail__by=pk))
+    if data["ip"]:
+        events = events.filter(ip=data["ip"])
+    if data["du"]:
+        events = events.filter(at__gte=timeutils.day_bounds(data["du"])[0])
+    if data["au"]:
+        events = events.filter(at__lt=timeutils.day_bounds(data["au"])[1])
+    return events.order_by("-at", "-pk")
+
+
+def agent_names_for(events):
+    """Noms des agents cités dans « by » (un seul accès à la base pour toute la liste)."""
     author_ids = {
         event.detail["by"]
         for event in events
         if isinstance(event.detail, dict) and isinstance(event.detail.get("by"), int)
     }
-    agent_names = dict(StaffUser.objects.filter(pk__in=author_ids).values_list("pk", "full_name"))
+    return dict(StaffUser.objects.filter(pk__in=author_ids).values_list("pk", "full_name"))
+
+
+@administrator_required  # version 1.4.2 : pas pour le DPO (choix du propriétaire)
+@require_safe
+def security_log(request):
+    form = SecurityFilterForm(request.GET, kind_choices=kind_choices())
+    page_obj = Paginator(filtered_events(form), SECURITY_LOG_SIZE).get_page(request.GET.get("page"))
+    events = list(page_obj)
+    agent_names = agent_names_for(events)
     rows = [
         {
             "event": event,
@@ -809,14 +721,106 @@ def security_log(request):
         }
         for event in events
     ]
+    params = request.GET.copy()
+    params.pop("page", None)
     return page(
         request,
         "administration/admin_security.html",
         "security",
         "Journal de sécurité",
-        f"Les {SECURITY_LOG_SIZE} derniers événements\u00a0: connexions, échecs, changements de droits et d'accès.",
+        "Connexions, échecs, changements de droits et d'accès, du plus récent au plus ancien.",
         filter_form=form,
         rows=rows,
+        page_obj=page_obj,
+        query=params.urlencode(),
+        filters=[(name, value) for name, value in params.items() if value],
         limit=SECURITY_LOG_SIZE,
-        filtered=bool(kind),
+        filtered=any(value for value in params.values()),
+        export_max=SECURITY_EXPORT_MAX_ROWS,
+        retention_months=SiteSettings.load().log_retention_months,
     )
+
+
+SECURITY_EXPORT_HEADER = ["Date et heure", "Événement", "Compte concerné", "E-mail du compte", "Adresse IP", "Détails"]
+# Au-delà, l'export est refusé : choisir une période plus courte (même limite que le journal des consultations).
+SECURITY_EXPORT_MAX_ROWS = 50_000
+# Au plus 10 exports par heure et par administrateur : le fichier contient des adresses IP et des noms d'agents.
+SECURITY_EXPORTS_PER_HOUR = 10
+
+
+@administrator_required  # comme la page : pas pour le DPO (chantier séparé)
+@require_POST
+def security_log_export(request):
+    """Export CSV du journal de sécurité, avec les filtres de la page (enquête après incident, constat EXP-10).
+
+    Le fichier contient des données personnelles (adresses IP des agents et des familles, noms et adresses e-mail des
+    agents, numéros de rendez-vous) : réservé aux administrateurs, en POST avec jeton CSRF (un lien ne peut rien
+    télécharger), borné en lignes et en nombre d'exports, jamais mis en cache, et noté dans le journal de sécurité
+    (« security_log_exported », avec les filtres et le nombre de lignes) comme l'export du journal des consultations.
+    Les cellules qui ressembleraient à une formule de tableur sont neutralisées (reports/csvutil.py)."""
+    form = SecurityFilterForm(request.POST, kind_choices=kind_choices())
+    back = reverse("administration:security")
+    if not form.is_valid():
+        messages.error(request, "Filtres invalides : corrigez-les sur la page avant d'exporter.")
+        return redirect(back)
+    query = {name: request.POST[name] for name in form.fields if request.POST.get(name)}
+    if query:
+        back = f"{back}?{urlencode(query)}"  # retour à la page, avec les mêmes filtres
+    # Limite avant le comptage : des demandes répétées ne relancent pas sans fin un comptage du journal entier.
+    if not security.allow(f"security-export:{request.user.pk}", SECURITY_EXPORTS_PER_HOUR, 3600):
+        messages.error(request, "Trop d'exports en peu de temps. Patientez avant de réessayer.")
+        return redirect(back)
+    events = filtered_events(form)
+    total = events.count()
+    if total > SECURITY_EXPORT_MAX_ROWS:
+        limit = f"{SECURITY_EXPORT_MAX_ROWS:,}".replace(",", NBSP)
+        messages.error(request, f"Plus de {limit}\u00a0événements\u00a0: choisissez une période plus courte.")
+        return redirect(back)
+    data = form.cleaned_data
+    # Compte filtré : son nom seulement (le détail est recopié dans le journal du système, envoyé au collecteur).
+    deleted = form.deleted_account()
+    if deleted:
+        account = deleted_account_label(deleted[0])
+    elif data["compte"]:
+        account = StaffUser.objects.filter(pk=int(data["compte"])).values_list("full_name", flat=True).first() or ""
+    else:
+        account = ""
+    filters = {
+        "kind": form.choice_label("kind"),
+        "account": account,
+        "ip": data["ip"] or "",
+        "from_day": data["du"].strftime("%d/%m/%Y") if data["du"] else "",
+        "to_day": data["au"].strftime("%d/%m/%Y") if data["au"] else "",
+    }
+    # Journal d'abord : même si la fabrication du fichier échouait, la demande reste tracée.
+    log(request, "security_log_exported", rows=total, **{key: value for key, value in filters.items() if value})
+    agent_names = dict(StaffUser.objects.values_list("pk", "full_name"))
+    rows = (
+        [
+            event.at,
+            event_label(event.kind),
+            event.account_label,
+            event.account_email,
+            event.ip or "",
+            " | ".join(detail_lines(event.detail, agent_names, event.kind, event.by_name)),
+        ]
+        for event in events.iterator(chunk_size=2000)
+    )
+    name = csvutil.file_name("rendevo-journal-securite", timeutils.local_today().isoformat())
+    return csvutil.csv_response(SECURITY_EXPORT_HEADER, rows, name)
+
+
+@administrator_required
+@require_POST
+def login_alert_seen(request, pk):
+    """« Marquer comme vu » l'alerte « échecs de connexion inhabituels » de l'onglet « À traiter » (constat EXP-10).
+
+    Le journal de sécurité garde qui l'a vue, quand, et les nombres affichés à ce moment-là."""
+    alert = get_object_or_404(LoginFailureAlert, pk=pk)
+    now = timeutils.now()
+    numbers = login_alerts.summary(alert, now)
+    if login_alerts.mark_seen(alert, now):
+        since = f"{timeutils.to_local(alert.window_start):%d/%m/%Y %H:%M}"
+        log(request, "login_alert_seen", window_start=since, **numbers)
+        messages.success(request, "Alerte marquée comme vue.")
+    return redirect(return_url(request, reverse("administration:home")))

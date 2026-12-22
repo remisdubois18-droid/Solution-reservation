@@ -71,6 +71,7 @@ from administration.views_accounts import (  # noqa: F401 (ancien chemin d'impor
     is_ldap_suspended,
     is_locked,
     ldap_link_refusal,
+    links_blocked_response,
     locked_filter,
     oidc_link_refusal,
     perimeter_text,
@@ -108,14 +109,22 @@ from administration.views_journal import (  # noqa: F401 (ancien chemin d'import
     MOMENT_KEYS,
     NESTED_LABELS,
     NESTED_ORDER,
+    SECURITY_EXPORT_HEADER,
+    SECURITY_EXPORT_MAX_ROWS,
+    SECURITY_EXPORTS_PER_HOUR,
     SOURCE_LABELS,
+    agent_names_for,
     author_label,
     detail_lines,
     detail_value,
     event_label,
+    filtered_events,
     format_value,
+    kind_choices,
+    login_alert_seen,
     opening_label,
     security_log,
+    security_log_export,
 )
 from administration.views_lists import (  # noqa: F401 (ancien chemin d'import)
     LIST_KINDS,
@@ -164,9 +173,27 @@ from administration.views_mail import (  # noqa: F401 (ancien chemin d'import)
     record_family_addresses,
     requeuable,
     requeue,
+    scope_filter,
+    scoped_mails,
     stale_hint,
     teacher_fix_url,
     todo_filter,
+)
+from administration.views_school_closure import (  # noqa: F401 (noms importables depuis views_admin)
+    SCHOOL_REFUSED,
+    can_close_school,
+    check_school_rights,
+    closure_form_page,
+    holidays_form,
+    holidays_form_page,
+    index_url,
+    periods_of,
+    preview_or_confirm,
+    preview_page,
+    school_closure_add,
+    school_closure_reopen,
+    school_closures,
+    school_holidays,
 )
 from administration.views_settings import (  # noqa: F401 (ancien chemin d'import)
     DATA_SPACE,
@@ -175,6 +202,7 @@ from administration.views_settings import (  # noqa: F401 (ancien chemin d'impor
     PRIVACY_SUBJECTS,
     RETIRED_SUBJECTS,
     SETTINGS_SPACE,
+    _accessibility_missing,
     _entry,
     _form_entry,
     _hours,
@@ -205,12 +233,14 @@ from administration.views_teachers import (  # noqa: F401 (ancien chemin d'impor
     link_existing_account,
     notification_block,
     own_durations_note,
+    refuse_if_limited,
     teacher_account_refusal,
     teacher_create,
     teacher_delete,
     teacher_edit,
     teacher_links,
     teacher_move,
+    teacher_or_404,
     teacher_order,
     teacher_outlook,
     teacher_toggle,
@@ -234,12 +264,16 @@ def home(request):
     L'adresse ne change pas (/gestion/administration/) : favoris, guides et liens des e-mails aux agents y mènent.
     Les dix tuiles qui recopiaient les onglets ont disparu ; « Que voulez-vous faire ? » a sa propre page."""
     items = todo.todo_items(request)
+    # Audit DES-04 : l'état vide proposait à tous « régler le site, ajouter un professeur ou aider un agent », même au
+    # DPO qui ne peut rien de cela. Il cite maintenant les premières tâches que les droits de l'agent permettent.
+    examples = [] if items else allowed_task_labels(request)[:3]
     return page(
         request,
         "administration/admin_home.html",
         "home",
         "À traiter",
         items=items,
+        task_examples=examples,
         todo_count=sum(item.points for item in items),  # même nombre que todo.todo_count, sans le recalculer
     )
 
@@ -264,6 +298,11 @@ def task_allowed(request, need):
     if need == "teacher_create":
         return access["teachers_admin_write"] and access["accounts_admin_write"]
     return bool(access.get(need, False))
+
+
+def allowed_task_labels(request):
+    """Libellés des tâches de « Que voulez-vous faire ? » que les droits de l'agent lui proposent, dans l'ordre."""
+    return [task.label for _title, items in task_groups(request) for task in items if task_allowed(request, task.need)]
 
 
 def task_groups(request):
@@ -459,7 +498,7 @@ def task_groups(request):
             [
                 Task(
                     label,
-                    reverse("administration:guide", kwargs={"name": name}),
+                    reverse("staff:guide", kwargs={"name": name}),
                     GUIDE_HINTS[name],
                 )
                 for name, (_filename, label) in views_guides.GUIDES.items()

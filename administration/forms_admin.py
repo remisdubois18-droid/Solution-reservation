@@ -9,6 +9,7 @@ Principes :
   uniquement par accounts.services : ce fichier ne parle jamais à l'annuaire lui-même.
 """
 
+import datetime as dt
 import hashlib
 import re
 
@@ -19,7 +20,7 @@ from django.db.models import Max
 from django.utils.html import format_html
 
 from accounts import services as account_services
-from core import permissions
+from core import permissions, security
 from core.forms import AccessibleFormMixin
 from core.instruments import comparable_label, same_label
 from core.models import OutboundEmail, Profile, SecurityEvent, SiteSettings, StaffUser, Teacher
@@ -484,6 +485,10 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
             if self.instance.pk is None and self.initial.get("profile") not in allowed:
                 self.initial["profile"] = next(iter(allowed), None)
         self.fields["teacher"].more_help = TEACHER_MORE_HELP
+        # Audit UTI-03 : le professeur associé est obligatoire avec un profil « Le sien » ; « (facultatif) » disparaît
+        # alors du libellé (admin.js le suit quand le profil change).
+        self.fields["teacher"].optional_unless_role = Role.PROFESSOR
+        self.fields["teacher"].hide_optional = self.current_role() == Role.PROFESSOR
         self._describe_all_teachers()
         # Entrée de l'annuaire trouvée par clean() à la création d'un compte de l'annuaire (sinon None).
         self.directory_entry = None
@@ -594,6 +599,8 @@ class AccountForm(AccessibleFormMixin, forms.ModelForm):
 
         # Cohérence entre le profil et les autres champs.
         if role == Role.PROFESSOR and not teacher and "teacher" not in self.errors:
+            # Audit UTI-03 : un professeur qui n'existe pas encore n'est pas dans la liste. Le gabarit montre, sous le
+            # champ, où le créer (création d'un compte, avec les droits) ; le message reste neutre.
             self.add_error(
                 "teacher",
                 f"Un compte avec le profil «{NBSP}{profile.name}{NBSP}» doit être associé à un professeur\u00a0: "
@@ -1275,10 +1282,11 @@ SETTINGS_SUBJECTS = (
         "reservation",
         "reglages",
         "Réservation et rappels",
-        "Jusqu'à quand les familles réservent et modifient, confirmation par e-mail, rappel avant le rendez-vous, "
-        "délai des créneaux prioritaires.",
+        "Jusqu'à quand les familles réservent et modifient, délai minimal avant un rendez-vous, confirmation par "
+        "e-mail, rappel avant le rendez-vous, délai des créneaux prioritaires.",
         [
             "booking_horizon_days",
+            "booking_min_notice_hours",
             "family_cutoff_hours",
             "max_active_bookings_per_email",
             # Confirmation par e-mail (désactivée par défaut) : le professeur n'est prévenu qu'à la confirmation.
@@ -1313,6 +1321,11 @@ SETTINGS_SUBJECTS = (
             "accessibility_status",
             "accessibility_date",
             "accessibility_results",
+            "accessibility_auditor",
+            "accessibility_non_compliant",
+            "accessibility_test_environment",
+            "accessibility_tools",
+            "accessibility_pages",
             "accessibility_schema_url",
             "accessibility_plan_url",
         ],
@@ -1326,7 +1339,13 @@ SETTINGS_SUBJECTS = (
         "donnees",
         "Conservation des données",
         "Combien de temps garder les données personnelles, les journaux et les adresses bloquées.",
-        ["retention_months", "log_retention_months", "access_log_retention_months", "blocklist_retention_months"],
+        [
+            "retention_months",
+            "personal_link_days",
+            "log_retention_months",
+            "access_log_retention_months",
+            "blocklist_retention_months",
+        ],
         lead=(
             "Les durées sont appliquées chaque nuit. Ne les changez qu'avec l'accord du délégué à la protection des "
             "données."
@@ -1368,6 +1387,16 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         max_value=730,
         help_text="Indiquez jusqu'à combien de jours à l'avance une famille peut réserver (de 1 à 730).",
     )
+    booking_min_notice_hours = forms.IntegerField(
+        label="Délai minimal avant un rendez-vous réservé en ligne (heures)",
+        min_value=0,
+        max_value=720,
+        required=False,
+        help_text=(
+            "Une famille ne peut pas réserver en ligne un rendez-vous qui commence dans moins de N heures "
+            "(0 ou laissé vide\u00a0: aucun délai)."
+        ),
+    )
     max_active_bookings_per_email = forms.IntegerField(
         label="Rendez-vous à venir par adresse e-mail",
         min_value=0,
@@ -1406,6 +1435,16 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         max_value=120,
         help_text=(
             "Durée, après le rendez-vous, pendant laquelle les noms, e-mails et téléphones sont gardés (de 1 à 120)."
+        ),
+    )
+    personal_link_days = forms.IntegerField(
+        label="Validité du lien personnel après le rendez-vous (jours)",
+        min_value=1,
+        max_value=3660,
+        required=False,
+        help_text=(
+            "Le lien envoyé à la famille ne s'ouvre plus N jours après la fin du rendez-vous, de 1 à 3660 (laissé "
+            "vide : jusqu'à l'effacement des données)."
         ),
     )
     log_retention_months = forms.IntegerField(
@@ -1501,7 +1540,10 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         required=False,
         max_length=500,
         assume_scheme="https",
-        help_text="Page où est publié le plan d'action de l'année, si elle est différente de la précédente.",
+        help_text=(
+            "Page où est publié le plan d'action de l'année. S'il est publié sur la même page que le schéma, "
+            "indiquez la même adresse. Laissez vide tant qu'il n'est pas publié."
+        ),
         widget=forms.URLInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
         error_messages={"invalid": "Saisissez une adresse de page web, par exemple https://www.ville.fr/accessibilite."},
     )
@@ -1517,6 +1559,10 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
 
     # Explications longues, derrière « En savoir plus » (la phrase d'aide du champ dit seulement quoi faire).
     MORE_HELP = {
+        "booking_min_notice_hours": (
+            "Les créneaux trop proches ne sont plus proposés aux familles, ni sur le site public ni par leur lien "
+            "personnel (déplacement). Un agent peut toujours saisir un rendez-vous dans ce délai depuis l'agenda."
+        ),
         "contact_email": (
             "Proposée aux familles pour toute question, et quand elles ne peuvent pas réserver ou modifier leur "
             "rendez-vous en ligne (aucun professeur ou aucun créneau proposé, réservation refusée, délai dépassé)."
@@ -1550,6 +1596,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "Passé ce délai, ils sont effacés\u00a0; les statistiques anonymes restent disponibles. À valider avec "
             "le délégué à la protection des données."
         ),
+        "personal_link_days": (
+            "Au-delà, la famille ne voit plus son rendez-vous en ligne et passe par le conservatoire, ou par le "
+            "délégué à la protection des données, pour exercer ses droits. À valider avec le délégué à la protection "
+            "des données."
+        ),
         "access_log_retention_months": (
             "Ce journal garde la trace des agents qui ont consulté les coordonnées des familles. À valider avec le "
             "délégué à la protection des données."
@@ -1571,6 +1622,18 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         "accessibility_results": (
             "Séparez les paragraphes par une ligne vide. Laissé vide, la page indique qu'aucun audit d'accessibilité "
             "n'a encore été fait."
+        ),
+        "accessibility_auditor": (
+            "Affiché sur la page «\u00a0Accessibilité\u00a0» en tête des résultats («\u00a0L'audit de conformité "
+            "réalisé par …\u00a0»)."
+        ),
+        "accessibility_non_compliant": (
+            "Séparez les parties par une ligne vide. Laissé vide, la rubrique n'est pas affichée sur la page "
+            "«\u00a0Accessibilité\u00a0». Inutile pour un site totalement conforme."
+        ),
+        "accessibility_test_environment": (
+            "Ces mentions (environnement de test, outils, pages vérifiées) sont demandées par le modèle de "
+            "déclaration du RGAA 4.1, dans la partie «\u00a0Établissement de cette déclaration\u00a0»."
         ),
         "privacy_notice": (
             "Ce texte s'affiche sur la page «\u00a0Confidentialité\u00a0» et depuis le formulaire de réservation."
@@ -1608,6 +1671,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "contact_email",
             "contact_phone",
             "booking_horizon_days",
+            "booking_min_notice_hours",
             "max_active_bookings_per_email",
             "family_cutoff_hours",
             "reminder_hours",
@@ -1630,6 +1694,12 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "accessibility_schema_url",
             "accessibility_plan_url",
             "priority_replace_hours",
+            "accessibility_auditor",
+            "accessibility_non_compliant",
+            "accessibility_test_environment",
+            "accessibility_tools",
+            "accessibility_pages",
+            "personal_link_days",
         ]
         labels = {
             "organization_name": "Nom de l'établissement",
@@ -1641,7 +1711,12 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "notification_domains": "Domaines autorisés pour les adresses de notification des professeurs",
             "controller_name": "Responsable du traitement",
             "dpo_contact": "Contact du délégué à la protection des données",
-            "accessibility_results": "Résultats de l'audit et contenus non accessibles",
+            "accessibility_results": "Résultats de l'audit d'accessibilité",
+            "accessibility_auditor": "Auditeurs (personnes ou organisme)",
+            "accessibility_non_compliant": "Contenus non accessibles",
+            "accessibility_test_environment": "Environnement de test",
+            "accessibility_tools": "Outils utilisés pour évaluer l'accessibilité",
+            "accessibility_pages": "Pages vérifiées",
         }
         help_texts = {
             "organization_name": (
@@ -1674,7 +1749,20 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
                 "«\u00a0Confidentialité\u00a0», même avec vos propres mentions."
             ),
             "accessibility_results": (
-                "Après un audit\u00a0: taux de conformité, liste des contenus non accessibles et dérogations."
+                "Après un audit\u00a0: taux de conformité (par exemple «\u00a0X\u00a0% des critères du RGAA "
+                "version 4.1 sont respectés\u00a0»)."
+            ),
+            "accessibility_auditor": "Nom des personnes ou de l'organisme qui ont réalisé l'audit d'accessibilité.",
+            "accessibility_non_compliant": (
+                "Tels que le rapport d'audit d'accessibilité les donne\u00a0: non-conformités, dérogations pour "
+                "charge disproportionnée, contenus non soumis à l'obligation d'accessibilité."
+            ),
+            "accessibility_test_environment": (
+                "Navigateurs et aides techniques utilisés, tels que le rapport d'audit d'accessibilité les donne."
+            ),
+            "accessibility_tools": "Outils utilisés, tels que le rapport d'audit d'accessibilité les donne.",
+            "accessibility_pages": (
+                "Une page par ligne, nom et adresse, telles que le rapport d'audit d'accessibilité les donne."
             ),
         }
         widgets = {
@@ -1694,6 +1782,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             ),
             "dpo_contact": forms.TextInput(attrs={"autocomplete": "off"}),
             "accessibility_results": forms.Textarea(attrs={"rows": 6}),
+            "accessibility_auditor": forms.TextInput(attrs={"autocomplete": "off"}),
+            "accessibility_non_compliant": forms.Textarea(attrs={"rows": 8}),
+            "accessibility_test_environment": forms.Textarea(attrs={"rows": 4}),
+            "accessibility_tools": forms.Textarea(attrs={"rows": 4}),
+            "accessibility_pages": forms.Textarea(attrs={"rows": 6}),
         }
         error_messages = {
             "organization_name": {"required": "Indiquez le nom de l'établissement."},
@@ -1720,6 +1813,10 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             ("embed_allowed_origins", 2000),
             ("notification_domains", 2000),
             ("accessibility_results", 20000),
+            ("accessibility_non_compliant", 20000),
+            ("accessibility_test_environment", 5000),
+            ("accessibility_tools", 5000),
+            ("accessibility_pages", 10000),
         ):
             if name in self.fields:
                 self.fields[name].validators.append(MaxLengthValidator(limit))
@@ -1731,6 +1828,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
     def changes(self):
         """Réglages de ce formulaire modifiés par l'enregistrement : {champ: {"old": …, "new": …}} (après save)."""
         return snapshot_changes(self.before, settings_snapshot(self.instance, self.tracked), self.tracked)
+
+    def clean_booking_min_notice_hours(self):
+        """Champ laissé vide : aucun délai (0), le comportement d'avant ce réglage."""
+        value = self.cleaned_data.get("booking_min_notice_hours")
+        return 0 if value is None else value
 
     def clean_access_log_retention_months(self):
         """Champ laissé vide : la valeur par défaut (12 mois), et non une conservation illimitée."""
@@ -1788,6 +1890,21 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
     def clean_accessibility_results(self):
         return self.cleaned_data["accessibility_results"].strip()
 
+    def clean_accessibility_auditor(self):
+        return " ".join(self.cleaned_data["accessibility_auditor"].split())
+
+    def clean_accessibility_non_compliant(self):
+        return self.cleaned_data["accessibility_non_compliant"].strip()
+
+    def clean_accessibility_test_environment(self):
+        return self.cleaned_data["accessibility_test_environment"].strip()
+
+    def clean_accessibility_tools(self):
+        return self.cleaned_data["accessibility_tools"].strip()
+
+    def clean_accessibility_pages(self):
+        return self.cleaned_data["accessibility_pages"].strip()
+
     def clean_notification_domains(self):
         """Un domaine par ligne : « montlucon.fr » ou « @montlucon.fr », accents permis ; doublons retirés.
 
@@ -1840,12 +1957,23 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         return "\n".join(origins)
 
 
+# Textes longs : le journal n'en garde que la longueur et une empreinte.
+SUMMARIZED_SETTINGS = (
+    "privacy_notice",
+    "accessibility_results",
+    "accessibility_non_compliant",
+    "accessibility_test_environment",
+    "accessibility_tools",
+    "accessibility_pages",
+)
+
+
 def settings_snapshot(site, fields=None):
     """Valeurs des réglages suivies dans le journal (les textes longs sont résumés). `fields` : ceux d'un sujet."""
     values = {}
     for field in fields if fields is not None else SiteSettingsForm.Meta.fields:
         value = getattr(site, field)
-        if field in ("privacy_notice", "accessibility_results"):
+        if field in SUMMARIZED_SETTINGS:
             fingerprint = hashlib.sha256(value.encode()).hexdigest()[:8]
             value = f"{len(value)} caractères (empreinte {fingerprint})"
         elif field == "accessibility_date":
@@ -1877,14 +2005,97 @@ class MailFilterForm(forms.Form):
     state = forms.ChoiceField(label="État", choices=STATES, required=False)
 
 
-class SecurityFilterForm(forms.Form):
-    """Filtre du journal de sécurité par type d'événement (formulaire GET)."""
+# Choix du filtre « Type d'événement » qui regroupe tous les échecs de connexion (core.login_alerts.FAILURE_KINDS).
+LOGIN_FAILURES_CHOICE = "echecs-connexion"
+# Bornes des dates des filtres : une date extrême (9999-12-31) ferait déborder le calcul de la fin de journée.
+SECURITY_LOG_FIRST_DAY = dt.date(2000, 1, 1)
+SECURITY_LOG_LAST_DAY = dt.date(2100, 12, 31)
+
+
+class SecurityFilterForm(AccessibleFormMixin, forms.Form):
+    """Filtres du journal de sécurité (formulaire GET ; repris par l'export CSV en POST).
+
+    Enquête après incident (constat d'audit EXP-10) : type d'événement, compte, adresse IP et période. Le compte
+    choisi retient les événements qui le concernent ET ceux qu'il a faits sur d'autres comptes (« by » du détail).
+    Comptes supprimés : leurs événements restent sous le nom recopié (SecurityEvent.user_name) ; valeur du choix :
+    une empreinte courte, pour ne pas mettre l'adresse dans l'adresse de la page (comme le journal des consultations).
+    Un type d'événement inconnu (lien ancien, type purgé) est ignoré, comme avant ; un autre filtre invalide n'affiche
+    rien, avec son message : une enquête ne doit pas lire « tout le journal » en croyant lire un extrait.
+    Adresse IPv6 : le journal n'en garde que le préfixe /64 (core.security._normalize) ; l'adresse saisie est ramenée
+    à ce préfixe.
+    """
 
     kind = forms.ChoiceField(label="Type d'événement", choices=[("", "Tous les types")], required=False)
+    compte = forms.ChoiceField(
+        label="Compte",
+        required=False,
+        help_text="Événements qui concernent ce compte ou faits par lui.",
+    )
+    ip = forms.GenericIPAddressField(
+        label="Adresse IP",
+        required=False,
+        unpack_ipv4=True,
+        error_messages={"invalid": "Saisissez une adresse IP complète (IPv4 ou IPv6)."},
+        help_text="IPv6\u00a0: le journal ne garde que le préfixe /64 de l'adresse.",
+    )
+    du = forms.DateField(label="Du", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
+    au = forms.DateField(label="Au", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
 
     def __init__(self, *args, kind_choices=(), **kwargs):
+        from administration.forms_rgpd import deleted_agent_choice, deleted_agent_key  # forms_rgpd importe ce module
+
         super().__init__(*args, **kwargs)
-        self.fields["kind"].choices = [("", "Tous les types")] + list(kind_choices)
+        self.fields["kind"].choices = (
+            [("", "Tous les types"), (LOGIN_FAILURES_CHOICE, "Tous les échecs de connexion (hors pannes)")]
+            + list(kind_choices)
+        )
+        kind = self.data.get("kind") if self.is_bound else ""
+        if kind and kind not in dict(self.fields["kind"].choices):
+            self.data = self.data.copy()
+            self.data["kind"] = ""
+        agents = StaffUser.objects.order_by("full_name", "pk").values_list("pk", "full_name", "email")
+        self.deleted_accounts = {
+            deleted_agent_key(name, email): (name, email)
+            for name, email in SecurityEvent.objects.filter(user__isnull=True)
+            .exclude(user_name="")
+            .order_by()
+            .values_list("user_name", "user_email")
+            .distinct()
+        }
+        deleted = sorted(self.deleted_accounts.items(), key=lambda item: (item[1][0].lower(), item[1][1]))
+        self.fields["compte"].choices = (
+            [("", "Tous les comptes")]
+            + [(str(pk), f"{name} ({email})") for pk, name, email in agents]
+            + [(key, deleted_agent_choice(name, email)) for key, (name, email) in deleted]
+        )
+
+    def deleted_account(self):
+        """(nom, adresse) du compte supprimé choisi, ou None."""
+        return self.deleted_accounts.get(self.cleaned_data.get("compte") or "")
+
+    def choice_label(self, name):
+        """Libellé du choix retenu dans un champ à liste (pour le journal de l'export), "" si aucun."""
+        value = self.cleaned_data.get(name) or ""
+        return dict(self.fields[name].choices).get(value, "") if value else ""
+
+    def clean_ip(self):
+        value = self.cleaned_data.get("ip") or ""
+        if not value:
+            return ""
+        normalized = security.normalize_ip(value)
+        if not normalized:
+            raise ValidationError("Saisissez une adresse IP complète (IPv4 ou IPv6).")
+        return normalized
+
+    def clean(self):
+        cleaned = super().clean()
+        for name in ("du", "au"):
+            day = cleaned.get(name)
+            if day and not SECURITY_LOG_FIRST_DAY <= day <= SECURITY_LOG_LAST_DAY:
+                self.add_error(name, "Choisissez une date entre l'an 2000 et l'an 2100.")
+        if cleaned.get("du") and cleaned.get("au") and cleaned["du"] > cleaned["au"]:
+            self.add_error("au", "La date de fin doit être après la date de début.")
+        return cleaned
 
 
 def security_kinds():

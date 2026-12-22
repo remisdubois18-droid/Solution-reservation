@@ -1,7 +1,7 @@
 {% extends "personal/base.html" %}
 {% block title %}Lien indisponible{% endblock %}
 {% comment %}
-Page affichée pour un lien inconnu, révoqué ou expiré : le même texte dans tous les cas,
+Page affichée pour un lien inconnu, désactivé (révoqué) ou expiré : le même texte dans tous les cas,
 pour ne rien révéler sur l'existence d'un rendez-vous.
 {% endcomment %}
 {% block content %}
@@ -11,10 +11,11 @@ pour ne rien révéler sur l'existence d'un rendez-vous.
       <div class="empty-icon">{% icon "block" %}</div>
       <h1>Ce lien n'est plus utilisable</h1>
       <p>
-        Ce lien personnel peut être expiré, révoqué ou incorrect. Vérifiez que vous avez copié l'adresse complète
-        reçue par e-mail.
+        Ce lien personnel peut être expiré, désactivé ou incorrect. Rouvrez le lien de votre e-mail, en entier (ou
+        copiez l'adresse complète).
       </p>
-      {% include "resco/_contact.html" with contact_lead="Si vous avez besoin d'aide" %}
+      <p><a href="{% url 'personal:resend_links' %}">Recevoir de nouveau mes liens</a></p>
+      {% include "resco/_contact.html" with contact_lead="Si cela ne marche toujours pas" %}
       <p><a class="button secondary" href="{% url 'public:home' %}">Consulter les disponibilités</a></p>
     </div>
   </section>

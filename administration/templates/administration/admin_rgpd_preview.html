@@ -72,7 +72,7 @@ Aperçu d'une demande RGPD (administration/views_rgpd.py) : ce qui sera effacé 
         {% if erasure_form.code %}{% include "administration/admin_field.html" with field=erasure_form.code %}{% endif %}
         <div class="button-row">
           <button class="button danger" type="submit">{% icon "trash" %} Effacer définitivement</button>
-          <a class="button secondary" href="{% url 'administration:rgpd' %}">Annuler</a>
+          <a class="button secondary" href="{% url 'administration:rgpd' %}">Revenir sans enregistrer</a>
         </div>
       </form>
 

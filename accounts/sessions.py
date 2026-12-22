@@ -173,7 +173,14 @@ def _still_open(session, user, entry, now, idle_limit):
     if str(data.get("_auth_user_id")) != str(user.pk):
         return False
     # Session invalidée par un changement de mot de passe (django.contrib.auth la refusera à sa prochaine requête).
-    if not constant_time_compare(str(data.get(HASH_SESSION_KEY, "")), user.get_session_auth_hash()):
+    # Comme django.contrib.auth (get_user), une empreinte faite avec une ancienne clé de SECRET_KEY_FALLBACKS reste
+    # valable : sans cela, pendant un changement de clé par prudence, la session serait oubliée ici (ni comptée dans
+    # la limite, ni visible dans « Mes sessions ») alors que Django l'accepte encore.
+    stored = str(data.get(HASH_SESSION_KEY, ""))
+    if not any(
+        constant_time_compare(stored, expected)
+        for expected in (user.get_session_auth_hash(), *user.get_session_auth_fallback_hash())
+    ):
         return False
     seconds = int(now.timestamp())
     login_at, last = data.get(SESSION_LOGIN_AT), data.get(SESSION_ACTIVITY)

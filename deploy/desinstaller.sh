@@ -11,10 +11,13 @@
 #   - la base PostgreSQL « resco » et son rôle : rendez-vous, familles, comptes des agents, journaux, e-mails… ;
 #   - l'application (/opt/resco), les commandes resco-* et l'utilisateur système « resco » ;
 #   - la configuration (/etc/resco : clés, mots de passe du relais d'envoi et du compte de service de l'annuaire) ;
-#   - les sauvegardes du serveur (/var/backups/resco), les journaux et dossiers de travail des mises à jour ;
+#   - les journaux et dossiers de travail des mises à jour ;
 #   - le site nginx « resco », ses fichiers (snippets, page de maintenance, refus des noms inconnus) et ses journaux ;
 #   - la ligne du contrôleur de l'annuaire écrite dans /etc/hosts par l'assistant.
 # Garde :
+#   - les sauvegardes du serveur (/var/backups/resco, passées à root) : ce sont les dernières copies des données sur
+#     ce serveur. Elles ne sont plus purgées automatiquement ; une réinstallation les reprend (et les purge de nouveau
+#     après leur durée). Pour les supprimer aussi : --supprimer-sauvegardes, avec une seconde confirmation ;
 #   - le certificat (/etc/ssl/resco, ou celui de Let's Encrypt), réutilisé par la réinstallation ; un certificat
 #     temporaire est supprimé (la réinstallation en crée un neuf) ;
 #   - la clé de confiance des livraisons signées (/etc/resco/signataires-autorises), si la DSI l'a installée ;
@@ -31,7 +34,11 @@
 #     (/root/resco-assistant-*.log, sans mot de passe).
 #
 # Options :
-#   --garder-sauvegardes     ne supprime pas /var/backups/resco
+#   --supprimer-sauvegardes  supprime AUSSI les sauvegardes du serveur (/var/backups/resco) : seconde confirmation
+#                            (taper « SUPPRIMER LES SAUVEGARDES »). Faire d'abord une copie hors du serveur
+#                            (resco-copie-hors-serveur --pour root) si les données doivent être gardées. Relancé
+#                            après une désinstallation, supprime les sauvegardes qui restent
+#   --garder-sauvegardes     ne supprime pas /var/backups/resco (c'est le comportement par défaut)
 #   --supprimer-certificat   supprime aussi le certificat (/etc/ssl/resco, et celui de Let's Encrypt pour ce site)
 #   --ne-rien-garder         n'écrit pas les réglages gardés (et supprime ceux qui existent), ni la clé de confiance
 #   --reglages-seulement F   NE SUPPRIME RIEN : écrit seulement dans F les réglages sans secret de l'installation en
@@ -60,12 +67,16 @@ HOSTS_FILE="${RESCO_HOSTS_FILE:-/etc/hosts}"
 NFT_FILE="${RESCO_NFT_FILE:-/etc/nftables.conf}"
 TIMESYNCD_FILE="${RESCO_TIMESYNCD_FILE:-/etc/systemd/timesyncd.conf.d/resco.conf}"
 APT_AUTO_FILE="${RESCO_APT_AUTO_FILE:-/etc/apt/apt.conf.d/20auto-upgrades}"
+# (Relance de l'application après les mises à jour des paquets : APT_RELANCE_FILE, scripts/lib/common.sh ; retirée
+# avec l'application.)
 MAJ_WORK="${RESCO_MAJ_WORK:-/var/lib/resco-mise-a-jour}"
 MAJ_LOG_DIR="${RESCO_MAJ_LOG_DIR:-/var/log/resco-mise-a-jour}"
 LIEUX_DES_KITS="${RESCO_LIEUX_DES_KITS:-/root /home}"
 SIGNATAIRES="$RESCO_ETC/signataires-autorises"
 # Marques écrites par deploy/assistant.sh (mêmes textes : le test le vérifie).
 HOSTS_MARK="# Rendevo : contrôleur de l'annuaire (deploy/assistant.sh)"
+# Seconde confirmation, exigée pour supprimer aussi les sauvegardes du serveur (constat EXP-11 de l'audit du 21/12/2026).
+CONFIRMATION_SAUVEGARDES="SUPPRIMER LES SAUVEGARDES"
 NFT_MARK="# Pare-feu écrit par deploy/assistant.sh (Rendevo)"
 
 usage() {
@@ -139,6 +150,27 @@ reseaux_supervision() {
             nginx_sante_allows "$NGINX_DIR/snippets/resco-locations.inc" 2>/dev/null || true
         fi
     } | grep -vxE '127\.0\.0\.1|::1' | awk '!vu[$0]++' | paste -sd, -
+}
+
+# echeance_sauvegardes : date (JJ/MM/AAAA) à laquelle la plus ancienne sauvegarde du serveur atteint la durée de
+# conservation annoncée aux familles (page « Confidentialité » : la plus longue des deux bornes d'âge de backup.sh, comme
+# core/retention.py, backup_days), ou rien. L'âge est lu dans le nom du fichier, comme le fait backup.sh. À lire AVANT
+# la suppression de resco.env. Sans l'application, plus rien ne purge les sauvegardes gardées : cette date dit avant
+# quand les supprimer si l'application n'est pas réinstallée.
+echeance_sauvegardes() {
+    local jours autres fichier plus_ancienne=""
+    jours="$(reglage RESCO_BACKUP_MAX_AGE_DAYS)"
+    [[ "$jours" =~ ^[0-9]{1,5}$ ]] && ((10#$jours > 0)) || jours="$(reglage RESCO_BACKUP_KEEP_DAILY)"
+    [[ "$jours" =~ ^[0-9]{1,5}$ ]] && ((10#$jours > 0)) || jours=35
+    autres="$(reglage RESCO_BACKUP_MAX_AGE_OTHER_DAYS)"
+    [[ "$autres" =~ ^[0-9]{1,5}$ ]] && ((10#$autres > 0)) || autres=35
+    if ((10#$autres > 10#$jours)); then jours="$autres"; fi
+    for fichier in "$RESCO_BACKUP_DIR"/resco-*Z-*.dump; do
+        [[ "$(basename "$fichier")" =~ ^resco-([0-9]{8})T[0-9]{6}Z- ]] || continue
+        if [[ -z "$plus_ancienne" || "${BASH_REMATCH[1]}" < "$plus_ancienne" ]]; then plus_ancienne="${BASH_REMATCH[1]}"; fi
+    done
+    [[ -n "$plus_ancienne" ]] || return 0
+    date -u -d "$plus_ancienne + $((10#$jours)) days" '+%d/%m/%Y' 2>/dev/null || true
 }
 
 # coordonnees_conservatoire BASE : « e-mail|téléphone » de contact du conservatoire (Paramètres), ou rien.
@@ -224,6 +256,12 @@ EOF
         if [[ "$contact" == *"|"* ]]; then
             printf 'CONTACT_TELEPHONE=%s\nCONTACT_EMAIL=%s\n' "${contact#*|}" "${contact%%|*}"
         fi
+        # Adresse publiée pour signaler une faille (/.well-known/security.txt, écrit par l'assistant) : proposée de
+        # nouveau, avec sa date de validité (redemandée si elle est passée).
+        if [[ -n "$(security_txt_champ Contact)" ]]; then
+            printf 'SIGNALEMENT_CONTACT=%s\nSIGNALEMENT_EXPIRATION=%s\n' "$(security_txt_champ Contact | sed 's/^mailto://')" \
+                "$(security_txt_champ Expires | cut -c1-10)"
+        fi
         # Réglages ajoutés à la main dans resco.env (nom de la collectivité, durées des sauvegardes…), sans secret.
         printf '\n# Réglages supplémentaires, recopiés tels quels dans /etc/resco/resco.env après la réinstallation :\n'
         for cle in $(grep -oE '^[[:space:]]*RESCO_[A-Z0-9_]+[[:space:]]*=' "$RESCO_ENV_FILE" 2>/dev/null |
@@ -262,7 +300,9 @@ reglages_en_place() {
 # Tout est dans main() : bash lit la fonction en entier avant de commencer, il peut donc supprimer /opt/resco même si
 # le script est lancé depuis /opt/resco/current/deploy/.
 main() {
-    local garder_sauvegardes=0 garder_reglages=1 reglages_seulement=""
+    # Les sauvegardes du serveur sont GARDÉES par défaut (constat EXP-11) : les supprimer demande une option explicite
+    # et une seconde confirmation.
+    local garder_sauvegardes=1 option_sauvegardes="" garder_reglages=1 reglages_seulement=""
     SUPPRIMER_CERTIFICAT=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
@@ -271,7 +311,14 @@ main() {
                 reglages_seulement="$2"
                 shift 2
                 ;;
-            --garder-sauvegardes) garder_sauvegardes=1; shift ;;
+            --garder-sauvegardes | --supprimer-sauvegardes)
+                if [[ -n "$option_sauvegardes" && "$option_sauvegardes" != "$1" ]]; then
+                    die "--garder-sauvegardes et --supprimer-sauvegardes ne vont pas ensemble : choisir l'une des deux."
+                fi
+                option_sauvegardes="$1"
+                if [[ "$1" == "--supprimer-sauvegardes" ]]; then garder_sauvegardes=0; else garder_sauvegardes=1; fi
+                shift
+                ;;
             --supprimer-certificat) SUPPRIMER_CERTIFICAT=1; shift ;;
             --ne-rien-garder) garder_reglages=0; shift ;;
             -h | --help | --aide) usage; exit 0 ;;
@@ -287,7 +334,7 @@ main() {
 
     # --- Ce qui est installé -----------------------------------------------------------------------------------
     local site base=0 base_distante="" db role rdv="?" agents="?" demandes="0" nb_sauvegardes=0 elements=() element
-    local site_nginx letsencrypt=0 temporaire=0
+    local site_nginx letsencrypt=0 temporaire=0 echeance=""
     site="$(nom_du_site)"
     db="$(reglage RESCO_DB_NAME)"
     db="${db:-resco}"
@@ -321,6 +368,7 @@ main() {
     fi
     if [[ -d "$RESCO_BACKUP_DIR" ]]; then
         nb_sauvegardes="$(find "$RESCO_BACKUP_DIR" -maxdepth 1 -type f -name 'resco-*.dump' | wc -l)"
+        echeance="$(echeance_sauvegardes)"
         if [[ "$garder_sauvegardes" == "0" ]]; then
             elements+=("Sauvegardes du serveur : $RESCO_BACKUP_DIR ($nb_sauvegardes copie(s), $(du -sh "$RESCO_BACKUP_DIR" | cut -f1))")
         fi
@@ -348,6 +396,9 @@ main() {
 
     if [[ ${#elements[@]} -eq 0 ]]; then
         log_info "Rien à désinstaller : Rendevo n'est pas (ou plus) installé sur ce serveur."
+        if [[ -d "$RESCO_BACKUP_DIR" ]]; then
+            log_info "Sauvegardes gardées : $RESCO_BACKUP_DIR ($nb_sauvegardes copie(s)) ; pour les supprimer : --supprimer-sauvegardes."
+        fi
         exit 0
     fi
 
@@ -361,7 +412,12 @@ main() {
     echo "  Gardé : le pare-feu, l'heure synchronisée, les mises à jour de sécurité, la durée du journal système et les" >&2
     echo "  paquets Debian (PostgreSQL, nginx, Python) : ils protègent le serveur, avec ou sans l'application." >&2
     if [[ "$garder_sauvegardes" == "1" && -d "$RESCO_BACKUP_DIR" ]]; then
-        echo "  Gardé (--garder-sauvegardes) : $RESCO_BACKUP_DIR ($nb_sauvegardes copie(s))." >&2
+        echo "  Gardé : les sauvegardes du serveur, $RESCO_BACKUP_DIR ($nb_sauvegardes copie(s)) ; elles contiennent toutes" >&2
+        echo "  les données et ne seront plus purgées automatiquement (--supprimer-sauvegardes pour les supprimer aussi)." >&2
+        echo "  Les restaurer après une réinstallation demande aussi les clés de la copie hors du serveur (rendevo-cles-…)." >&2
+        if [[ -n "$echeance" ]]; then
+            echo "  Sans réinstallation, à supprimer au plus tard le $echeance (durée de conservation annoncée aux familles)." >&2
+        fi
     fi
     if [[ "$garder_reglages" == "1" && -r "$RESCO_ENV_FILE" ]]; then
         echo "  Gardé : les réglages sans secret dans $RESCO_REGLAGES_GARDES (pour réinstaller sans tout retaper)." >&2
@@ -377,6 +433,15 @@ main() {
         log_warn "Demandes des familles sur leurs données encore à traiter : $demandes (Administration, « Demandes des familles ») ; elles seront perdues."
     fi
     log_warn "Aucun retour possible. Les copies faites HORS du serveur (resco-copie-hors-serveur, copies de la DSI) ne sont pas touchées."
+    if [[ "$garder_sauvegardes" == "0" && -d "$RESCO_BACKUP_DIR" ]]; then
+        log_warn "Les sauvegardes du serveur seront supprimées aussi : ce sont les dernières copies des données sur ce serveur. Copie hors du serveur : $(copie_hors_serveur_etat || true)."
+        if [[ -d "$RESCO_PREFIX/current" ]]; then
+            log_warn "Si les données doivent être gardées (décision prise avec le délégué à la protection des données) : annuler, faire d'abord une copie chiffrée hors du serveur (resco-copie-hors-serveur --pour root), puis relancer."
+        else
+            # Relancé après une désinstallation : l'outil de copie et les clés ne sont plus sur le serveur.
+            log_warn "Si les données doivent être gardées (décision prise avec le délégué à la protection des données) : annuler, copier les fichiers resco-*.dump de $RESCO_BACKUP_DIR hors du serveur, chiffrés (l'outil resco-copie-hors-serveur n'est plus installé), puis relancer."
+        fi
+    fi
     echo >&2
 
     local attendu="${site:-SUPPRIMER}" saisie
@@ -385,6 +450,14 @@ main() {
     if [[ "$saisie" != "$attendu" ]]; then
         log_info "Annulé : rien n'a été supprimé."
         exit 0
+    fi
+    if [[ "$garder_sauvegardes" == "0" && -d "$RESCO_BACKUP_DIR" ]]; then
+        read -r -p "Pour supprimer AUSSI les sauvegardes du serveur, tapez « $CONFIRMATION_SAUVEGARDES » (autre chose = annuler) : " saisie || saisie=""
+        saisie="$(printf '%s' "$saisie" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+        if [[ "$saisie" != "$CONFIRMATION_SAUVEGARDES" ]]; then
+            log_info "Annulé : rien n'a été supprimé (pour garder les sauvegardes, relancer sans --supprimer-sauvegardes)."
+            exit 0
+        fi
     fi
 
     # --- Réglages gardés pour réinstaller (avant de supprimer la configuration) -----------------------------------
@@ -398,7 +471,8 @@ main() {
     step "1/5 Arrêt des services"
     local unites=() unite
     for unite in "$RESCO_SYSTEMD_DIR"/resco*.service "$RESCO_SYSTEMD_DIR"/resco*.timer; do
-        if [[ -e "$unite" ]]; then unites+=("$(basename "$unite")"); fi
+        # Un gabarit (resco-alerte@.service) ne s'arrête pas par son nom : systemctl refuserait toute la commande.
+        if [[ -e "$unite" && "$unite" != *@.service ]]; then unites+=("$(basename "$unite")"); fi
     done
     if [[ ${#unites[@]} -gt 0 ]]; then
         systemctl disable --now "${unites[@]}" >/dev/null 2>&1 || true
@@ -442,6 +516,7 @@ main() {
 
     step "4/5 Application, configuration et sauvegardes"
     rm -rf -- "$RESCO_PREFIX" "$RESCO_DATA" "$MAJ_WORK" "$MAJ_LOG_DIR"
+    rm -f -- "$APT_RELANCE_FILE"
     if [[ -d "$RESCO_ETC" ]]; then
         if [[ "$garder_reglages" == "1" && -f "$SIGNATAIRES" ]]; then
             find "$RESCO_ETC" -mindepth 1 ! -path "$SIGNATAIRES" -delete
@@ -504,10 +579,20 @@ main() {
         restes+=("base $db")
     fi
     [[ ${#restes[@]} -eq 0 ]] || die "Il reste : ${restes[*]}"
-    log_info "Rendevo est désinstallé : plus aucune donnée de l'application sur ce serveur."
+    if [[ "$garder_sauvegardes" == "1" && -d "$RESCO_BACKUP_DIR" ]]; then
+        log_info "Rendevo est désinstallé : plus aucune donnée de l'application sur ce serveur, sauf ses sauvegardes, gardées dans $RESCO_BACKUP_DIR."
+    else
+        log_info "Rendevo est désinstallé : plus aucune donnée de l'application sur ce serveur."
+    fi
 
     echo >&2
     echo "  Reste à faire à la main, si besoin :" >&2
+    if [[ "$garder_sauvegardes" == "1" && -d "$RESCO_BACKUP_DIR" ]]; then
+        echo "    - sauvegardes gardées dans $RESCO_BACKUP_DIR : elles contiennent toutes les données et ne sont plus purgées ;" >&2
+        echo "      une réinstallation les reprend ; sinon, les supprimer selon la décision prise avec le délégué à la" >&2
+        echo "      protection des données${echeance:+, au plus tard le $echeance} : deploy/desinstaller.sh --supprimer-sauvegardes," >&2
+        echo "      depuis le dossier d'une archive décompressée du kit ;" >&2
+    fi
     echo "    - copies faites hors du serveur (clés USB, coffre de la DSI) : elles contiennent encore toutes les données ;" >&2
     echo "      les détruire ou les garder, selon la décision prise avec le délégué à la protection des données ;" >&2
     echo "    - agents : supprimer l'entrée « Rendevo » de leur application d'authentification (une nouvelle sera créée) ;" >&2

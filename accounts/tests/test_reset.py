@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from accounts import services, views
+from accounts import services, tokens, views
 from accounts.tests.helpers import (
     NEW_PASSWORD,
     PASSWORD,
@@ -244,8 +244,9 @@ class PasswordResetConfirmTests(AccountsTestCase):
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password(PASSWORD))
 
-    def test_lien_encore_valable_apres_deux_jours(self):
-        soon = dt.datetime.now() + dt.timedelta(days=2, hours=23)
+    def test_lien_encore_valable_pendant_une_heure(self):
+        # Constat d'audit AUT-09 : 1 heure pour la réinitialisation (3 jours auparavant ; test_durees_des_liens.py).
+        soon = dt.datetime.now() + dt.timedelta(minutes=59)
         with mock.patch.object(default_token_generator, "_now", return_value=soon):
             self.assertContains(self.client.get(self.link), "Choisissez un nouveau mot de passe")
 
@@ -590,18 +591,18 @@ class PasswordResetCancelTests(AccountsTestCase):
 
     def test_l_annulation_ne_touche_que_ce_compte(self):
         other = make_agent()
-        token = services.link_token_generator.make_token(other)
+        token = tokens.link_token_generator.make_token(other)
         _, cancel = self.request_reset()
         self.client.post(cancel)
         other.refresh_from_db()
-        self.assertTrue(services.link_token_generator.check_token(other, token))
+        self.assertTrue(tokens.link_token_generator.check_token(other, token))
         self.assertIsNone(other.links_revoked_at)
 
     def test_les_liens_envoyes_avant_la_mise_a_jour_restent_valables(self):
         """Sans annulation, le jeton est celui de Django : les e-mails déjà envoyés fonctionnent toujours."""
         token = default_token_generator.make_token(self.user)
-        self.assertTrue(services.link_token_generator.check_token(self.user, token))
-        self.assertEqual(services.link_token_generator.make_token(self.user), token)
+        self.assertTrue(tokens.link_token_generator.check_token(self.user, token))
+        self.assertEqual(tokens.link_token_generator.make_token(self.user), token)
 
     def test_lien_d_annulation_invalide(self):
         uid = urlsafe_base64_encode(force_bytes(self.user.pk))

@@ -492,3 +492,13 @@
     border:3px solid Highlight;
   }
 }
+
+/* Tailles minimales des pages des familles, comme le parcours public : aides des champs à 1 rem, pied
+   de page à 0,875 rem. Placé en dernier pour l'emporter sur les règles des petits écrans. */
+.personal-page .field-help {
+  font-size:1rem;
+}
+.personal-page .site-footer>div,
+.personal-page .footer-links .text-button {
+  font-size:.875rem;
+}

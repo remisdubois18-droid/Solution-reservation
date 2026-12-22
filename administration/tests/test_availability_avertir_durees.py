@@ -133,7 +133,7 @@ class FirstSendTests(WarningTestCase):
         self.assertIsNotNone(confirm_key(response))
         self.assertIn(">Enregistrer quand même</button>", html)
         self.assertNotIn(">Ajouter ces horaires</button>", html)
-        self.assertIn("Annuler</a>", html)
+        self.assertIn("Revenir sans enregistrer</a>", html)
 
     def test_avertissement_annonce_et_relie_au_bouton(self):
         response = self.add()

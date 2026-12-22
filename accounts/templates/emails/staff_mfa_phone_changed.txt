@@ -2,6 +2,8 @@ Bonjour {{ user.full_name }},
 
 Un nouveau téléphone a été enregistré pour la double authentification de votre compte de l'espace agents du service « {{ site.service_name }} », le {{ changed_at|local_day }} à {{ changed_at|local_time }} (heure de Paris). Les codes de l'ancien téléphone ne fonctionnent plus ; vos codes de secours n'ont pas changé.
 
+{% if sessions_closed %}Pour votre sécurité, vos autres sessions ouvertes ont été fermées ({{ sessions_closed }}) : seule celle où le téléphone a été changé reste connectée.{% else %}Aucune autre session de votre compte n'était ouverte (elle aurait été fermée par ce changement).{% endif %}
+
 Si c'est vous, vous n'avez rien à faire.
 
 Si ce n'est pas vous, prévenez tout de suite l'administrateur de l'espace agents : il peut désactiver votre compte le temps de vérifier, puis réinitialiser votre double authentification.

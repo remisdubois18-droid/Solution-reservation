@@ -33,6 +33,7 @@ import functools
 import hashlib
 from dataclasses import dataclass
 
+from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
@@ -41,7 +42,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.debug import sensitive_variables
 
 from accounts import directory, sessions, totp
-from core import security, timeutils
+from core import login_alerts, security, timeutils
 from core.middleware import SESSION_ACTIVITY, SESSION_LOGIN_AT, auth_source_disabled
 from core.models import StaffUser
 
@@ -69,9 +70,11 @@ PRE_MFA_SECONDS = 5 * 60
 # souvent installer l'application avant de scanner le code QR, ce qui prend plus de 5 minutes.
 ENROLLMENT_SECONDS = 20 * 60
 # Compte préparé sur le serveur : durée pendant laquelle le mot de passe seul suffit pour enregistrer un téléphone
-# (accounts/management/commands/createadmin.py et resetmfa.py, champ StaffUser.password_enrollment_until).
-FIRST_ADMIN_ENROLLMENT_DAYS = 7
-RESET_ENROLLMENT_DAYS = 3
+# (accounts/management/commands/createadmin.py et resetmfa.py, champ StaffUser.password_enrollment_until). 24 heures
+# (constat d'audit AUT-10 : 7 jours pour createadmin et 3 jours pour resetmfa auparavant) ; la période se ferme aussi
+# à la première connexion complète, et /sante compte les périodes ouvertes (core/views.py).
+FIRST_ADMIN_ENROLLMENT_HOURS = 24
+RESET_ENROLLMENT_HOURS = 24
 
 # Verrouillage progressif : tous les 5 échecs consécutifs, le compte est suspendu
 # 1, puis 5, puis 15, puis 60 minutes (60 minutes ensuite).
@@ -354,10 +357,31 @@ def password_enrollment_open(user):
     return bool(user.is_local and until and until > timeutils.now())
 
 
-def open_password_enrollment(user, days):
-    """Permet pendant `days` jours d'enregistrer un téléphone avec le seul mot de passe (commandes du serveur)."""
-    user.password_enrollment_until = timeutils.now() + dt.timedelta(days=days)
+def open_password_enrollment(user, hours, source="serveur"):
+    """Permet pendant `hours` heures d'enregistrer un téléphone avec le seul mot de passe (commandes du serveur), et
+    l'inscrit au journal de sécurité (`source` : la commande)."""
+    user.password_enrollment_until = timeutils.now() + dt.timedelta(hours=hours)
     StaffUser.objects.filter(pk=user.pk).update(password_enrollment_until=user.password_enrollment_until)
+    security.log_event(
+        "password_enrollment_opened",
+        None,
+        user=user,
+        source=source,
+        hours=hours,
+        until=user.password_enrollment_until.isoformat(timespec="minutes"),
+    )
+
+
+def close_password_enrollment(user):
+    """Ferme la période « mot de passe seul » d'un compte (première connexion complète). Renvoie True si elle était
+    ouverte."""
+    if getattr(user, "password_enrollment_until", None) is None:
+        return False
+    closed = StaffUser.objects.filter(pk=user.pk, password_enrollment_until__isnull=False).update(
+        password_enrollment_until=None
+    )
+    user.password_enrollment_until = None
+    return bool(closed)
 
 
 def may_enroll_phone(request, user):
@@ -667,6 +691,8 @@ def complete_login(request, user):
     """Connecte vraiment l'agent. Renvoie l'adresse de retour demandée au départ (ou None)."""
     next_url = request.session.get(SESSION_NEXT)
     clear_pre_mfa(request)
+    # Dernière connexion d'avant celle-ci (login() la remplace) : point de départ du compte des échecs (EXP-10).
+    last_login = user.last_login
     login(request, user, backend=BACKEND)
     request.session.cycle_key()
     request.session["mfa_verified"] = True
@@ -677,10 +703,40 @@ def complete_login(request, user):
     # Cookie « appareil reconnu » posé sur la réponse (accounts.middleware, accounts/devices.py).
     request.resco_completed_login = user
     clear_failures(user)
+    # Compte préparé sur le serveur : la période « mot de passe seul » ne survit pas à la première connexion complète
+    # (constat d'audit AUT-10 ; l'enregistrement d'un téléphone la fermait déjà, enroll).
+    close_password_enrollment(user)
     security.log_event("login_success", request, user=user)
+    failed_attempts_message(request, user, last_login)
     # Sessions simultanées : enregistre celle-ci, ferme les plus anciennes au-delà de la limite (accounts/sessions.py).
     sessions.register(request, user)
     return safe_next_url(request, next_url)
+
+
+def failed_attempts_message(request, user, last_login):
+    """Message montré à l'agent qui vient de se connecter : échecs de connexion sur son compte depuis sa dernière
+    connexion (constat d'audit EXP-10), comptés dans le journal de sécurité (core.login_alerts.FAILURE_KINDS). Un
+    nombre inattendu l'alerte : quelqu'un essaie peut-être son mot de passe. Rien si aucun échec."""
+    count = login_alerts.failures_since_last_login(user, last_login)
+    if not count:
+        return
+    if count == 1:
+        attempts = "1\u00a0tentative de connexion a échoué"
+    else:
+        attempts = f"{count}\u00a0tentatives de connexion ont échoué"
+    if last_login is None:
+        since = "Avant cette première connexion"
+    else:
+        local = timeutils.to_local(last_login)
+        since = (
+            f"Depuis votre dernière connexion (le {timeutils.format_day(local.date())} à "
+            f"{timeutils.format_time(last_login)})"
+        )
+    messages.warning(
+        request,
+        f"{since}, {attempts} sur votre compte (mot de passe ou code refusé). Si ce n'était pas vous, prévenez un "
+        "administrateur.",
+    )
 
 
 def is_fully_logged_in(request):

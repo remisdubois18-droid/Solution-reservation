@@ -12,9 +12,13 @@
 # =============================================================================
 
 RESCO_SYSTEMD_DIR="${RESCO_SYSTEMD_DIR:-/etc/systemd/system}"
+# resco-alerte@.service : gabarit de l'alerte par e-mail (OnFailure= des autres unités), jamais activé lui-même.
 RESCO_UNITS=(resco.service resco-scheduler.service resco-scheduler.timer resco-purge.service
-    resco-purge.timer resco-backup.service resco-backup.timer)
+    resco-purge.timer resco-backup.service resco-backup.timer resco-alerte@.service)
 RESCO_TIMERS=(resco-scheduler.timer resco-purge.timer resco-backup.timer)
+# Unités qu'une version plus ancienne peut ne pas avoir (retour arrière vers la 1.4.2 ou avant) : absentes de la
+# version installée, elles sont retirées de systemd au lieu d'arrêter l'installation (ses unités ne les citent pas).
+RESCO_OPTIONAL_UNITS=(resco-alerte@.service)
 
 # shellcheck source=scripts/lib/signature.sh
 . "$COMMON_SH_DIR/signature.sh"
@@ -117,8 +121,25 @@ install_units() {
     local release="$1" unit
     install -d -m 0755 "$RESCO_SYSTEMD_DIR"
     for unit in "${RESCO_UNITS[@]}"; do
-        [[ -f "$release/deploy/systemd/$unit" ]] || die "Unité systemd absente de la version : $unit"
+        if [[ ! -f "$release/deploy/systemd/$unit" ]]; then
+            if [[ " ${RESCO_OPTIONAL_UNITS[*]} " == *" $unit "* ]]; then
+                if [[ -e "$RESCO_SYSTEMD_DIR/$unit" ]]; then
+                    log_info "Unité $unit absente de cette version : retirée (les unités de cette version ne la citent pas)."
+                fi
+                rm -f -- "${RESCO_SYSTEMD_DIR:?}/$unit"
+                continue
+            fi
+            die "Unité systemd absente de la version : $unit"
+        fi
         install -m 0644 -o root -g root "$release/deploy/systemd/$unit" "$RESCO_SYSTEMD_DIR/$unit"
+    done
+    # Contrôle quotidien de l'annuaire (facultatif) : installé par l'assistant à la mise en service de l'annuaire, il
+    # est remis à jour ici s'il est déjà en place (sinon il garderait l'unité d'une version précédente, par exemple
+    # sans l'alerte par e-mail « OnFailure= »). Jamais installé ni activé ici s'il n'y est pas.
+    for unit in resco-ldap-check.service resco-ldap-check.timer; do
+        if [[ -f "$RESCO_SYSTEMD_DIR/$unit" && -f "$release/deploy/systemd/$unit" ]]; then
+            install -m 0644 -o root -g root "$release/deploy/systemd/$unit" "$RESCO_SYSTEMD_DIR/$unit"
+        fi
     done
     install_db_network_dropins
     systemctl daemon-reload
@@ -262,4 +283,31 @@ stop_background_jobs() {
 
 start_background_jobs() {
     systemctl start "${RESCO_TIMERS[@]}"
+}
+
+# check_demo_accounts VERSION : en production, refuse une base qui a encore des comptes de démonstration ACTIFS
+# (@demo.invalid, identifiants peut-être connus de tous : contrôle resco.E203 de core/checks.py, constat CHA-10). Ne lit
+# que les contrôles de la base (--tag database) et n'échoue que sur une erreur : les avertissements (coordonnées du
+# conservatoire…) restent pour l'assistant et « resco-manage check --deploy --database default ». Rien n'est affiché
+# si tout va bien. Hors production (recette, essais), le contrôle ne signale rien. La commande donnée pour retirer les
+# comptes passe par resco-manage s'il est installé, sinon (installation neuve sur une base existante) par le dossier de
+# la version, avec les réglages de resco.env.
+check_demo_accounts() {
+    local output command
+    if output="$(manage_in "$1" check --deploy --database default --tag database --fail-level ERROR 2>&1)"; then
+        return 0
+    fi
+    printf '%s\n' "$output" >&2
+    if ! grep -q '(resco\.E203)' <<<"$output"; then
+        log_error "Contrôle de la base impossible ou refusé (détail ci-dessus) : corrigez la cause, puis relancez."
+        return 1
+    fi
+    if command -v resco-manage >/dev/null 2>&1; then
+        command="resco-manage seed_demo --retirer-comptes"
+    else
+        command="set -a; . $RESCO_ENV_FILE; set +a; cd $1 && runuser -u $RESCO_USER -- venv/bin/python manage.py seed_demo --retirer-comptes"
+    fi
+    log_error "Comptes de démonstration actifs en production (resco.E203, liste ci-dessus) : supprimez-les avec la commande suivante, puis relancez."
+    log_error "    $command"
+    return 1
 }

@@ -497,7 +497,7 @@ class ScriptEtStyleDuMenuTests(SimpleTestCase):
         self.assertIn(".agenda-toolbar .agenda-week-nav {\n    display:contents;", block)
         self.assertIn("order:-1;", block)
         # Lien commun d'une liste souligné (app.css) : le menu le retire avec une règle au moins aussi précise.
-        self.assertIn(".agenda-toolbar .agenda-edit-entries li a.agenda-edit-link {\n  text-decoration:none;", css)
+        self.assertIn(".agenda-actions .agenda-edit-entries li a.agenda-edit-link {\n  text-decoration:none;", css)
 
 
 class EditMenuUnitTests(StaffTestCase):

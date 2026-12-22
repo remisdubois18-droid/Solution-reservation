@@ -14,12 +14,478 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+> Corrections de l'audit du 21/12/2026, réunies sur une seule branche (chantiers 1, 3, 6, 8 à 11 et 13 à 24). **Douze
+> migrations, réversibles** (`core 0039` à `core 0050`) : voir « Mise à jour » avant d'installer. Numéro de version à
+> choisir, plus grand que 1.4.2.
+
 ### Ajouté
 
+- Aide intégrée (audit du 21/12/2026, chantier 20, constat UTI-01) : les guides d'utilisation se lisent en page
+  lisible dans l'espace agents, avec un sommaire et, en tête, une fiche « L'essentiel en une page » tirée de chaque
+  guide. Lien **« Aide »** dans le menu « Mon compte » pour **tous** les agents (professeur, lecteur et DPO compris) :
+  chacun arrive sur son guide et lit aussi ceux du professeur, du gestionnaire et des familles ; le guide de
+  l'administrateur reste réservé à qui entre dans l'administration. Les parties propres à la connexion par l'annuaire
+  ou par le compte Microsoft ne s'affichent que si l'installation a mis ce mode en service. Le Markdown est converti
+  côté serveur par `markdown-it-py` (nouvelle dépendance pur Python, licence MIT, avec `mdurl` ; empreintes dans
+  `requirements.txt`, licences dans `THIRD-PARTY-NOTICES.md`) ; tout HTML écrit dans un guide est affiché comme du
+  texte, sans image ni lien autre qu'interne, vers un autre guide ou en https. L'ancienne adresse
+  `/gestion/administration/guides/<nom>` (texte brut) renvoie vers la nouvelle page `/gestion/aide/<nom>/`.
 - Dossier de projet en Word, selon la charte DSI, dans `docs/projet/` : conception fonctionnelle, architecture
   technique (DAT), guide développeur, guide utilisateur, dossier RGPD et fiche sauvegarde et restauration
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
+- Alerte d'exploitation par e-mail (audit EXP-02) : les unités `resco`, `resco-scheduler`, `resco-backup`,
+  `resco-purge` et `resco-ldap-check` lancent en cas d'échec la nouvelle unité gabarit `resco-alerte@.service`
+  (`OnFailure=`), qui envoie un message **directement** par le relais SMTP de `resco.env` (commande
+  `unit_failure_alert`), sans la file d'e-mails : il part même si `resco-scheduler` est en panne. Un message par
+  destinataire, au plus un toutes les 55 minutes et par unité ; base de données injoignable abandonnée au bout de
+  5 secondes. Destinataires : `RESCO_OPS_ALERT_EMAILS` (nouvelle variable, vide par défaut) puis les administrateurs
+  actifs (lus dans la base : base en panne et variable vide, personne n'est prévenu). Essai :
+  `resco-manage unit_failure_alert --essai`. L'unité est installée par `install_units` (liste `RESCO_UNITS`, donc par
+  l'assistant, l'installation et la mise à jour), qui remet aussi à jour `resco-ldap-check.service` et son minuteur
+  quand ils sont déjà en place.
+- `/sante` ajoute `checks.security_alerts_15min` (alertes de sécurité des 15 dernières minutes), à titre
+  d'information : `status` ne change pas.
+- Déclaration d'accessibilité (audit ACC-01) : nouvelles mentions du modèle RGAA 4.1 réglables dans
+  Administration → Réglages → « Déclaration d'accessibilité » : auditeurs, contenus non accessibles, environnement
+  de test, outils utilisés, pages vérifiées. Vides par défaut ; affichées sur la page « Accessibilité » quand elles
+  sont remplies. La page du réglage liste ce qui manque encore (« La déclaration d'accessibilité est incomplète »,
+  lien vers chaque champ) et la liste des réglages affiche « N mentions à compléter ». Ces réglages sont aussi
+  dans l'export complet et dans le journal (textes longs résumés).
+- Profils : case « Saisir un rendez-vous sur un créneau libre » (constat d'audit DRO-03). Décochée, un profil en
+  Lecture ne fait que consulter les agendas (accueil, contrôle interne, remplaçant) : ni bouton « Nouveau
+  rendez-vous », ni lien sur les créneaux libres, et /gestion/reservations/nouveau/ répond 403 (GET et POST). Cochée
+  pour tous les profils existants, Lecteur de départ compris : rien ne change tant qu'on ne la décoche pas.
+- Réglages facultatifs `RESCO_PASSWORD_FORBIDDEN_WORDS` (mots interdits en plus dans les mots de passe),
+  `RESCO_EMAIL_CHANGE_ALERT_HOURS` (24 par défaut) et `RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS` (0 par défaut :
+  pas de blocage) : voir `docs/exploitation/configuration.md`.
+- `scripts/check_deploy.sh --relais [SECONDES]`, à lancer sur le serveur installé derrière un relais : vérifie que
+  les connexions reçues par nginx viennent bien de l'adresse déclarée comme relais (constat d'audit AUT-03).
+- `/sante` : clés d'information `ip_limit_reached_15min` (adresses qui ont atteint la limite des échecs de connexion)
+  et `password_only_enrollment_open` (comptes pour lesquels le mot de passe seul suffit encore à enregistrer un
+  téléphone). Elles ne changent pas `status`.
+- Commande `reissue_links` (`resco-manage reissue_links`, audit AUT-04) : après une fuite de `resco.env` avec la
+  base, révoque le lien de chaque rendez-vous à venir et envoie le nouveau à la famille (e-mail « nouveau lien », ou
+  nouvelle demande de confirmation pour une réservation en attente), comme « Envoyer un nouveau lien à la famille » depuis la fiche ;
+  `--essai` compte sans rien modifier ni envoyer ; `--revoquer-les-autres` révoque aussi, sans envoi, les liens encore
+  actifs des autres rendez-vous (passés, annulés, échéance de confirmation passée) ; `--depuis` reprend une opération
+  interrompue sans envoyer de second lien. Chaque rendez-vous est revérifié sous son verrou : un lien révoqué par un
+  agent, avant ou pendant l'opération, reste révoqué. Événement `personal_links_reissued` au journal de sécurité
+  (comptes seulement).
+- Réglage `RESCO_SECRET_KEY_FALLBACKS` (vide par défaut, comportement inchangé) : anciennes clés secrètes acceptées
+  pour vérifier, le temps d'un changement de clé par prudence. Jamais la clé qui a fuité. Une session d'agent encore
+  acceptée par Django grâce à une ancienne clé reste comptée dans la limite de sessions simultanées et visible dans
+  « Mes sessions » (`accounts/sessions.py`).
+- Relance automatique de l'application après une mise à jour des paquets Debian (audit du 21/12/2026, SRV-12) :
+  l'assistant, avec les mises à jour automatiques, pose `/etc/apt/apt.conf.d/85resco-relance`, qui lance
+  `scripts/relance_apres_paquets.sh` après chaque installation de paquets (posé aussi par `deploy/upgrade.sh` sur les
+  serveurs déjà installés dont les mises à jour automatiques sont actives) ; `resco.service` est relancé s'il utilise
+  encore une bibliothèque ou un interpréteur remplacé. Le **serveur n'est jamais redémarré automatiquement** : un
+  redémarrage demandé par Debian (`/run/reboot-required`) est écrit au journal, signalé par `/sante`
+  (`"reboot_required": true`, sans changer `status`) et par une remarque des vérifications de l'assistant. Retiré
+  par `deploy/desinstaller.sh`.
+- **Signalement des failles** (audit du 21/12/2026, CHA-06) : `SECURITY.md` dit comment signaler une faille, et le
+  site sert `/.well-known/security.txt` (RFC 9116 : contact, date d'expiration, langue fr) depuis
+  `/etc/nginx/snippets/resco-security.txt`, fichier du site jamais remplacé par les mises à jour. L'assistant (et
+  `deploy/regler-ouverture.sh`) demande l'adresse et sa date de validité (questions `SIGNALEMENT_CONTACT` et
+  `SIGNALEMENT_EXPIRATION`, sans valeur proposée) ; tant qu'aucune adresse n'a été donnée, rien n'est publié (404).
+  Le bilan signale une adresse absente, valable moins de 30 jours ou périmée, ou un fichier que nginx ne sert pas
+  (`resco-locations.inc` adapté à la main). « aucun » à l'écran retire une adresse déjà publiée.
+- **Fermeture de l'établissement** (MET-02) : une période fermée pour tous les professeurs en une seule saisie
+  (Disponibilités → « fermetures de l'établissement »), avec l'aperçu des rendez-vous concernés de tous les
+  professeurs et le choix de les garder ou de les annuler. Réservée aux agents qui gèrent les disponibilités de tous
+  les professeurs. Une fermeture ordinaire est créée chez chaque professeur (reliées par `school_closure`), sans
+  doublon si un professeur est déjà fermé ; « Rouvrir pour tous » (une fermeture déjà commencée s'arrête maintenant,
+  sa partie passée reste). Au plus 100 rendez-vous annulés en une fois (au-delà : « Annulation en masse ») ; un
+  professeur ajouté depuis l'aperçu n'est jamais fermé sans que l'agent le voie. Une fermeture déplacée ou redimensionnée dans l'agenda devient celle de son seul professeur.
+- **Jours fériés français pré-remplis** (MET-02) : ceux des 12 prochains mois, calculés sans réseau
+  (`core/services/holidays.py`, date de Pâques), à cocher. Pas d'import des vacances scolaires.
+- Audit du 21/12/2026, chantier 18 : `RESCO_NAVIGATEUR_REQUIS=1` fait échouer les six tests Django qui pilotent
+  Chromium (`*_js.py`) quand Node, Playwright, axe-core ou Chromium manquent, au lieu de les ignorer
+  (`core/tests/navigateur.py`, COD-02). Guide développeur : section « Modèle des droits » (profils, calcul des droits,
+  revérifications par page, « Voir comme », tests garants), guide rangé par sujet, notes par version en annexe
+  (`docs/developpeur/notes-par-version.md`) (COD-03). Fiche de correspondance des modules de sécurité avec Activités
+  Seniors et règle « vérifier chaque correctif de sécurité dans les deux dépôts »
+  (`docs/securite/correspondance-activites-seniors.md`) (COD-04).
+- Règle de complexité C901 de ruff, seuil 25, dans `pyproject.toml` : empêche qu'une fonction devienne plus
+  complexe que la plus complexe d'aujourd'hui (audit du 21/12/2026, COD-05, partie sans découpage).
+- Réglage « Délai minimal avant un rendez-vous réservé en ligne (heures) » dans Réglages → Réservation et rappels
+  (audit MET-03). **0 par défaut : aucun délai, comportement inchangé.** Au-delà, les créneaux qui commencent dans
+  moins de ce délai ne sont plus proposés aux familles (site public, déplacement et nouveau créneau par le lien
+  personnel), et une réservation ou un déplacement envoyés quand même sur un tel créneau sont refusés. Un agent n'y
+  est pas soumis. Guide administrateur et guide de configuration à jour.
+- **« Recevoir de nouveau mes liens »** (chantier 24, UTI-05) : une famille qui a perdu l'e-mail de confirmation
+  saisit son adresse sur `/rendez-vous/mes-liens/` (lien depuis « Bon à savoir » de l'accueil, la page « Ouvrez votre
+  lien personnel » et la page « Ce lien n'est plus utilisable »). La tâche planifiée (`run_scheduled`, étape « 0 bis ») cherche, dans la minute,
+  les rendez-vous à venir, non anonymisés, dont l'adresse enregistrée est celle saisie (forme normalisée :
+  majuscules, espaces et domaine accentué compris ; jamais une variante « +… »). Pour chacun, un e-mail
+  `family_link_resent` part à cette adresse avec le lien actif (`core.services.tokens.email_token` : aucun nouveau
+  type de jeton, les anciens liens restent valables), et l'historique du rendez-vous le note (« Lien personnel
+  renvoyé à la demande de la famille »). Une réservation en attente reçoit de nouveau sa demande de confirmation,
+  dans la limite des nouveaux envois existante. Rien ne part pour un rendez-vous dont un agent a révoqué les liens.
+  Service : `core/services/link_resend.py` ; vue : `personal/views_links.py`.
+
+### Modifié
+
+- **Fermetures et créneaux ponctuels** (RGP-13) : supprimés par la purge de nuit quand ils sont terminés depuis la
+  durée de conservation des données personnelles (comme les créneaux personnels). Le taux de remplissage d'une
+  période plus ancienne n'en tient plus compte. L'aide du motif dit : « N'indiquez pas la raison d'une absence
+  (santé, vie privée). »
+- **Lien personnel** (RGP-15) : nouveau réglage « Validité du lien personnel après le rendez-vous (jours) »
+  (Réglages → Conservation des données). Vide par défaut : le lien vaut jusqu'à l'anonymisation, comme avant.
+- La grille de l'agenda et la page d'une journée ne dessinent plus les rendez-vous anonymisés (ils n'ont plus de
+  date réelle) ; les rapports les comptent toujours, au mois : un rapport par jour ou par semaine sur une période
+  anonymisée les met tous au 1er du mois.
+- Pour les développeurs (RGP-09) : `core.journal_droits.RightsJournal` inscrit au journal de sécurité chaque compte
+  dont une migration change les droits (`rights_migration`), à employer dans toute future migration de droits
+  (`docs/reprise-developpeur.md`, §4).
+- Supervision et relecture du journal de sécurité (audit EXP-09) : `docs/exploitation/supervision.md` ajoute les
+  contrôles de sécurité n° 9 à 12 (dont les trois alertes du journal du système à régler par la DSI), les alertes
+  par e-mail (§4.2) et une consigne de relecture par rôle (§8.4 : administrateur fonctionnel chaque jour ouvré, RSSI
+  chaque mois), à valider par le RSSI avant l'ouverture. `incident.md` §0 : contacts et réglages de supervision « à
+  remplir par la DSI » ; §5 : conduite à tenir sur alerte. Mêmes consignes dans le dossier d'exploitation (source de
+  la procédure Word, à régénérer). `installation.md` et `configuration.md` : nouvelles variables.
+- Retour arrière vers une version sans `resco-alerte@.service` (1.4.2 et avant) : l'unité est retirée au lieu
+  d'arrêter `rollback.sh` ; la désinstallation ne passe plus de gabarit d'unité à `systemctl`.
+- Page « Accessibilité » : « Contenus non accessibles » a sa propre rubrique ; environnement de test, outils et
+  pages vérifiées s'affichent en listes (une ligne saisie = un élément). Le champ « Résultats de l'audit » ne porte
+  plus la liste des contenus non accessibles, qui a son champ. Aide du plan d'action : s'il est publié sur la page
+  du schéma, indiquer la même adresse.
+- SRV-13 : les mises à jour remplacent aussi le fichier du site nginx (`/etc/nginx/sites-available/resco` : TLS,
+  ports, redirection) s'il n'a pas été adapté à la main, en gardant le nom du site, le chemin du certificat (DSI ou
+  Let's Encrypt) et les adresses du relais ; l'ancien est gardé à côté (`resco.avant-<version>`). Un site adapté est
+  conservé, et le nouveau modèle, déjà rempli de ces valeurs, déposé à côté (`resco.nouveau`). Si nginx refuse la
+  nouvelle configuration, les anciens fichiers sont remis (mise à jour, et désormais réinstallation par `install.sh`). Empreintes des modèles
+  `resco.conf` et `resco-frontal.conf` ajoutées à `deploy/nginx/modeles-livres.sha256`.
+- Documentation des risques de la chaîne logicielle : `ldap3` sans version stable depuis 2021, décision attendue
+  (`docs/securite/mesures.md`, §5 point 29, CHA-07) ; bibliothèques natives embarquées par `psycopg-binary` hors des
+  mises à jour de Debian, règle de livraison et variante préparée avec la libpq du système, non appliquée
+  (`docs/exploitation/mise-a-jour.md`, §8 ; `THIRD-PARTY-NOTICES.md`, §11 point 1 ; CHA-08).
+- **Export complet réellement complet** (constat EXP-07 de l'audit du 21/12/2026) : **`format_version` passe à 3**.
+  Cinq listes ajoutées à la fin du JSON et cinq fichiers CSV : profils de droits (`profiles`,
+  `profils-de-droits.csv`), textes du site modifiés (`site_texts`, `textes-du-site.csv`), adresses et domaines
+  bloqués (`blocked_emails`, `adresses-bloquees.csv` : adresses e-mail), demandes des familles en attente ou traitées
+  (`family_requests`, `demandes-des-familles.csv`) et demandes RGPD traitées (`privacy_requests`,
+  `demandes-rgpd-traitees.csv`) ; profil de chaque compte (`profile_id`, dernière colonne de `comptes-agents.csv`).
+  Rien n'est renommé ni retiré. Les tables jamais exportées sont nommées une à une, avec leur raison, dans
+  `reports/EXPORT.md` (dont le journal des consultations et les annulations en masse) ; un test échoue pour toute
+  table ajoutée sans être rangée (`reports/tests/test_export_complet.py`). La page « Export complet » le dit ; le
+  journal des consultations note en plus le nombre d'adresses bloquées exportées (comme la page de la liste de
+  blocage). Un outil qui lit l'export et vérifie `format_version == 2` est à adapter. **À faire valider par le DPO**
+  avant publication : l'export contient désormais les adresses bloquées et les précisions écrites par les familles
+  (registre des activités de traitement non modifié ici).
+- **Désinstallation : les sauvegardes du serveur sont gardées par défaut** (constat EXP-11) :
+  `deploy/desinstaller.sh` ne supprime plus `/var/backups/resco` sans l'option **`--supprimer-sauvegardes`** et une
+  seconde confirmation (taper `SUPPRIMER LES SAUVEGARDES` ; toute autre réponse annule tout). Avec cette option, il
+  rappelle la date de la dernière copie hors du serveur et propose d'en faire d'abord une copie chiffrée
+  (`resco-copie-hors-serveur --pour root`). Sauvegardes gardées : annoncées avant et après, avec la date à laquelle
+  la plus ancienne atteint la durée de conservation annoncée aux familles ; relancé, le script les signale et les
+  supprime sur demande. `--garder-sauvegardes` reste accepté (sans effet : c'est le défaut). La réinstallation
+  (`deploy/install.sh`) rend les sauvegardes gardées à l'utilisateur `resco`, pour que la sauvegarde horaire, la
+  purge par âge et la restauration les reprennent (restaurer l'une d'elles demande aussi les clés de la copie hors du
+  serveur). Guides : `docs/exploitation/desinstallation.md`, `repartir-de-zero.md`, `dossier-exploitation.md` (B1,
+  B7). **À faire valider par le DPO** avant publication : sans réinstallation, plus rien ne purge les sauvegardes
+  gardées (le script donne la date limite, mais la suppression est à faire à la main), alors que la page
+  « Confidentialité » annonce leur effacement au bout de 35 jours au plus et que le registre (§8) dit que la
+  désinstallation les efface. Une archive de 0.7.0-rc5 à 1.4.2 les supprime encore par défaut.
+- **Agenda sur ordinateur** : avec la hauteur « Normale », une semaine de rendez-vous ou de créneaux courts (moins de
+  25 minutes) n'est plus agrandie à la souris ; elle ne l'est plus qu'au doigt (écran tactile). Les rendez-vous
+  courts sont dessinés en version compacte (heure, statut et nom), leur détail dans la bulle au survol, au clic et au focus clavier. La
+  barre, la ligne des compteurs et les en-têtes des jours prennent moins de hauteur à la souris : la grille commence
+  plus haut et la semaine se lit à l'arrivée. Le choix s'appelle désormais « Normale, agrandie au doigt les semaines
+  de créneaux courts » (même valeur enregistrée) ; aides et guides professeur et gestionnaire mis à jour.
+- **Taille du texte de l'espace agents** : texte courant et tableaux à 15 px, boutons, onglets et menus à 14 px au
+  moins ; 12 à 13 px seulement pour le secondaire (étiquettes, compteurs, mentions). Les pages des familles ne
+  changent pas.
+- Tests (`RESCO_ENV=test`) : la console n'affiche plus que les messages ERROR, pour que les échecs ressortent du
+  résultat ; les journaux gardent leur niveau et restent vérifiables (audit, COD-08). Aucun effet en production.
+- Commentaires de l'agenda (`staff/views.py`) : le fonctionnement actuel au lieu de l'historique des versions
+  (audit, COD-06).
+- Moins de requêtes répétées (audit MET-06) : la page « E-mails » lit une fois pour toute la page ce qui dit si un
+  message ne partira plus (professeur destinataire, départ, domaines, messages plus récents) ; le rapport
+  « Remplissage » lit horaires, ouvertures et fermetures, rendez-vous de tous les professeurs en trois requêtes ;
+  la liste des inscrits de « Demandes des familles » est regroupée par la base (une ligne par famille et par élève)
+  au lieu de lire chaque rendez-vous. Mêmes résultats affichés.
+- Écrans et mots de l'espace agents (audit du 21/12/2026, chantier 23 ; `core 0049`, libellés
+  seulement).
+  - Page Profils : « Aucun accès » au lieu de « none » pour les disponibilités d'un profil sans agenda (DPO) ; un
+    essai échoue si une valeur possible d'un réglage n'a pas de libellé (DES-03).
+  - La note sous le menu de gauche décrit le profil réel (agendas, disponibilités, éléments de l'administration),
+    plus l'ancien rôle ; l'état vide de « À traiter » cite les tâches que les droits permettent (DES-04).
+  - « Annuler » est réservé à l'annulation d'un rendez-vous ou d'un envoi : on quitte un formulaire par « Revenir
+    sans enregistrer », une fenêtre par « Fermer » (DES-05).
+  - Réservations : les listes des filtres gardent au moins 13 em (libellés non coupés à 1440 px) ; tri « Plus ancien
+    d'abord » / « Plus récent d'abord » ; plus de second titre « Les réservations » (DES-06, DES-07).
+  - Une seule formule de résumé d'erreurs partout, familles comprises : « Le formulaire contient N erreur(s) » ;
+    le lien « Réserver » de l'en-tête des agents devient « Voir le site public », dans « Mon compte » (DES-07).
+  - Fiche d'un rendez-vous : actions sous le titre, libellés et valeurs sur 40 rem au plus, historique en dernier
+    (DES-10).
+  - Lien personnel : bouton direct « Envoyer un nouveau lien à la famille » sur la fiche (l'ancien lien est
+    désactivé) ; « Désactiver le lien sans en envoyer » en action secondaire ; la page cite « la famille a perdu son
+    e-mail ». Mêmes droits, même version, même limite de débit (UTI-02).
+  - « Créer un compte » : « (facultatif) » disparaît du professeur associé avec un profil Professeur ; lien
+    « Nouveau professeur ? Ajoutez-le dans Professeurs » et phrase dans le message d'erreur (UTI-03).
+  - Mots : « Venu » au lieu de « Honoré » (bouton de présence, filtres, rapports), « rendez-vous » au lieu de
+    « RDV », « Désactiver » au lieu de « Révoquer », sigle DPO développé, « anonymiser » et « domaine » expliqués,
+    « part dans quelques minutes » au lieu de « mise en file d'envoi » ; familles : plus de « cookies » ni de
+    « révoqué », « Rouvrez le lien de votre e-mail » puis les coordonnées du conservatoire (UTI-04).
+  - Téléphone : les rubriques du menu des agents passent à la ligne au lieu d'être coupées ; dans l'agenda, les
+    boutons d'action passent sous la liste des jours (UTI-06). Recouvrement avec le chantier 19 (ACC-03, en-tête à
+    200 %) : ce chantier ne touche ni l'en-tête ni sa taille de texte.
+  - Guides (administrateur, gestionnaire, professeur) mis à jour.
+
+### Corrigé
+
+- **Demande en attente** (RGP-08) : la purge de nuit n'anonymise plus un rendez-vous dont une demande de la famille
+  attend d'être traitée (elle la supprimait sans réponse), ni les autres rendez-vous de la même adresse (la demande
+  vise toute la fiche) ; elle les reprend après le traitement. « À traiter » le signale.
+- **Mention sous le formulaire de réservation** (RGP-11) : elle nomme le responsable du traitement réglé
+  (« Montluçon Communauté » au départ), plus le nom de l'établissement.
+- **Commande `erase_personal_data`** (RGP-12) : `--dossier` obligatoire ; elle crée le même reçu que la page de
+  l'administration et affiche les références d'origine à garder pour refaire l'effacement après une restauration.
+- Documentation de `RESCO_LINK_KEY` (`configuration.md`, `reprise-developpeur.md`, `mesures.md`, audit AUT-05) : la
+  changer ne coupe pas les liens déjà envoyés (un lien est reconnu par l'empreinte gardée en base) ; elle casse les
+  liens des e-mails suivants tant qu'ils ne sont pas réémis. Pour couper un lien : « Désactiver le lien sans en envoyer », ou
+  réémettre (`tokens.issue_link`, commande `reissue_links`).
+- Changer `RESCO_SECRET_KEY` ne casse pas les liens des futurs e-mails quand `RESCO_LINK_KEY` est renseignée (toute
+  installation par `install.sh`) : fiche d'incident, `configuration.md` et commentaires d'`install.sh` corrigés
+  (AUT-12).
+- `installation.md` §11 et `sauvegarde-restauration.md` §4 : `/etc/resco` va vers un stockage distinct de celui des
+  sauvegardes de la base (AUT-13).
+- **E-mails en double avec un relais lent** (MET-04) : délai d'attente SMTP porté de 20 à 60 s ; au premier délai
+  dépassé, l'envoi s'arrête et la file est suspendue 5 minutes (les messages réservés mais pas encore essayés sont
+  rendus sans compter de tentative ; le message en cours, peut-être déjà remis, attend 15 minutes et le dit dans la
+  page « E-mails ») ; plus aucun message n'est commencé après 3 minutes d'envoi, pour tenir dans la
+  durée maximale de la tâche (`TimeoutStartSec=15min`) ; un refus définitif du destinataire (codes étendus 5.1.1,
+  5.1.2, 5.1.3, 5.1.6, 5.1.10, 5.2.1) met aussitôt le message « en échec » au lieu de 8 essais. Les autres refus 5xx
+  (sans code étendu, expéditeur ou relais refusé : souvent un réglage qui toucherait toute la file) restent retentés.
+- **Contrôles en base** (MET-05) : durée habituelle d'un professeur entre 5 et 240 minutes, statut d'un rendez-vous
+  et d'un e-mail parmi les valeurs permises, jour de la semaine ≤ 6, heure du récapitulatif ≤ 23. Garde-fou dans le
+  calcul des créneaux : une durée nulle ne fait plus tourner la boucle sans fin.
+- Page « Profils » : le cadre du tableau a son propre nom (sa légende), distinct de celui de la section, et les
+  actions Modifier, Copier, Voir comme font 24 px de haut au moins (cible au doigt).
+- Liste de la cloche des rappels, jusqu'à 1000 px de large : elle s'ouvre sous l'en-tête, contre son bord droit ; elle
+  ne laisse plus du lien « Rapports » qu'une bande trop étroite pour le doigt.
+- Scénarios de bout en bout à jour de la version 1.4.2 : `e2e/agenda-tablette.cjs` attend « Un professeur » dans
+  « Ajouter ou modifier » pour qui peut en ajouter ; `e2e/csp.cjs` lit l'échelle de l'agenda choisie par l'agent ;
+  axe-core est trouvé comme tout module Node. Les dix scénarios passent en local.
+- Code : `core` n'importe plus aucun autre module (`erasure_queryset` déplacée dans `core/services/erasure.py`,
+  toujours importable depuis `notifications.services`) ; un test le vérifie.
+- **Nom lu des cases de l'agenda** (lecteurs d'écran, commande vocale) : il commence par le texte visible de la
+  case, dans le même ordre, puis donne les précisions (statut complet, priorité, informations masquées, actions
+  possibles) ; plus d'`aria-label` qui remplaçait le texte visible. Même chose dans la vue Liste.
+- **Texte agrandi à 200 %** : l'en-tête passe à la ligne au lieu de déborder, le nom de l'agent n'est plus coupé ;
+  les cases de l'agenda s'allongent au lieu de rogner leur texte, le nom de l'élève passe à la ligne (plus de points
+  de suspension) ; la grille suit la taille du texte.
+- Menus « Ajouter ou modifier » et « Plus d'actions » : la liste s'aligne exactement sur le bord droit de son bouton
+  (un arrondi la décalait d'un demi-pixel).
+- Formulaires des familles (réservation, annulation, demande sur les données, recherche par date du lien
+  personnel) : attribut `novalidate`, toutes les erreurs passent par le résumé du site au lieu des bulles du
+  navigateur ; dans ce résumé, la puce reste sur la première ligne d'un message long (DES-08).
+- Formulaire de réservation : l'encart « Professeur choisi » est remplacé par le lien « Changer de professeur » ;
+  « Votre créneau » en haut et un récapitulatif court près du bouton ; l'instrument de la discipline du professeur
+  est présélectionné quand il figure dans la liste (DES-09).
+- Logo « Montluçon » à 11 px au moins ; liens du pied de page et des licences (« Composants tiers ») avec une zone de
+  clic de 44 px de haut ; étiquettes des cases (« Personnaliser mon agenda ») de 24 px de haut au moins (DES-11).
+- Parcours public : textes d'information à 0,875 rem au moins, consignes et aides des champs à 1 rem ; aides des
+  champs et pied de page des pages du lien personnel aussi (ACC-04).
+- Lecteurs d'écran : phrase de l'astérisque lue correctement ; récapitulatif de la réservation en liste de
+  définitions ; cadre du tableau de la page Profils nommé autrement que sa section ; cadre du tableau de l'aperçu
+  d'une fermeture atteignable au clavier, nommé (ACC-05).
+
+### Sécurité
+
+- **Anonymisation** (RGP-06) : un rendez-vous anonymisé ne garde plus sa référence (remplacée par une valeur
+  aléatoire qui commence par « 0 »), ni son heure (début ramené au premier jour du mois, durée gardée ; annulation et
+  confirmation au mois ; création, modification et anonymisation au jour), ni son historique (réduit à la ligne
+  « anonymisé », plus la dernière annulation et l'expiration, sans nom ni valeur, pour les rapports). Le jour de
+  l'anonymisation est lui aussi ramené au mois (il redonnait le jour du rendez-vous). Le lien « remplacé par un élève
+  prioritaire » est rompu dans les deux sens et la référence d'origine effacée de l'historique de l'autre rendez-vous ;
+  la clé anti-double envoi, les rappels d'agenda des agents, et le numéro du rendez-vous et l'adresse IP des actions
+  de la famille au journal de sécurité sont effacés. Effacement d'un rendez-vous à venir : la référence change tout
+  de suite, les dates restent exactes 24 h pour que le récapitulatif du professeur dise l'annulation. Les rendez-vous
+  anonymisés par une version antérieure sont repris une fois par la purge de nuit. Le reçu et la commande gardent la
+  référence d'origine.
+- **Demandes des familles** (RGP-10) : l'alerte part à tout compte actif qui peut les traiter (« Données
+  personnelles » en Modification et toutes les coordonnées : le DPO, plus seulement les administrateurs).
+- Alertes de sécurité par e-mail (audit EXP-04) : rafale d'échecs de connexion (10 échecs sur au moins 3 comptes en
+  10 minutes, hors pannes de l'annuaire et connexion Microsoft : seule parade à l'essai d'un mot de passe courant sur
+  beaucoup de comptes locaux), blocage d'un compte administrateur (une fois par heure et par compte), `mfa_reset`,
+  invitation ou réactivation d'un compte administrateur ou DPO, changement de droits ou de profil qui donne le rôle
+  administrateur ou les droits du DPO, `preview_started`, `export_all`, `admin_created`, désactivation de la
+  confirmation des réservations par e-mail. Un e-mail sans donnée de famille est mis en file pour les administrateurs
+  actifs et les adresses de `RESCO_SECURITY_ALERT_EMAILS` (vide par défaut) ; l'administration ne peut pas l'annuler.
+  Plafond `RESCO_SECURITY_ALERT_MAX_PER_HOUR` (20) par heure, compté à part pour ce qu'une personne non connectée peut
+  provoquer, pour qu'elle ne fasse pas taire les autres alertes. Une alerte en panne ne fait jamais échouer l'action
+  journalisée (point de sauvegarde de la transaction) et reste comptée. Lignes `security_alert …` au journal du
+  système.
+- **Agent limité à certains agendas** (« Ces agendas seulement », audit du 21/12/2026, DRO-01) : dans
+  l'administration, il ne voit et ne traite plus que ce qui relève de ses agendas. Page « E-mails » (liste, détail,
+  renvoi, annulation, « Tout renvoyer », compteurs de « À traiter ») : messages des rendez-vous et des professeurs de
+  ses agendas, jamais ceux des comptes d'agents. Fiches des professeurs (liste, modification, retrait, suppression) et
+  comptes (liste, fiche) : son périmètre seulement, 404 au-delà. Blocage des adresses d'une annulation en masse : refusé
+  si un rendez-vous de l'opération sort de son périmètre, comme la page de résultat. L'ordre des professeurs demande
+  « Tous les agendas ». Un professeur qu'il ajoute entre dans son périmètre. Un compte caché ne peut pas non plus être
+  géré par l'adresse directe. Profil sans rendez-vous : son périmètre est celui de ses agendas choisis. Rien ne change
+  pour l'administrateur ni pour un agent « Tous les agendas ».
+- **Connexion par l'annuaire** (audit du 21/12/2026, AUT-01 et AUT-07) : un compte de l'annuaire donne son code (ou un
+  code de secours) sur la page de connexion, avec son mot de passe de session, dans le même envoi. Le code est vérifié
+  **avant** tout échange avec l'annuaire : sans le téléphone de l'agent, on ne peut plus essayer son mot de passe
+  Windows depuis Internet ni faire suspendre son accès (limite n° 38 levée). Code absent ou faux : message unique,
+  aucun échange, un code faux compte comme un échec de code. Un code (ou un code de secours) est consommé dès qu'il
+  fait partir un mot de passe : il ne permet qu'un seul essai auprès de l'annuaire. Les refus sans échange avec
+  l'annuaire (bail en cours, suspension) calculent aussi l'empreinte factice : le temps de réponse ne dit plus rien de
+  l'état du compte. Le champ « Code de double authentification » n'apparaît que si la connexion par l'annuaire est
+  activée ; un compte local peut le laisser vide (son code est demandé à l'étape suivante, comme avant) ou le remplir
+  (connexion en un envoi).
+- **Mots de passe des agents** (constat d'audit AUT-02) : refus des mots de passe d'une liste française (Richelieu,
+  CC BY 4.0) et des 100 000 mots de passe divulgués les plus fréquents (liste du NCSC, copie de SecLists), livrées
+  hors ligne dans `accounts/data/` (mentions : THIRD-PARTY-NOTICES.md §7.5) ; refus des mots du site (application,
+  établissement, service, responsable du traitement), des suites de clavier et des répétitions, et de tout mot de
+  passe qui CONTIENT le prénom, le nom ou la partie locale de l'adresse e-mail. Les mots de passe déjà enregistrés ne
+  sont pas touchés : la règle s'applique au prochain changement.
+- **Compteurs de connexion par adresse IP** (AUT-03) : seuls les échecs comptent (un essai réussi est rendu), un
+  appareil reconnu pour le compte saisi n'est pas compté, une adresse qui atteint la limite est inscrite au journal
+  (`ip_limit_reached`) et signalée par `/sante`. nginx : zone `resco_connexion` relevée de 10 à 30 envois par minute
+  (rafale de 20). Pas de liste d'adresses de la mairie ni de filtrage par réseau.
+- **Changement de téléphone et nouveaux codes de secours** (AUT-08) : les autres sessions de l'agent sont fermées ;
+  l'e-mail d'information le dit.
+- **Liens envoyés aux agents** (AUT-09) : réinitialisation du mot de passe valable 1 heure (3 jours avant),
+  activation du téléphone 24 heures, invitation 3 jours ; chaque sorte de lien a son propre jeton. Les liens de
+  réinitialisation et d'activation du téléphone envoyés avant la mise à jour ne fonctionnent plus (en demander un
+  nouveau) ; les invitations envoyées avant restent valables.
+- **Compte préparé sur le serveur** (AUT-10) : avec `createadmin` ou `resetmfa --mot-de-passe-suffit`, le mot de
+  passe seul suffit pour enregistrer le téléphone pendant 24 heures (7 et 3 jours avant) ; la période se ferme à la
+  première connexion complète, est inscrite au journal (`password_enrollment_opened`) et comptée par `/sante`.
+- **Cookies** (AUT-11) : en production et en recette, `__Host-resco_session` et `__Host-resco_csrf`. **Les agents
+  devront se reconnecter une fois** après la mise à jour (l'ancienne session n'est plus lue) ; un formulaire resté
+  ouvert pendant la mise à jour affiche « Formulaire expiré ».
+- **Adresse e-mail d'un agent changée par un tiers** (DRO-02) : avis à l'ancienne adresse (date, auteur, nouvelle
+  adresse masquée) ; alerte aux administrateurs (e-mail et journal, `email_change_then_reset`) si un lien de mot de
+  passe, d'invitation ou d'activation part, ou si la double authentification est réinitialisée, dans les 24 heures ;
+  blocage facultatif de ces envois pour tout autre qu'un administrateur.
+- **Fiche d'incident** (`docs/exploitation/incident.md`, §6.3) : la ligne « Fuite de la clé secrète » dit d'abord que
+  cette clé suffit à elle seule à lire les réservations en ligne et à détourner l'adresse d'une réservation non
+  confirmée (page « merci » de la version intégrée) : la changer tout de suite, examiner les événements
+  `public_email_corrected`, ne jamais la mettre dans `RESCO_SECRET_KEY_FALLBACKS` ; liste complète des effets du
+  changement (AUT-06). Nouvelle ligne « Fuite de `/etc/resco/resco.env` » : changer `RESCO_LINK_KEY`, puis révoquer
+  et réémettre les liens (`reissue_links`) ; changer la clé sans révoquer ne coupe aucun lien déjà calculé (AUT-04).
+- **Copies hors du serveur** (`resco-copie-hors-serveur`, audit AUT-13 et EXP-12) : deux phrases de passe
+  différentes, l'une pour les clés, l'autre pour la sauvegarde de la base, à garder par deux personnes différentes
+  (deux phrases identiques sont refusées) ; chiffrement avec contrôle d'intégrité (`gpg`, AES-256 : un fichier modifié,
+  tronqué ou remplacé par un fichier non chiffré est refusé à l'ouverture, rien n'est extrait ; la ligne d'état de
+  gpg est vérifiée). Les phrases ne passent plus dans l'environnement de la sauvegarde lancée sous le compte `resco`. Les copies de l'ancien format (openssl) s'ouvrent encore,
+  avec un avertissement. Rangement proposé : coffre de la mairie et un second site de la collectivité, à faire valider
+  par le délégué à la protection des données (au lieu du domicile du responsable). Pour un script :
+  `RESCO_COPIE_PHRASE_CLES` et `RESCO_COPIE_PHRASE_BASE` (`RESCO_COPIE_PHRASE` ne sert plus qu'à `--ouvrir`).
+Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
+- INJ-01 : en production et en recette, l'application refuse de démarrer si `RESCO_DEBUG` vaut vrai
+  (`ImproperlyConfigured`, comme pour une clé secrète absente) ; `deploy/upgrade.sh` lance `manage.py check --deploy`
+  sur la nouvelle version avant de la mettre en service, et s'arrête, sans rien modifier, si `resco.env` donne à
+  `RESCO_ENV` une autre valeur que production (ou rien) ou recette.
+- SRV-06 : l'espace de gestion (`/gestion/…`, connexion comprise, ainsi que `/couleurs-professeurs.css`, chargée par
+  l'agenda avec l'adresse de la page en « referrer ») n'écrit plus au journal d'erreurs de nginx que le niveau « crit » : les recherches des agents (nom d'élève, adresse e-mail) n'y sont plus citées en clair quand
+  l'application est lente ou arrêtée. Une panne reste visible dans le journal d'accès (paramètres masqués), dans celui
+  de gunicorn et par les pages publiques.
+- SRV-07 : `resco-copie-hors-serveur` (lancé en root) n'écrit plus rien dans le dossier des sauvegardes, qui appartient
+  au compte de l'application : témoin de la dernière copie et empreinte manquante sont écrits avec les droits de ce
+  compte, par un fichier temporaire renommé (un lien symbolique posé à ce nom est remplacé, jamais suivi) ; la copie en
+  attente est notée dans `/etc/resco`, et `--fait` ne supprime qu'un dossier de dépôt créé par root ; une sauvegarde
+  annoncée hors du dossier des sauvegardes est ignorée, et l'empreinte manquante est calculée avec les droits du compte.
+  `rendevo-fiche-infos.sh` ne lit plus le témoin s'il est un lien symbolique.
+- SRV-08 : `server_tokens off` au niveau « http » (`resco-http.inc`) : le port 80 (redirection) ne donne plus la
+  version de nginx ni le nom du système.
+- SRV-09 : la limitation de débit de nginx regroupe toutes les adresses IPv6 d'un même bloc /64, y compris quand
+  nginx écrit le préfixe sous forme abrégée (`2001:db8::…`) ; avant, chaque adresse d'un tel bloc avait sa propre limite.
+  Une adresse IPv4 écrite à la mode IPv6 (`::ffff:a.b.c.d`) garde sa propre clé.
+- SRV-10 : plus de compression gzip des pages de l'application (attaque BREACH : jeton CSRF et texte choisi par le
+  visiteur dans la même réponse) ; les fichiers statiques restent compressés.
+- SRV-14 : l'assistant refuse pour `RESEAU_ADMIN` et `RESEAU_SUPERVISION` un réseau plus large qu'un /16 (IPv4) ou
+  qu'un /32 (IPv6), donc aussi `0.0.0.0/0` et `::/0`, sauf confirmation explicite (« oui » à l'écran, ou
+  `RESEAUX_LARGES=oui` dans le fichier de réponses) ; le frontal de la DSI (`FRONTAL`, `install.sh --frontal`) ne
+  s'indique plus que par des adresses IP précises, jamais par un réseau. Un site nginx qui croit encore un réseau
+  (`set_real_ip_from`) est signalé à chaque mise à jour.
+- **Comptes de démonstration en production** (audit du 21/12/2026, CHA-10) : nouveau contrôle `resco.E203` de
+  `check --deploy --database default`, une erreur en production pour tout compte actif en `@demo.invalid` (identifiants
+  peut-être publics). `deploy/install.sh` et `deploy/upgrade.sh` le lancent avant de basculer vers la nouvelle version
+  et s'arrêtent, l'ancienne version restant en service, avec la commande `resco-manage seed_demo --retirer-comptes`.
+  Comptes illisibles alors que la table existe : erreur `resco.E204` (refus plutôt que passage sans contrôle). Le bilan
+  de l'assistant signale aussi `resco.E203`.
+- **Chaîne de construction** (CHA-09) : actions GitHub épinglées par empreinte de commit et images de conteneur par
+  empreinte `sha256` (relevées à la source officielle) ; outils de développement générés par pip-compile avec leurs
+  empreintes (`requirements-dev.in` → `requirements-dev.txt`, à installer avec `--require-hashes`). Les workflows
+  restent lancés à la demande seulement.
+- Enquête après incident (audit du 21/12/2026, EXP-10) :
+  - journal de sécurité : filtres par compte (événements qui le concernent ou qu'il a faits, comptes supprimés
+    compris), par adresse IP (IPv6 : préfixe /64, comme le journal) et par période, choix « Tous les échecs de
+    connexion », 200 événements par page ;
+  - export CSV des événements filtrés, réservé aux administrateurs (POST avec jeton CSRF, 50 000 lignes et 10 exports
+    par heure au plus, cellules de formule neutralisées, jamais mis en cache), noté dans le journal
+    (`security_log_exported`, avec les filtres et le nombre de lignes) ;
+  - ligne « Échecs de connexion inhabituels » dans « À traiter » (administrateurs) : au moins
+    `RESCO_LOGIN_ALERT_FAILURES` échecs (20 par défaut, `0` pour désactiver) en 24 heures, avec le nombre de comptes
+    visés et d'adresses IP ; elle reste affichée jusqu'à « Marquer comme vu » (`login_alert_seen`) ;
+  - à la connexion, l'agent voit le nombre de tentatives qui ont échoué sur son compte depuis sa dernière connexion ;
+  - les pannes de l'annuaire ou du compte Microsoft (injoignable, mal réglé, étape expirée) restent au journal mais ne
+    comptent ni pour l'alerte ni pour ce message.
+- Journaux (EXP-08) : marche à suivre pour copier le journal système et le journal d'accès nginx vers le collecteur de
+  la DSI (`docs/exploitation/supervision.md`, §8.5 ; geste de la DSI). Durées de conservation sur le serveur
+  inchangées, à fixer avec le DPO et le RSSI.
+- « Recevoir de nouveau mes liens » (UTI-05) : la page répond toujours la même chose, que l'adresse soit connue ou
+  non, et fait le même travail dans les deux cas : elle n'enregistre qu'une empreinte HMAC de l'adresse dans une
+  file (`LinkResendRequest`), sans lire aucun rendez-vous ; la file est traitée par la tâche planifiée et chaque
+  demande supprimée dès qu'elle est traitée. Anti-robot existant, champ piège, jeton CSRF ; 10 demandes par heure
+  et par adresse IP, 3 par jour et par adresse e-mail (sans changer la réponse), et au plus un renvoi par
+  rendez-vous et par 24 heures (une liste d'adresses ne permet pas d'inonder les familles). L'adresse saisie n'est
+  écrite dans aucun journal. Nouveaux événements du journal de sécurité : `personal_links_robot`,
+  `personal_links_address_limited`.
+
+### Supprimé
+
+- Maquettes et captures des versions 0.5.0 à 0.7.0-rc3 dans `docs/maquette/` (16 Mo, hors de l'archive
+  d'installation) : elles restent dans l'historique git. L'aperçu 0.2.1, origine des tracés d'icônes cités dans
+  `THIRD-PARTY-NOTICES.md`, est gardé (audit, COD-06).
+- Code mort : `accounts.directory.is_plaintext()` et `accounts.oidc.is_entra()`, qui ne servaient qu'aux tests, et
+  le paramètre inutilisé `occurrence_end` de `core.services.series.series_moment()` (audit, COD-09). Aucun
+  changement de comportement.
+
+### Mise à jour
+
+Douze migrations, à la suite de `core 0038`, toutes réversibles :
+
+- `core 0039_declaration_accessibilite_mentions_rgaa` : cinq colonnes vides ajoutées aux réglages. Après la mise à jour,
+  si la liste des contenus non accessibles avait été collée dans « Résultats de l'audit », la déplacer dans le nouveau
+  champ « Contenus non accessibles » (Réglages → « Déclaration d'accessibilité »).
+- `core 0040_periode_mot_de_passe_seul_24_heures` (données) : périodes « mot de passe seul » déjà ouvertes ramenées à
+  24 heures ; retour arrière sans effet.
+- `core 0041_profil_saisie_rendez_vous` : colonne `can_book` des profils, ajoutée si absente et gardée au retour
+  arrière, comme en 0037.
+- `core 0042_anonymisation_hors_contrainte_de_chevauchement` : la contrainte « jamais deux rendez-vous qui se
+  chevauchent » laisse de côté les rendez-vous anonymisés. Au retour arrière, la base garde la nouvelle contrainte
+  (l'ancienne ne pourrait plus être posée sur des rendez-vous anonymisés superposés), qui protège tout autant l'ancien
+  code. La première purge de nuit après la mise à jour reprend tous les rendez-vous déjà anonymisés (une transaction
+  par rendez-vous) : elle peut durer plus longtemps que d'habitude.
+- `core 0043_lien_personnel_validite` : réglage `personal_link_days` (vide).
+- `core 0044_alerte_echecs_connexion` : nouvelle table des alertes d'échecs de connexion.
+- `core 0045_controles_en_base` : contraintes de contrôle. **Si une donnée existante ne respecte pas une règle, la mise
+  à jour s'arrête avant toute modification** et indique les identifiants à corriger.
+- `core 0046_fermeture_etablissement` : colonne facultative `school_closure`.
+- `core 0047_hauteur_normale_agrandie_au_doigt` et `core 0049_libelle_venu_au_lieu_de_honore` : libellés de choix
+  seulement (aucune requête SQL).
+- `core 0048_delai_minimal_reservation_en_ligne` : une colonne ajoutée aux réglages, 0 par défaut.
+- `core 0050_renvoi_des_liens` : nouvelle table `core_linkresendrequest` et nouvelle valeur `link_resent` de
+  l'historique des rendez-vous.
+
+À faire ou à savoir sur le serveur :
+
+- La mise à jour s'arrête (sans rien modifier) si la base de production contient encore un compte de démonstration
+  actif : `resco-manage seed_demo --retirer-comptes`, puis relancer.
+- Nouvelles empreintes des modèles nginx `resco-http.inc` et `resco-locations.inc` dans
+  `deploy/nginx/modeles-livres.sha256`.
+- Paquet Debian `gpg` ajouté à ceux qu'installent `install.sh` et l'assistant (chiffrement des copies hors du
+  serveur). Sur un serveur déjà installé qui utilise `resco-copie-hors-serveur` : `apt-get install gpg` (la commande
+  le dit si `gpg` manque).
+- Nouveau réglage facultatif `RESCO_LOGIN_ALERT_FAILURES` (`docs/exploitation/configuration.md`).
 
 ## [1.4.2] - 2026-12-18
 

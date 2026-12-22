@@ -11,6 +11,7 @@ deux cas la vue vérifie les droits de l'agent sur ce professeur (voir views_ava
 from django.urls import path
 
 from administration import views_availability as views
+from administration import views_school_closure as school
 
 urlpatterns = [
     path("disponibilites", views.index, name="availability"),
@@ -30,4 +31,13 @@ urlpatterns = [
     path("disponibilites/fermetures/<int:pk>/supprimer", views.closure_delete, name="availability_closure_delete"),
     # Rouvrir une partie d'une fermeture (un créneau, depuis l'agenda) : le reste de la fermeture est gardé.
     path("disponibilites/fermetures/<int:pk>/rouvrir", views.closure_reopen, name="availability_closure_reopen"),
+    # Fermetures de l'établissement : tous les professeurs à la fois (MET-02).
+    path("disponibilites/etablissement", school.school_closures, name="availability_school"),
+    path("disponibilites/etablissement/fermer", school.school_closure_add, name="availability_school_add"),
+    path("disponibilites/etablissement/jours-feries", school.school_holidays, name="availability_school_holidays"),
+    path(
+        "disponibilites/etablissement/<uuid:key>/rouvrir",
+        school.school_closure_reopen,
+        name="availability_school_reopen",
+    ),
 ]

@@ -3,13 +3,15 @@ Contenu du détail d'un rendez-vous, partagé par la page complète et la boîte
 Variables : row (BookingRow), flags, link_active, history, links, next_url, family_url (fiche de la famille, si
 l'agent peut l'ouvrir).
 Les coordonnées ne figurent dans row que si l'agent y a droit.
+Audit DES-10 : la liste libellé / valeur est limitée à 40 rem (staff.css, .booking-summary) pour que la valeur reste
+près de son libellé sur un grand écran ; l'historique reste en dernier.
 {% endcomment %}
-<div class="button-row spread mb12">
+<div class="button-row spread mb12 booking-summary">
   <span class="reference m0"><span class="sr-only">Référence&nbsp;: </span>{{ row.reference }}</span>
   <span class="status-badge {{ row.status_key }}">{{ row.status_label }}</span>
 </div>
 
-<dl class="summary-list">
+<dl class="summary-list booking-summary">
   <div><dt>Élève</dt><dd>{{ row.student_name }}</dd></div>
   <div><dt>Professeur</dt><dd>{{ row.teacher_name }}</dd></div>
   <div><dt>Date</dt><dd>{{ row.starts_at|local_day|capfirst_fr }}</dd></div>
@@ -76,7 +78,7 @@ Les coordonnées ne figurent dans row que si l'agent y a droit.
     {% csrf_token %}
     <input type="hidden" name="version" value="{{ row.version }}">
     {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-    <button class="button green small-button" type="submit" name="statut" value="attended"{% if row.status == "attended" %} disabled{% endif %}>{% icon "check" %} Honoré</button>
+    <button class="button green small-button" type="submit" name="statut" value="attended"{% if row.status == "attended" %} disabled{% endif %}>{% icon "check" %} Venu</button>
     <button class="button danger-quiet small-button" type="submit" name="statut" value="absent"{% if row.status == "absent" %} disabled{% endif %}>Absent</button>
     {% if row.status == "attended" or row.status == "absent" %}
       <button class="button quiet small-button" type="submit" name="statut" value="confirmed">Remettre à renseigner</button>
@@ -94,7 +96,18 @@ Les coordonnées ne figurent dans row que si l'agent y a droit.
     {% if link_active %}La famille peut consulter, déplacer ou annuler ce rendez-vous avec son lien personnel.
     {% else %}Aucun lien personnel n'est actif&nbsp;: la famille ne peut plus agir en ligne sur ce rendez-vous.{% endif %}
   </p>
-  <a class="button quiet small-button" href="{{ links.link }}">{% icon "lock" %} {% if link_active %}Révoquer le lien personnel{% else %}Envoyer un nouveau lien{% endif %}</a>
+  {% comment %} Audit UTI-02 : renvoyer un lien (la famille a perdu son e-mail) se fait en un bouton : l'ancien lien est désactivé et
+     le nouveau envoyé (même vue, mêmes contrôles de droits et de débit que la page du lien). Désactiver sans rien
+     envoyer reste possible, en action secondaire, depuis la page du lien. {% endcomment %}
+  <form method="post" action="{{ links.link }}" class="button-row">
+    {% csrf_token %}
+    <input type="hidden" name="version" value="{{ row.version }}">
+    <input type="hidden" name="nouveau_lien" value="on">
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <button class="button secondary small-button" type="submit">{% icon "mail" %} Envoyer un nouveau lien à la famille</button>
+    {% if link_active %}<a class="button quiet small-button" href="{{ links.link }}">Désactiver le lien sans en envoyer</a>{% endif %}
+  </form>
+  {% if link_active %}<p class="subtle small mt12 mb0">Par exemple si la famille a perdu son e-mail&nbsp;: l'ancien lien ne fonctionnera plus.</p>{% endif %}
 {% endif %}
 
 <hr class="summary-divider">

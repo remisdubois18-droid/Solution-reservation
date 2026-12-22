@@ -30,7 +30,7 @@ class SecurityLogSourceTests(AdminTestCase):
         return response.content.decode()
 
     def test_premier_administrateur_cree_en_ligne_de_commande(self):
-        with mock.patch.dict(os.environ, {"RESCO_ADMIN_PASSWORD": "Secours-Tres-Solide-2026!"}):
+        with mock.patch.dict(os.environ, {"RESCO_ADMIN_PASSWORD": "Orgue-Tres-Solide-2026!"}):
             call_command(
                 "createadmin", "--email", "secours@example.fr", "--nom", "Compte de secours", stdout=StringIO()
             )

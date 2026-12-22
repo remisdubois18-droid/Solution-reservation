@@ -123,7 +123,9 @@ def next_week_with_slots(teacher, after_monday, last_day, site_settings):
     block_start = after_monday
     while block_start <= last_day:
         block_end = min(block_start + dt.timedelta(days=SEARCH_BLOCK_DAYS - 1), last_day)
-        slots_by_day = availability.free_slots_by_day(teacher, block_start, block_end, settings=site_settings)
+        slots_by_day = availability.free_slots_by_day(
+            teacher, block_start, block_end, settings=site_settings, family=True
+        )
         found = next((day for day in sorted(slots_by_day) if slots_by_day[day]), None)
         if found is not None:
             return timeutils.monday_of(found)
@@ -141,7 +143,7 @@ def alternative_slots(teacher, around_day, today, last_day, site_settings, limit
     if first > last_day:
         return []
     last = min(first + dt.timedelta(days=ALTERNATIVE_SPAN_DAYS), last_day)
-    slots_by_day = availability.free_slots_by_day(teacher, first, last, settings=site_settings)
+    slots_by_day = availability.free_slots_by_day(teacher, first, last, settings=site_settings, family=True)
     groups = []
     remaining = limit
     for day in sorted(slots_by_day):

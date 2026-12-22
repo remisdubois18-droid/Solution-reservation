@@ -53,7 +53,7 @@
     {% include "staff/_look_fields.html" %}
     {% if form.scope %}{% include "staff/_radio_group.html" with field=form.scope %}{% endif %}
     <div class="button-row end mt20">
-      <a class="button secondary" href="{{ back_url }}">{% if adding %}Annuler{% else %}Revenir sans enregistrer{% endif %}</a>
+      <a class="button secondary" href="{{ back_url }}">Revenir sans enregistrer</a>
       {% if conflict %}
         <button class="button secondary" type="submit">{% if adding %}Ajouter avec ces nouvelles valeurs{% else %}Enregistrer avec ces nouvelles valeurs{% endif %}</button>
         <button class="button" type="submit" name="confirmer" value="1">{% icon "check" %} {% if adding %}Ajouter quand même{% else %}Enregistrer quand même{% endif %}</button>

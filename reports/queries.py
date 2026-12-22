@@ -7,7 +7,7 @@ Définitions communes à TOUS les rapports (elles sont rappelées en tête de ch
 - une réservation en ligne jamais confirmée par e-mail (en attente, délai dépassé ou annulée avant confirmation)
   n'est pas un rendez-vous : aucun rapport ne la compte, sauf « Confirmation par e-mail » (reports/confirmations.py) ;
 - « À renseigner » : rendez-vous commencé dont la présence n'a pas été saisie ;
-- taux de présence = honorés / (honorés + absents), les rendez-vous à venir et à renseigner n'y entrent pas ;
+- taux de présence = venus / (venus + absents), les rendez-vous à venir et à renseigner n'y entrent pas ;
 - un rendez-vous déplacé reste UN rendez-vous, à sa date actuelle.
 
 Le périmètre (`teacher_ids`) est toujours fourni par l'appelant à partir de core.permissions : ce module
@@ -269,6 +269,10 @@ def occupancy_rows(filters, now):
         timeutils.day_bounds(filters.last_day)[1],
     )
 
+    # Horaires, ouvertures et fermetures, rendez-vous de tous les professeurs : trois requêtes en tout, et non trois
+    # par professeur (audit MET-06).
+    preloaded = availability.preload_teachers([teacher.pk for teacher in teachers], filters.first_day, filters.last_day)
+
     rows = []
     for teacher in teachers:
         free = defaultdict(int)
@@ -280,6 +284,7 @@ def occupancy_rows(filters, now):
             enforce_horizon=False,
             settings=site,
             personal_blocks=personal.get(teacher.pk, []),
+            preloaded=preloaded[teacher.pk],
         )
         for day, slots in slots_by_day.items():
             free[timeutils.monday_of(day)] += len(slots)

@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 
 from django.urls import reverse
 
-from core import timeutils
+from core import permissions, timeutils
 from core.models import Booking
 from core.services import availability, categories, priority
 from staff.agenda import safe_color
@@ -122,6 +122,7 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_
         ]
     if not openings:
         return [], []
+    may_book = permissions.can_book(snapshot.user)
     items = []
     for opening in openings:
         managed = opening.teacher_id in snapshot.availability
@@ -167,7 +168,8 @@ def week_priority(snapshot, teachers, teacher_id, monday, now, agenda_url, with_
                         starts_at=slot.starts_at,
                         ends_at=slot.ends_at,
                         reason=slot.priority_reason,
-                        create_url=create_url(teacher.pk, day, slot, agenda_url),
+                        # Consultation seule (constat d'audit DRO-03) : pas de lien de saisie.
+                        create_url=create_url(teacher.pk, day, slot, agenda_url) if may_book else "",
                         actions_url=moment_url(teacher.pk, day, slot, agenda_url) if manages else "",
                         **opening_look(openings, teacher.pk, slot.starts_at),
                     )

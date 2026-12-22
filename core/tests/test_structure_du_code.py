@@ -178,3 +178,55 @@ class DeadCodeTests(SimpleTestCase):
         self.assertFalse(hasattr(timeutils, "minutes_of_day"))
         self.assertNotIn("teacher_style", public_extras.register.filters)
         self.assertIn("tel_href", public_extras.register.filters)
+
+    def test_code_mort_de_l_audit_retire(self):
+        """COD-09 (audit du 21/12/2026) : fonctions qui ne servaient qu'aux tests et paramètre jamais lu."""
+        import inspect
+
+        from accounts import directory, oidc
+        from core.services import series
+
+        self.assertFalse(hasattr(directory, "is_plaintext"))
+        self.assertFalse(hasattr(oidc, "is_entra"))
+        self.assertNotIn("occurrence_end", inspect.signature(series.series_moment).parameters)
+
+
+class CoreDependencyTests(SimpleTestCase):
+    """Règle de dépendance du guide (docs/reprise-developpeur.md, « Carte des modules ») : core n'importe aucun autre
+    module de l'application, même à l'intérieur d'une fonction. Audit du 21/12/2026 (COD-03) :
+    core.services.family_requests importait notifications.services (erasure_queryset, désormais dans
+    core.services.erasure)."""
+
+    APPS = ("accounts", "administration", "notifications", "personal", "public", "reports", "staff")
+
+    def test_core_n_importe_aucun_autre_module(self):
+        found = []
+        for path in python_files():
+            if path.relative_to(ROOT).parts[0] != "core":
+                continue
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                names = []
+                if isinstance(node, ast.Import):
+                    names = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    names = [node.module]
+                found += [f"{path.relative_to(ROOT)}:{node.lineno} {name}" for name in names
+                          if name.split(".")[0] in self.APPS]
+        self.assertEqual(found, [])
+
+    def test_ancien_chemin_d_erasure_queryset(self):
+        from core.services.erasure import erasure_queryset
+        from notifications import services
+
+        self.assertIs(services.erasure_queryset, erasure_queryset)
+
+
+class ComplexiteTests(SimpleTestCase):
+    """COD-05 (audit du 21/12/2026) : la règle de complexité C901 de ruff empêche l'aggravation (seuil 25)."""
+
+    def test_regle_c901_et_seuil(self):
+        import tomllib
+
+        lint = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]["lint"]
+        self.assertIn("C901", lint["select"])
+        self.assertEqual(lint["mccabe"]["max-complexity"], 25)

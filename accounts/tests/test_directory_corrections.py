@@ -47,6 +47,7 @@ from accounts.tests.ldap_helpers import (
     LdapTestCase,
     LdapTestMixin,
     fake_ldap,
+    fresh_code,
     make_ldap_agent,
 )
 from accounts.tests.test_directory_banc import AGENTS_GROUP_DN, BancMixin
@@ -354,8 +355,10 @@ class BreakerCauseLoginTests(LdapTestCase):
         self.agent = make_ldap_agent(external_id=self.entry.external_id())
 
     def post(self):
-        data = {"email": self.agent.email, "password": AGENT_PASSWORD}
-        return self.client.post("/gestion/connexion", data)  # page de connexion commune
+        # Page de connexion commune, envoi unique avec le code (audit du 21/12/2026, AUT-01) : sans code valable, le
+        # mot de passe ne partirait pas vers l'annuaire.
+        data = {"email": self.agent.email, "password": AGENT_PASSWORD, "code": fresh_code(self.agent)}
+        return self.client.post("/gestion/connexion", data)
 
     def failures(self):
         return [event.detail for event in SecurityEvent.objects.filter(kind="login_failed").order_by("pk")]

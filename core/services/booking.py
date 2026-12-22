@@ -422,7 +422,15 @@ def create_booking(
                 raise SlotUnavailable("Ce professeur ne propose plus de rendez-vous en ligne.")
             by_staff = actor.type == BookingEvent.ActorType.STAFF
             slot = availability.find_slot(
-                teacher, starts_at, now=now, settings=settings, include_replaceable=True, include_personal=by_staff
+                teacher,
+                starts_at,
+                now=now,
+                settings=settings,
+                include_replaceable=True,
+                include_personal=by_staff,
+                # Délai minimal avant le rendez-vous (audit MET-03) : réservation EN LIGNE seulement (une famille, y
+                # compris par son lien personnel) ; une saisie d'un agent n'y est pas soumise.
+                family=actor.type == BookingEvent.ActorType.FAMILY,
             )
             if slot is None:
                 raise SlotUnavailable()
@@ -579,6 +587,7 @@ def move_booking(
                 enforce_horizon=by_family,
                 include_replaceable=True,
                 include_personal=not by_family,
+                family=by_family,
             )
             if slot is None:
                 raise SlotUnavailable()
@@ -1807,8 +1816,10 @@ def bookings_in_period(teacher_id, starts_at, ends_at):
     )
 
 
-def create_closure(*, teacher_id, starts_at, ends_at, reason, actor, cancel_bookings, now=None):
-    """Crée une fermeture. Si demandé, annule les rendez-vous concernés et prévient les familles."""
+def create_closure(*, teacher_id, starts_at, ends_at, reason, actor, cancel_bookings, now=None, school_closure=None):
+    """Crée une fermeture. Si demandé, annule les rendez-vous concernés et prévient les familles.
+
+    `school_closure` : identifiant commun des fermetures de l'établissement (core/services/school_closure.py)."""
     now = now or timeutils.now()
     with transaction.atomic():
         closure = AvailabilityException.objects.create(
@@ -1818,26 +1829,36 @@ def create_closure(*, teacher_id, starts_at, ends_at, reason, actor, cancel_book
             ends_at=ends_at,
             reason=(reason or "").strip()[:200],
             created_by=actor.user,
+            school_closure=school_closure,
         )
         cancelled = []
         if cancel_bookings:
-            for booking in bookings_in_period(teacher_id, starts_at, ends_at):
-                if booking.starts_at <= now:
-                    continue
-                try:
-                    cancelled.append(
-                        cancel_booking(
-                            booking_id=booking.pk,
-                            expected_version=None,
-                            actor=actor,
-                            reason=reason or "Absence du professeur",
-                            now=now,
-                        )
-                    )
-                except InvalidStatus:
-                    # Annulé entre la lecture et le verrou (par exemple une réservation non confirmée que le
-                    # minuteur vient d'annuler) : rien à faire. Tout autre refus fait échouer la fermeture, comme avant.
-                    if Booking.objects.filter(pk=booking.pk, status=Booking.Status.CANCELLED).exists():
-                        continue
-                    raise
+            cancelled = cancel_in_period(
+                teacher_id, starts_at, ends_at, reason=reason or "Absence du professeur", actor=actor, now=now
+            )
         return closure, cancelled
+
+
+def cancel_in_period(teacher_id, starts_at, ends_at, *, reason, actor, now):
+    """Annule les rendez-vous à venir du professeur pendant la période et prévient les familles (fermeture)."""
+    cancelled = []
+    for booking in bookings_in_period(teacher_id, starts_at, ends_at):
+        if booking.starts_at <= now:
+            continue
+        try:
+            cancelled.append(
+                cancel_booking(
+                    booking_id=booking.pk,
+                    expected_version=None,
+                    actor=actor,
+                    reason=reason,
+                    now=now,
+                )
+            )
+        except InvalidStatus:
+            # Annulé entre la lecture et le verrou (par exemple une réservation non confirmée que le
+            # minuteur vient d'annuler) : rien à faire. Tout autre refus fait échouer la fermeture, comme avant.
+            if Booking.objects.filter(pk=booking.pk, status=Booking.Status.CANCELLED).exists():
+                continue
+            raise
+    return cancelled

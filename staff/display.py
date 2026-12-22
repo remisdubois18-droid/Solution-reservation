@@ -30,7 +30,7 @@ FIELD_LABELS = {
 # Valeurs de la réponse à la question d'un créneau prioritaire, écrites en clair dans l'historique.
 ANSWER_LABELS = {"yes": "Oui", "no": "Non", "": "non renseignée"}
 # Libellés d'un statut enregistré (la valeur « confirmed » remise après une présence = « À renseigner »).
-ATTENDANCE_LABELS = {"confirmed": "À renseigner", "attended": "Honoré", "absent": "Absent"}
+ATTENDANCE_LABELS = {"confirmed": "À renseigner", "attended": "Venu", "absent": "Absent"}
 # Statut écrit dans la case de la vue Semaine, où la place manque (relecture 1 du constat ui-accessibilite#10) :
 # « En attente de confirmation » y était coupé (« En attente de co… »). Le libellé complet reste dans l'info-bulle,
 # le nom lu par les lecteurs d'écran, la vue Liste, la liste des réservations et le détail.
@@ -165,6 +165,20 @@ class BookingRow:
         return text
 
     @property
+    def case_details(self):
+        """Précisions lues APRÈS le texte visible d'une case de l'agenda (audit du 21 décembre 2026, constat ACC-02).
+
+        Le nom lu de la case est son texte visible, dans le même ordre (commande vocale : l'agent dit ce qu'il voit),
+        suivi de ces précisions, absentes ou abrégées dans la case : statut complet, réponse et date limite d'un
+        créneau prioritaire. Les informations que l'agent a masquées sont ajoutées par le gabarit."""
+        text = f"statut{NBSP}: {self.status_label.lower()}"
+        if self.is_priority:
+            text += f", créneau prioritaire, réponse{NBSP}: {self.priority_answer_label.lower()}"
+            if self.replaceable_until is not None:
+                text += f", {self.replaceable_label.lower()}"
+        return text
+
+    @property
     def is_future(self):
         return self.status_key == "confirmed"
 
@@ -237,6 +251,13 @@ class FreeSlotRow:
         if self.is_priority:
             return f"{period} · créneau prioritaire libre, proposé en priorité aux {self.reason}{category}{teacher}"
         return f"{period} · créneau libre, proposé aux familles{category}{teacher}"
+
+    @property
+    def case_details(self):
+        """Précisions lues après le texte visible de la case (voir BookingRow.case_details)."""
+        if self.is_priority:
+            return f"créneau prioritaire libre, proposé en priorité aux {self.reason}"
+        return "créneau libre, proposé aux familles"
 
 
 @dataclass(frozen=True)
@@ -402,6 +423,11 @@ class ClosureRow:
             f"proposé aux familles{reason}{category_suffix(self)}{teacher}"
         )
 
+    @property
+    def case_details(self):
+        """Précisions lues après le texte visible de la case (voir BookingRow.case_details)."""
+        return "aucun créneau proposé aux familles"
+
 
 @dataclass(frozen=True)
 class PersonalSlotRow:
@@ -473,6 +499,13 @@ class PersonalSlotRow:
             f"{timeutils.format_time(self.starts_at)} – {timeutils.format_time(self.ends_at)} · créneau personnel "
             f"«{NBSP}{self.title}{NBSP}» · {blocking}{category_suffix(self)}{teacher}"
         )
+
+    @property
+    def case_details(self):
+        """Précisions lues après le texte visible de la case (voir BookingRow.case_details)."""
+        if self.blocks:
+            return "créneau personnel, bloque les réservations"
+        return "créneau personnel, simple note, réservations possibles"
 
 
 # ---------------------------------------------------------------------------
