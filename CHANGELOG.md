@@ -21,6 +21,28 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   (`PRJ-RESCO_*_v1.0.docx`). `scripts/build_release.sh` les remet dans `documentation/` du kit et les cite dans
   `LISEZMOI.txt`. Aucun changement de l'application.
 
+### Sécurité
+
+- **Agent limité à certains agendas** (« Ces agendas seulement », audit du 21/12/2026, DRO-01) : dans
+  l'administration, il ne voit et ne traite plus que ce qui relève de ses agendas. Page « E-mails » (liste, détail,
+  renvoi, annulation, « Tout renvoyer », compteurs de « À traiter ») : messages des rendez-vous et des professeurs de
+  ses agendas, jamais ceux des comptes d'agents. Fiches des professeurs (liste, modification, retrait, suppression) et
+  comptes (liste, fiche) : son périmètre seulement, 404 au-delà. Blocage des adresses d'une annulation en masse : refusé
+  si un rendez-vous de l'opération sort de son périmètre, comme la page de résultat. L'ordre des professeurs demande
+  « Tous les agendas ». Un professeur qu'il ajoute entre dans son périmètre. Un compte caché ne peut pas non plus être
+  géré par l'adresse directe. Profil sans rendez-vous : son périmètre est celui de ses agendas choisis. Rien ne change
+  pour l'administrateur ni pour un agent « Tous les agendas ». Aucune migration.
+- **Connexion par l'annuaire** (audit du 21/12/2026, AUT-01 et AUT-07) : un compte de l'annuaire donne son code (ou un
+  code de secours) sur la page de connexion, avec son mot de passe de session, dans le même envoi. Le code est vérifié
+  **avant** tout échange avec l'annuaire : sans le téléphone de l'agent, on ne peut plus essayer son mot de passe
+  Windows depuis Internet ni faire suspendre son accès (limite n° 38 levée). Code absent ou faux : message unique,
+  aucun échange, un code faux compte comme un échec de code. Un code (ou un code de secours) est consommé dès qu'il
+  fait partir un mot de passe : il ne permet qu'un seul essai auprès de l'annuaire. Les refus sans échange avec
+  l'annuaire (bail en cours, suspension) calculent aussi l'empreinte factice : le temps de réponse ne dit plus rien de
+  l'état du compte. Le champ « Code de double authentification » n'apparaît que si la connexion par l'annuaire est
+  activée ; un compte local peut le laisser vide (son code est demandé à l'étape suivante, comme avant) ou le remplir
+  (connexion en un envoi). Aucune migration.
+
 ## [1.4.2] - 2026-12-18
 
 > Choix du propriétaire : le DPO n'a pas besoin de l'agenda, des réservations, des rapports ni du journal de

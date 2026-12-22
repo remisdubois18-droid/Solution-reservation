@@ -69,13 +69,30 @@ from core.services import mail as mail_service
 # ---------------------------------------------------------------------------
 
 
+def teacher_or_404(request, pk, queryset=None):
+    """Le professeur, ou 404 s'il n'existe pas ou sort du périmètre d'un agent limité à certains agendas (audit du
+    21/12/2026, DRO-01 : modifier, retirer, supprimer une fiche est réservé aux agents qui voient cet agenda)."""
+    teacher = get_object_or_404(Teacher if queryset is None else queryset, pk=pk)
+    if not permissions.teacher_in_perimeter(request.user, teacher.pk):
+        raise Http404("Professeur introuvable.")
+    return teacher
+
+
+def refuse_if_limited(request):
+    """L'ordre des professeurs est celui que voient toutes les familles : il ne se change que sans limite d'agendas."""
+    return refuse(request) if permissions.limited_to_perimeter(request.user) else None
+
+
 @admin_access("teachers_admin")
 @require_safe
 def teachers(request):
     now = timeutils.now()
     upcoming = Q(bookings__starts_at__gte=now) & ~Q(bookings__status=Booking.Status.CANCELLED)
+    teachers_qs = Teacher.objects.all()
+    if permissions.limited_to_perimeter(request.user):
+        teachers_qs = teachers_qs.filter(pk__in=permissions.visible_teacher_ids(request.user))
     teachers_list = list(
-        Teacher.objects.annotate(
+        teachers_qs.annotate(
             bookings_total=Count("bookings", distinct=True),
             bookings_upcoming=Count("bookings", filter=upcoming, distinct=True),
             accounts_total=Count("accounts", distinct=True),
@@ -125,6 +142,9 @@ def teacher_order(request):
     """« Changer l'ordre » : une page avec « Monter » / « Descendre » (le numéro d'ordre ne se saisit plus).
 
     Chaque bouton poste vers teacher_move (POST + jeton CSRF), qui revient ici, à la ligne du professeur (ancre)."""
+    refused = refuse_if_limited(request)
+    if refused:
+        return refused
     teachers_list = list(Teacher.objects.order_by("position", "display_name"))
     rows = [
         {
@@ -206,6 +226,7 @@ def teacher_create(request):
                     if copied:
                         teacher.notification_email = data["account_email"]  # ses notifications arrivent dans sa boîte
                     teacher.save()
+                    permissions.add_to_perimeter(request.user, teacher)  # DRO-01 : il garde la main sur sa fiche
                     # Profil « Le sien » tel que l'administrateur l'a réglé (page Profils).
                     profile = Profile.for_teacher(data["account_contacts"])
                     if not permissions.can_assign_profile(request.user, profile):
@@ -337,6 +358,7 @@ def link_existing_account(request, form):
         ):
             teacher.notification_email = account.email  # ses notifications arrivent dans sa boîte
         teacher.save()
+        permissions.add_to_perimeter(request.user, teacher)  # DRO-01 : il garde la main sur sa fiche
         account.teacher = teacher
         fields = ["teacher"]
         if account.role == Role.READER:
@@ -363,7 +385,7 @@ def link_existing_account(request, form):
 @admin_access("teachers_admin")
 @require_http_methods(["GET", "POST"])
 def teacher_edit(request, pk):
-    teacher = get_object_or_404(Teacher, pk=pk)  # affichage (voir la remarque de user_edit)
+    teacher = teacher_or_404(request, pk)  # affichage (voir la remarque de user_edit)
     form = TeacherForm(posted_data(request), instance=Teacher.objects.get(pk=pk))
     if request.method == "POST" and form.is_valid():
         saved = form.save()
@@ -426,7 +448,7 @@ def teacher_outlook(request, pk):
     """Anciennes adresses « Créer son adresse d'abonnement », « Changer l'adresse » et « Couper le lien avec
     Outlook » de la fiche : retour à la fiche avec un message. Rien n'est écrit, même en POST (formulaire resté ouvert
     pendant la mise à jour) : aucune adresse d'abonnement créée, changée ou supprimée, rien au journal."""
-    teacher = get_object_or_404(Teacher, pk=pk)
+    teacher = teacher_or_404(request, pk)
     messages.info(request, OUTLOOK_RETIRED)
     return redirect("administration:teacher_edit", pk=teacher.pk)
 
@@ -512,7 +534,7 @@ def teacher_toggle(request, pk):
     formulaire), l'état est inversé, comme avant."""
     wanted = request.POST.get("active")
     with transaction.atomic():
-        teacher = get_object_or_404(Teacher.objects.select_for_update(), pk=pk)
+        teacher = teacher_or_404(request, pk, Teacher.objects.select_for_update())
         target = (wanted == "1") if wanted in ("0", "1") else not teacher.active
         changed = target != teacher.active
         if changed:
@@ -558,6 +580,10 @@ def teacher_toggle(request, pk):
 @require_POST
 def teacher_move(request, pk):
     """« Monter » / « Descendre » de la page « Changer l'ordre » (POST + jeton CSRF)."""
+    teacher_or_404(request, pk)
+    refused = refuse_if_limited(request)
+    if refused:
+        return refused
     direction = request.POST.get("direction")
     if direction not in ("up", "down"):
         raise Http404
@@ -573,7 +599,7 @@ def teacher_move(request, pk):
 def teacher_delete(request, pk):
     """Suppression définitive : seulement pour un professeur sans rendez-vous, et sans compte associé ou avec un
     compte jamais utilisé (invitation en attente, aucune connexion), supprimé avec lui (audit ux-agents#12)."""
-    teacher = get_object_or_404(Teacher, pk=pk)
+    teacher = teacher_or_404(request, pk)
     edit_url = reverse("administration:teacher_edit", kwargs={"pk": pk})
     usage = teacher_usage(teacher)
     if usage["bookings_total"]:

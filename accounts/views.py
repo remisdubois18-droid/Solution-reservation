@@ -13,8 +13,10 @@ réinitialisation et invitation (liens reçus par e-mail).
 
 Connexion avec l'ANNUAIRE de la collectivité (LDAP / Active Directory, facultative ;
 docs/cadrage/05-connexion-annuaire.md, sections 4 et 11.2) : UNE SEULE page de connexion pour tous les
-agents (version 0.7.0-rc10). Pour un compte de l'annuaire, login vérifie le mot de passe de session auprès de
-l'annuaire (budget d'échecs du compte), puis mfa_verify demande le code, comme pour un compte local.
+agents (version 0.7.0-rc10). Un compte de l'annuaire y donne EN UN SEUL ENVOI son adresse, le mot de passe de sa
+session et son code (ou un code de secours) : le code est vérifié AVANT tout échange avec l'annuaire, puis le mot de
+passe est vérifié par l'annuaire (budget d'échecs du compte), puis le code est consommé et l'agent connecté (audit du
+21/12/2026, AUT-01 : règle d'or de la section 4.1 rétablie).
 - ldap_activation : première connexion par le lien reçu par e-mail : mot de passe de session,
                     puis activation de la double authentification (mfa_setup), comme une invitation.
 - ldap_login, ldap_recovery : anciennes adresses, renvoyées vers la page commune.
@@ -103,6 +105,7 @@ from accounts.forms import (
     TotpCodeForm,
     ldap_attempt_message,
     ldap_suspended_message,
+    login_code_kind,
 )
 from accounts.tokens import cancel_token_generator, link_token_generator
 from core import security, timeutils
@@ -314,7 +317,7 @@ def login_page_for(source):
 
 
 @never_cache
-@sensitive_post_parameters("password")
+@sensitive_post_parameters("password", "code")
 @require_http_methods(PAGE_METHODS)
 def login_view(request):
     """Première étape : e-mail et mot de passe. Aucune connexion réelle à ce stade."""
@@ -362,8 +365,27 @@ def login_view(request):
         form.add_error(None, LOGIN_FAILED_MESSAGE)
         return render(request, "accounts/login.html", context)
 
-    start_pre_mfa(request, user, next_url)
     security.log_event("login_password_ok", request, user=user)
+    method, code = login_code_kind(form.cleaned_data.get("code", ""))
+    if method is not None and user.has_mfa:
+        # Compte local qui a déjà donné son code sur cette page (champ affiché quand l'annuaire est activé) : même
+        # contrôle que la page du code (compteurs, verrouillage), sans lui faire saisir une seconde fois.
+        if not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS) or not security.allow(
+            f"mfa-user:{user.pk}", MFA_USER_LIMIT, RATE_WINDOW_SECONDS
+        ):
+            return _too_many(request, "accounts/login.html", context, "mfa")
+        if _consume_login_code(user, method, code):
+            return _finish_login_with_code(request, user, method, next_url)
+        locked_now = devices.register_failure(request, user)
+        security.log_event("mfa_failed", request, user=user, method=method)
+        _log_account_locked(request, user, locked_now)
+        if locked_now:
+            form.add_error(None, TOO_MANY_ATTEMPTS_MESSAGE)
+            return render(request, "accounts/login.html", context)
+        start_pre_mfa(request, user, next_url)
+        messages.error(request, BAD_CODE_MESSAGE)
+        return redirect("accounts:mfa_verify")
+    start_pre_mfa(request, user, next_url)
     return redirect("accounts:mfa_verify" if user.has_mfa else "accounts:mfa_setup")
 
 
@@ -373,24 +395,50 @@ def _uses_directory(user):
     return user is not None and user.auth_source == StaffUser.AuthSource.LDAP and services.directory_enabled()
 
 
-@sensitive_variables("password")
+@sensitive_variables("password", "code")
 def _directory_first_step(request, user, form, context, fingerprint, next_url):
-    """Première étape d'un compte de l'annuaire sur la page de connexion commune : mot de passe de session vérifié
-    par l'annuaire (budget du compte, accounts.authentication.check_ldap_password), puis le code (mfa_verify).
+    """Connexion d'un compte de l'annuaire sur la page de connexion commune, EN UN SEUL ENVOI : adresse, mot de passe
+    de session et code (docs/cadrage/05-connexion-annuaire.md, §4.1 et §4.2 ; audit du 21/12/2026, AUT-01).
 
-    Avant tout échange avec l'annuaire, un compte désactivé, verrouillé (trop de codes faux) ou pas encore activé
-    (première connexion : par le lien reçu par e-mail) reçoit le message UNIQUE de la page, avec l'empreinte
-    factice. Le budget d'échecs du compte (section 8.3) arrête les essais avant le seuil de verrouillage de
-    l'annuaire : une suite de mauvais mots de passe ne bloque jamais la session Windows de l'agent.
+    Règle d'or : le mot de passe ne part vers l'annuaire QUE pour quelqu'un qui a donné un code valable de l'agent
+    (code de l'application ou code de secours). Avant cela, aucun échange avec l'annuaire :
+    - compte désactivé, verrouillé (trop de codes faux) ou pas encore activé (première connexion : par le lien reçu par
+      e-mail), code absent ou faux : message UNIQUE de la page, avec l'empreinte factice (même temps de réponse qu'un
+      compte local, AUT-07) ; un code faux compte comme un échec de code (verrouillage progressif du compte) ;
+    - puis le mot de passe est vérifié par l'annuaire, dans la limite du budget d'échecs du compte (section 8.3) : une
+      suite de mauvais mots de passe ne bloque jamais la session Windows de l'agent ;
+    - le code est CONSOMMÉ avant l'envoi : un code, un seul mot de passe envoyé à l'annuaire (un mot de passe refusé
+      « brûle » le code ; deux envois simultanés du même code, un seul passe) ;
+    - mot de passe accepté : l'agent est connecté.
+
+    Compteurs : par adresse IP (comme la page du code), mais pas par compte avant la preuve du code : sinon n'importe
+    qui pourrait, avec des codes faux, bloquer l'agent même sur son appareil reconnu (relecture de AUT-01). Le compteur
+    par adresse e-mail et le verrouillage progressif, dont l'appareil reconnu est exempté, suffisent.
     """
     password = form.cleaned_data["password"]
+    method, code = login_code_kind(form.cleaned_data.get("code", ""))
     with devices.lock_as_seen_by(request, user):
         reason = _ldap_account_refusal(user)
+    if reason is None and method is not None and not security.allow(
+        f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS
+    ):
+        _dummy_password_check(password)
+        return _too_many(request, "accounts/login.html", context, "mfa")
+    if reason is None:
+        if method is None:
+            reason = "ldap_code_missing" if not form.cleaned_data.get("code") else "ldap_bad_code"
+        elif not user.has_mfa or not _consume_login_code(user, method, code):
+            reason = "ldap_bad_code"  # faux, ou déjà utilisé
     if reason is not None:
         _dummy_password_check(password)
+        if reason == "ldap_bad_code":
+            locked_now = devices.register_failure(request, user)
+            security.log_event("mfa_failed", request, user=user, source="ldap", method=method or "unknown")
+            _log_account_locked(request, user, locked_now)
         security.log_event("login_failed", request, user=user, reason=reason, source="ldap", email_fp=fingerprint)
         form.add_error(None, LOGIN_FAILED_MESSAGE)
         return render(request, "accounts/login.html", context)
+    # ===== Le second facteur est prouvé : le mot de passe peut partir vers l'annuaire. =====
     outcome, errors = _check_directory_password(request, user, password, email_fp=fingerprint)
     if errors:
         # Seules une panne de l'annuaire ou une erreur de réglage ont leur propre message (l'agent doit prévenir
@@ -401,9 +449,37 @@ def _directory_first_step(request, user, form, context, fingerprint, next_url):
         for message in errors:
             form.add_error(None, message)
         return render(request, "accounts/login.html", context)
-    start_pre_mfa(request, user, next_url)
     security.log_event("login_password_ok", request, user=user, source="ldap")
-    return redirect("accounts:mfa_verify")
+    return _finish_login_with_code(request, user, method, next_url)
+
+
+def _consume_login_code(user, method, code):
+    if method == "totp":
+        return consume_code(user, code) == "ok"
+    return recovery.consume(user, code) == recovery.OK
+
+
+def _finish_login_with_code(request, user, method, next_url):
+    """Connexion complète après un code accepté sur la page de connexion (étape L : start_pre_mfa puis
+    complete_login dans la même requête : purge de la session, seul appel à login())."""
+    start_pre_mfa(request, user, next_url)
+    if method == "recovery":
+        recovery.record_use(request, user)
+    destination = complete_login(request, user)
+    if method == "recovery":
+        recovery_login_message(request, user)
+    return redirect(destination or "staff:home")
+
+
+def _log_account_locked(request, user, locked_now):
+    if locked_now:
+        security.log_event(
+            "account_locked",
+            request,
+            user=user,
+            minutes=lock_minutes_for(user.failed_logins),
+            failures=user.failed_logins,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1070,6 +1146,10 @@ def _check_directory_password(request, user, password, **log_detail):
         return LDAP_OK, []
 
     result = attempt.result  # None si l'annuaire n'a pas été appelé (compte refusé, accès suspendu)
+    if result is None:
+        # Audit du 21/12/2026, AUT-07 : refus sans échange avec l'annuaire (bail en cours, suspension, compte modifié)
+        # : même coût qu'une vérification, pour que le temps de réponse ne dise rien de l'état du compte.
+        _dummy_password_check(password)
     detail = result.detail if result is not None else ""  # valeur d'une liste blanche (accounts.directory)
     if attempt.outcome == LDAP_REFUSED:
         # Compte désactivé ou modifié depuis la vérification du code (ou du lien).

@@ -20,6 +20,7 @@ vues, leurs contrôles et leurs preuves récentes n'ont pas changé.
 from django.contrib import messages
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
@@ -207,6 +208,8 @@ def users(request):
     form = AccountFilterForm(request.GET)
     filters = form.cleaned_data if form.is_valid() else {}
     accounts = StaffUser.objects.select_related("teacher", "profile").prefetch_related("perimeter", "extra_managed")
+    # Audit du 21/12/2026, DRO-01 : un agent limité à certains agendas ne voit que les comptes de son périmètre.
+    accounts = permissions.accounts_in_perimeter(request.user, accounts)
 
     term = filters.get("q", "").strip()
     if term:
@@ -405,6 +408,8 @@ def user_edit(request, pk):
     # `account` sert à l'affichage ; le formulaire travaille sur sa propre copie, car Django y recopie les
     # valeurs saisies avant même de les valider (on ne veut pas afficher en titre un nom non enregistré).
     account = get_object_or_404(StaffUser, pk=pk)
+    if not permissions.account_in_perimeter(request.user, account):
+        raise Http404("Compte introuvable.")
     if not permissions.can_manage_account(request.user, account):
         # Version 1.4.0 : un compte que l'agent ne gère pas (pour un gestionnaire : administrateur, DPO, son propre
         # compte) s'affiche en consultation seule ; tout envoi est refusé.

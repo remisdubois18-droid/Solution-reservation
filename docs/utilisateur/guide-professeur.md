@@ -154,14 +154,15 @@ sur la page et votre saisie est remise dans le formulaire (vérifiez-la, puis en
 Il n'y a qu'**une seule page de connexion** pour tous les agents : la page « Connexion au conservatoire ».
 
 1. Ouvrez l'adresse de l'espace agents : **[adresse du site]/gestion/**.
-2. Saisissez votre **adresse e-mail professionnelle** et le **mot de passe de votre session** (celui de votre ordinateur
-   de travail), puis cliquez sur **« Se connecter »**.
-3. Saisissez le **code à six chiffres** de votre application d'authentification (il change toutes les 30 secondes).
-   Téléphone indisponible : lien « Utiliser un code de secours » (§2.6).
-4. Vous arrivez sur votre agenda.
+2. Sur la même page, saisissez votre **adresse e-mail professionnelle**, le **mot de passe de votre session** (celui de
+   votre ordinateur de travail) **et** le **code à six chiffres** de votre application d'authentification (il change
+   toutes les 30 secondes), dans le champ « Code de double authentification ». Téléphone indisponible : saisissez à la
+   place un de vos codes de secours (§2.6).
+3. Cliquez sur **« Se connecter »** : vous arrivez sur votre agenda.
 
 L'espace agents ne garde jamais le mot de passe de votre session : il le fait vérifier par l'annuaire de la
-collectivité. Après **trois** mots de passe refusés, il cesse de l'envoyer à l'annuaire pendant un moment (35 minutes
+collectivité, et seulement si le code est juste (sans votre téléphone, personne ne peut essayer votre mot de passe
+depuis cette page). Après **trois** mots de passe refusés, il cesse de l'envoyer à l'annuaire pendant un moment (35 minutes
 avec les réglages habituels) : ainsi, votre compte de la collectivité n'est jamais verrouillé à cause de l'espace agents,
 ce qui bloquerait aussi votre ordinateur et votre messagerie.
 
@@ -169,8 +170,8 @@ ce qui bloquerait aussi votre ordinateur et votre messagerie.
 
 | Le site affiche… | Ce que cela veut dire | Que faire |
 |---|---|---|
-| « Identifiants incorrects. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez. » | L'adresse ou le mot de passe de votre session est faux, ou votre compte ne peut pas se connecter pour le moment (première connexion pas encore faite, connexion bloquée après plusieurs mots de passe refusés, compte désactivé ou retiré de l'annuaire). Pour votre sécurité, le site ne dit pas lequel. | Vérifiez votre saisie (touche majuscule, disposition du clavier). **Ne réessayez pas en boucle** : après trois refus, attendez ou demandez à l'administrateur de vous débloquer (il ne peut vous rendre qu'**un seul** essai : assurez-vous d'abord que ce mot de passe ouvre bien votre session sur votre ordinateur de travail). Première connexion : utilisez le lien de l'e-mail (§1.2). Mot de passe expiré ou oublié : §2.4. |
-| « Ce code n'est pas valable ou a déjà été utilisé. […] » (page du code) | Le code à six chiffres est faux ou déjà utilisé. | Attendez un nouveau code. Vérifiez que l'heure de votre téléphone se règle automatiquement. Après plusieurs codes faux, la connexion est bloquée quelques minutes, comme pour un compte local (§2.1). |
+| « Identifiants incorrects. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez. » | L'adresse, le mot de passe de votre session ou le code est faux (ou le code manque), ou votre compte ne peut pas se connecter pour le moment (première connexion pas encore faite, connexion bloquée après plusieurs mots de passe refusés, compte désactivé ou retiré de l'annuaire). Pour votre sécurité, le site ne dit pas lequel. | Vérifiez votre saisie (touche majuscule, disposition du clavier). **Ne réessayez pas en boucle** : après trois refus, attendez ou demandez à l'administrateur de vous débloquer (il ne peut vous rendre qu'**un seul** essai : assurez-vous d'abord que ce mot de passe ouvre bien votre session sur votre ordinateur de travail). Première connexion : utilisez le lien de l'e-mail (§1.2). Mot de passe expiré ou oublié : §2.4. |
+| Le même message, après un code faux | Le code à six chiffres est faux ou déjà utilisé. | Attendez un nouveau code. Vérifiez que l'heure de votre téléphone se règle automatiquement. Après plusieurs codes faux, la connexion est bloquée quelques minutes, comme pour un compte local (§2.1). |
 | « L'annuaire de la collectivité ne répond pas pour le moment. […] » | L'annuaire ou le réseau de la collectivité est en panne. | Réessayez dans quelques minutes. Si cela dure, prévenez l'administrateur. |
 | « La connexion par l'annuaire est momentanément indisponible. […] » | Un problème de réglage entre l'espace agents et l'annuaire. | Prévenez l'administrateur. |
 | « Trop de tentatives. Patientez quelques minutes avant de réessayer. » | Trop d'essais en peu de temps. | Patientez quelques minutes. |
@@ -196,8 +197,8 @@ Le lien « Modifier mon mot de passe » du menu « Mon compte » n'apparaît pas
 
 ### 2.5 Téléphone perdu ou changé (compte de l'annuaire)
 
-En attendant, vous pouvez vous connecter avec un code de secours : saisissez d'abord le mot de passe de votre session
-sur la page de connexion, puis, à la place du code, cliquez sur « Utiliser un code de secours » (§2.6).
+En attendant, vous pouvez vous connecter avec un code de secours : sur la page de connexion, saisissez le mot de passe de
+votre session et, dans le champ « Code de double authentification », un de vos codes de secours (§2.6).
 
 Demandez à l'administrateur de réinitialiser votre double authentification. Vous recevez aussitôt un e-mail
 d'activation : suivez le §1.2 (mot de passe de votre session, puis nouveau code QR).

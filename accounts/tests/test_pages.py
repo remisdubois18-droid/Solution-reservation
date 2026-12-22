@@ -188,7 +188,10 @@ class AccessibilityTests(PagesTestCase):
                     self.assertIn('type="password"', tag, name)
                     self.assertIn('autocomplete="new-password"', tag, name)
                 if 'name="code"' in tag:
-                    self.assertIn('inputmode="numeric"', tag, name)
+                    # Le champ « code » de la page de connexion accepte aussi un code de secours (lettres et
+                    # chiffres) : pas de clavier numérique imposé (audit du 21/12/2026, AUT-01).
+                    if not name.startswith("connexion"):
+                        self.assertIn('inputmode="numeric"', tag, name)
                     self.assertIn('autocomplete="one-time-code"', tag, name)
 
     def test_erreurs_reliees_aux_champs_et_resume_en_tete(self):
