@@ -60,6 +60,8 @@ HOSTS_FILE="${RESCO_HOSTS_FILE:-/etc/hosts}"
 NFT_FILE="${RESCO_NFT_FILE:-/etc/nftables.conf}"
 TIMESYNCD_FILE="${RESCO_TIMESYNCD_FILE:-/etc/systemd/timesyncd.conf.d/resco.conf}"
 APT_AUTO_FILE="${RESCO_APT_AUTO_FILE:-/etc/apt/apt.conf.d/20auto-upgrades}"
+# (Relance de l'application après les mises à jour des paquets : APT_RELANCE_FILE, scripts/lib/common.sh ; retirée
+# avec l'application.)
 MAJ_WORK="${RESCO_MAJ_WORK:-/var/lib/resco-mise-a-jour}"
 MAJ_LOG_DIR="${RESCO_MAJ_LOG_DIR:-/var/log/resco-mise-a-jour}"
 LIEUX_DES_KITS="${RESCO_LIEUX_DES_KITS:-/root /home}"
@@ -443,6 +445,7 @@ main() {
 
     step "4/5 Application, configuration et sauvegardes"
     rm -rf -- "$RESCO_PREFIX" "$RESCO_DATA" "$MAJ_WORK" "$MAJ_LOG_DIR"
+    rm -f -- "$APT_RELANCE_FILE"
     if [[ -d "$RESCO_ETC" ]]; then
         if [[ "$garder_reglages" == "1" && -f "$SIGNATAIRES" ]]; then
             find "$RESCO_ETC" -mindepth 1 ! -path "$SIGNATAIRES" -delete

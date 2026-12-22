@@ -66,9 +66,12 @@ NFT_MARK="# Pare-feu écrit par deploy/assistant.sh (Rendevo)"
 HOSTS_FILE="${RESCO_HOSTS_FILE:-/etc/hosts}"
 HOSTS_MARK="# Rendevo : contrôleur de l'annuaire (deploy/assistant.sh)"
 SYSTEMD_DIR="${RESCO_SYSTEMD_DIR:-/etc/systemd/system}"
+# Fichier que Debian pose quand un redémarrage du SERVEUR est nécessaire (jamais fait automatiquement, SRV-12). Le
+# réglage d'APT qui relance l'application après une mise à jour des paquets : scripts/lib/common.sh.
+REBOOT_REQUIRED_FILE="${RESCO_REBOOT_REQUIRED_FILE:-/run/reboot-required}"
 
 # Les réponses : une clé par question. Le fichier de réponses utilise exactement ces noms.
-REPONSE_CLES=(DOMAINE ESSAI_INTERNE FRONTAL RESEAU_ADMIN PARE_FEU RESEAU_SUPERVISION SERVEURS_NTP MISES_A_JOUR_AUTO
+REPONSE_CLES=(DOMAINE ESSAI_INTERNE FRONTAL RESEAU_ADMIN PARE_FEU RESEAU_SUPERVISION RESEAUX_LARGES SERVEURS_NTP MISES_A_JOUR_AUTO
     CERTIFICAT CERTIFICAT_FULLCHAIN CERTIFICAT_CLE LETSENCRYPT_EMAIL
     MAIL_EXPEDITEUR SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR SMTP_MOT_DE_PASSE EMAIL_TEST
     ANNUAIRE ANNUAIRE_ADRESSE ANNUAIRE_SANS_CHIFFREMENT ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_COMPTE ANNUAIRE_MOT_DE_PASSE ANNUAIRE_BASE
@@ -114,8 +117,9 @@ DOMAINE=reservation.exemple.fr
 # deploy/assistant.sh --changer-domaine.
 ESSAI_INTERNE=
 
-# Seulement si la DSI place son propre frontal (reverse proxy) devant ce serveur : son adresse IP
-# (plusieurs : séparées par des virgules). Vide = ce serveur reçoit lui-même le trafic Internet (cas courant).
+# Seulement si la DSI place son propre frontal (reverse proxy) devant ce serveur : son adresse IP précise
+# (plusieurs : séparées par des virgules ; jamais un réseau). Vide = ce serveur reçoit lui-même le trafic Internet
+# (cas courant).
 FRONTAL=
 
 # Réseau(x) d'où la DSI administre le serveur en SSH (bastion, VPN), par exemple 192.0.2.0/24.
@@ -124,6 +128,10 @@ RESEAU_ADMIN=
 PARE_FEU=oui
 # Réseau(x) de la supervision de la DSI, autorisé(s) à lire /sante. Vide = personne (hors serveur lui-même).
 RESEAU_SUPERVISION=
+# Un réseau plus large qu'un /16 (IPv4) ou qu'un /32 (IPv6) dans RESEAU_ADMIN ou RESEAU_SUPERVISION, et à plus forte
+# raison Internet entier (0.0.0.0/0, ::/0), est refusé : SSH ou /sante seraient ouverts à beaucoup trop de monde.
+# oui = ce choix est voulu et confirmé par la DSI. Vide = refusé.
+RESEAUX_LARGES=
 # Serveur(s) de temps de la DSI, séparés par des espaces. Vide = serveurs publics de Debian.
 SERVEURS_NTP=
 # Mises à jour de sécurité de Debian installées automatiquement chaque jour : oui ou non.
@@ -345,6 +353,40 @@ sys.exit(0 if items else 1)
 PY
 }
 
+# reseaux_larges "a,b" : les réseaux plus larges qu'un /16 en IPv4 ou qu'un /32 en IPv6 (Internet entier compris :
+# 0.0.0.0/0, ::/0), écrits « a, b » ; rien s'il n'y en a pas (SRV-14). Liste déjà contrôlée par reseaux_valides.
+reseaux_larges() {
+    python3 -I - "$1" <<'PY'
+import ipaddress, sys
+nets = [ipaddress.ip_network(x.strip(), strict=False) for x in sys.argv[1].split(",") if x.strip()]
+print(", ".join(str(n) for n in nets if n.prefixlen < (16 if n.version == 4 else 32)))
+PY
+}
+
+# confirmer_reseaux_larges CLE QUESTION : RESEAU_ADMIN ou RESEAU_SUPERVISION qui contient un réseau très large
+# (reseaux_larges) : SSH ou /sante seraient ouverts à beaucoup trop de monde, jusqu'à Internet entier (SRV-14). Refusé
+# sauf confirmation explicite : à l'écran, question oui/non (non = la question CLE est reposée) ; sans terminal, ligne
+# RESEAUX_LARGES=oui du fichier de réponses.
+confirmer_reseaux_larges() {
+    local cle="$1" question="$2" larges
+    while true; do
+        larges="$(reseaux_larges "${REP[$cle]:-}")"
+        if [[ -z "$larges" ]]; then return 0; fi
+        if [[ "$INTERACTIF" != "1" ]]; then
+            [[ "${REP[RESEAUX_LARGES]:-}" == "oui" ]] ||
+                die "$cle=${REP[$cle]} contient un réseau très large ($larges) : plus large qu'un /16 (IPv4) ou qu'un /32 (IPv6), jusqu'à Internet entier pour 0.0.0.0/0 ou ::/0. Indiquez le réseau exact de la DSI, ou, si ce choix est voulu, ajoutez la ligne RESEAUX_LARGES=oui au fichier de réponses."
+            log_warn "$cle : réseau très large gardé ($larges), confirmé par RESEAUX_LARGES=oui."
+            return 0
+        fi
+        log_warn "$cle : « ${REP[$cle]} » contient un réseau très large ($larges), plus large qu'un /16 (IPv4) ou qu'un /32 (IPv6) ; 0.0.0.0/0 et ::/0 désignent Internet entier."
+        unset "REP[RESEAUX_LARGES]"
+        demander RESEAUX_LARGES "Garder ce réseau très large ? oui (choix voulu, confirmé par la DSI) ou non (le corriger)" "non" valide_oui_non
+        if [[ "${REP[RESEAUX_LARGES]}" == "oui" ]]; then return 0; fi
+        unset "REP[$cle]"
+        demander "$cle" "$question" "" v_reseaux
+    done
+}
+
 # reseaux_famille "a,b" 4|6 : les réseaux de cette famille, écrits « a, b » (forme normalisée), ou rien.
 reseaux_famille() {
     python3 -I - "$1" "$2" <<'PY'
@@ -417,6 +459,8 @@ aide_reponse() {
         SMTP_UTILISATEUR | SMTP_MOT_DE_PASSE)
             printf ' Une valeur qui contient à la fois une apostrophe et un guillemet ou une barre oblique inverse ne peut pas être enregistrée : demandez-en une autre à la DSI, ou renseignez-la à la main (configuration.md).' ;;
         DOMAINE) printf ' Exemple : reservation.ville.fr (sans https:// ni barre oblique).' ;;
+        FRONTAL)
+            printf '%s' " La ou les adresses IP PRÉCISES du relais de la DSI, séparées par des virgules (par exemple 192.0.2.10), jamais un réseau (192.0.2.0/24, 0.0.0.0/0) : ce serveur croit l'adresse du visiteur qu'elles annoncent." ;;
         ANNUAIRE_ADRESSE)
             printf '%s' " Exemple : ldaps://dc1.ville.fr:636. Le NOM du contrôleur, celui que porte son certificat, jamais son adresse IP (elle va dans la question suivante, pour /etc/hosts)." ;;
         ANNUAIRE_SANS_CHIFFREMENT) printf '%s' " Répondez oui ou non." ;;
@@ -439,7 +483,7 @@ aide_reponse() {
 }
 
 v_domaine() { valide_domaine "$1"; }
-v_frontal() { vide_ou reseaux_valides "$1"; }
+v_frontal() { vide_ou adresses_precises "$1"; }
 v_reseaux() { vide_ou reseaux_valides "$1"; }
 v_ntp() { vide_ou valide_ntp "$1"; }
 v_email_facultatif() { vide_ou valide_email "$1"; }
@@ -656,6 +700,7 @@ poser_les_questions() {
     demander FRONTAL "Adresse IP du frontal de la DSI, s'il y en a un devant ce serveur (Entrée = aucun)" "" v_frontal
     if [[ "$PREPARATION" == "1" ]]; then
         demander RESEAU_ADMIN "Réseau d'administration SSH de la DSI, par exemple 192.0.2.0/24 (Entrée = aucun)" "" v_reseaux
+        confirmer_reseaux_larges RESEAU_ADMIN "Réseau d'administration SSH de la DSI, par exemple 192.0.2.0/24 (Entrée = aucun)"
         local defaut_pf=non
         if [[ -n "${REP[RESEAU_ADMIN]}" ]]; then defaut_pf=oui; fi
         demander PARE_FEU "Installer le pare-feu (SSH depuis ce réseau seulement, 80 et 443) ? oui/non" "$defaut_pf" valide_oui_non
@@ -666,6 +711,7 @@ poser_les_questions() {
         demander MISES_A_JOUR_AUTO "Mises à jour de sécurité automatiques ? oui/non" "oui" valide_oui_non
     fi
     demander RESEAU_SUPERVISION "Réseau de la supervision autorisé à lire /sante (Entrée = aucun)" "" v_reseaux
+    confirmer_reseaux_larges RESEAU_SUPERVISION "Réseau de la supervision autorisé à lire /sante (Entrée = aucun)"
     if [[ -z "${REP[FRONTAL]}" ]]; then
         demander_certificat
     else
@@ -1422,6 +1468,16 @@ preparer_mises_a_jour() {
     printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' \
         >/etc/apt/apt.conf.d/20auto-upgrades
     log_info "Mises à jour de sécurité automatiques activées (unattended-upgrades)."
+    ecrire_relance_apres_paquets
+}
+
+# remarque_redemarrage_serveur : signale un redémarrage du serveur demandé par une mise à jour (Debian pose
+# /run/reboot-required : noyau, bibliothèque C…). Une remarque, pas une panne : rien n'est redémarré automatiquement.
+remarque_redemarrage_serveur() {
+    local paquets
+    [[ -e "$REBOOT_REQUIRED_FILE" ]] || return 0
+    paquets="$(paste -sd ' ' -- "$REBOOT_REQUIRED_FILE.pkgs" 2>/dev/null || true)"
+    remarque "Redémarrage du serveur demandé par une mise à jour${paquets:+ ($paquets)} : les correctifs concernés ne s'appliquent qu'après lui. Rien n'est redémarré automatiquement : à planifier avec la DSI, à un moment calme (systemctl reboot ; le site est coupé environ une minute)"
 }
 
 # --- Vérifications finales ------------------------------------------------------------
@@ -1563,6 +1619,7 @@ verifications() {
     if [[ -n "$(valeur_reglage RESCO_LDAP_URI)" ]]; then
         verifier_annuaire "$release"
     fi
+    remarque_redemarrage_serveur
 }
 
 # verifier_annuaire VERSION : la connexion par l'annuaire, contrôlée par ldap_check (contrôleur, certificat, compte de
@@ -1751,6 +1808,7 @@ partie_ouverture() {
         "${GARDES[FRONTAL]}" v_frontal
     if [[ "$PREPARATION" == "1" ]]; then
         demander RESEAU_ADMIN "Réseau d'administration SSH de la DSI, par exemple 192.0.2.0/24 (Entrée = aucun)" "" v_reseaux
+        confirmer_reseaux_larges RESEAU_ADMIN "Réseau d'administration SSH de la DSI, par exemple 192.0.2.0/24 (Entrée = aucun)"
         local defaut_pf=non
         if [[ -n "${REP[RESEAU_ADMIN]}" ]]; then defaut_pf=oui; fi
         demander PARE_FEU "Installer le pare-feu (SSH depuis ce réseau seulement, 80 et 443) ? oui/non" "$defaut_pf" valide_oui_non
@@ -1759,6 +1817,7 @@ partie_ouverture() {
         fi
     fi
     demander RESEAU_SUPERVISION "Réseau de la supervision autorisé à lire /sante (Entrée = aucun)" "" v_reseaux
+    confirmer_reseaux_larges RESEAU_SUPERVISION "Réseau de la supervision autorisé à lire /sante (Entrée = aucun)"
     if [[ -z "${REP[FRONTAL]}" ]]; then
         demander_certificat
     else
@@ -1893,9 +1952,12 @@ partie_systeme() {
     if [[ "${REP[MISES_A_JOUR_AUTO]}" == "oui" ]]; then
         paquet_installe unattended-upgrades && grep -qE 'Unattended-Upgrade[[:space:]]+"1"' /etc/apt/apt.conf.d/20auto-upgrades 2>/dev/null
         resultat $? "Mises à jour de sécurité automatiques"
+        grep -qF 'relance_apres_paquets.sh' "$APT_RELANCE_FILE" 2>/dev/null
+        resultat $? "Application relancée après les mises à jour des paquets ($APT_RELANCE_FILE)"
     else
         remarque "Mises à jour de sécurité automatiques : non (choisi aux questions)"
     fi
+    remarque_redemarrage_serveur
     libre="$(free_mb / 2>/dev/null)"
     [[ "$libre" =~ ^[0-9]+$ ]] && ((libre >= 1024))
     resultat $? "Espace disque libre : ${libre:-?} Mo (au moins 1024 Mo conseillés)"

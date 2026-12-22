@@ -55,7 +55,32 @@ COPY_DIR_NAME="rendevo-a-copier"
 GPG_CIPHER=(--symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712)
 # Ancien format (copies faites avant la version qui a introduit gpg) : seulement pour les ouvrir.
 LEGACY_CIPHER=(-aes-256-cbc -pbkdf2 -iter 600000 -md sha256)
-PENDING="$RESCO_BACKUP_DIR/.copie-hors-serveur-en-attente"
+# Copie préparée, en attente de « --fait » (chemin du dossier de dépôt). Rangée dans $RESCO_ETC, dossier de root où le
+# compte de l'application ne peut rien écrire : root y lit le dossier qu'il supprimera. Avant (SRV-07), elle était dans
+# le dossier des sauvegardes, qui appartient à ce compte : il pouvait y poser un lien symbolique que root suivait en
+# écrivant, ou y désigner un autre dossier à supprimer. L'ancien emplacement est encore lu (copie préparée avant la
+# mise à jour), mais seulement s'il a été écrit par root.
+PENDING="$RESCO_ETC/.copie-hors-serveur-en-attente"
+PENDING_ANCIEN="$RESCO_BACKUP_DIR/.copie-hors-serveur-en-attente"
+
+# ecrire_comme_resco FICHIER TEXTE : écrit TEXTE (et un saut de ligne) dans FICHIER, rangé dans le dossier des
+# sauvegardes, qui appartient au compte de l'application. Écrit AVEC LES DROITS DE CE COMPTE, dans un fichier temporaire
+# renommé ensuite (mv -T) : un lien symbolique posé à ce nom est remplacé, jamais suivi, et root n'écrit jamais dans ce
+# dossier (SRV-07).
+ecrire_comme_resco() {
+    # (Texte d'un programme lancé par sh : pas d'expansion ici.)
+    # shellcheck disable=SC2016
+    run_as_resco sh -c 'umask 077; t="$(mktemp "$(dirname "$1")/.resco-ecriture.XXXXXXXX")" || exit 1
+        if printf "%s\n" "$2" >"$t" && mv -fT -- "$t" "$1"; then exit 0; fi
+        rm -f -- "$t"; exit 1' _ "$1" "$2"
+}
+
+# sauvegarde_du_dossier FICHIER : 0 si FICHIER est une sauvegarde rangée directement dans le dossier des sauvegardes
+# (resco-….dump, fichier ordinaire, pas un lien). Le chemin vient du compte de l'application (backup.sh) : root ne lit
+# ni n'écrit rien ailleurs sur sa seule parole.
+sauvegarde_du_dossier() {
+    [[ "$(dirname -- "$1")" == "${RESCO_BACKUP_DIR%/}" && "$(basename -- "$1")" == resco-*.dump && -f "$1" && ! -L "$1" ]]
+}
 
 # phrase_de_passe CONFIRMER LIBELLÉ VARIABLE [INVITE] : la phrase (sortie standard), lue dans la variable
 # d'environnement VARIABLE si elle est renseignée, sinon à l'écran (deux fois si CONFIRMER=1). LIBELLÉ dit de quelle
@@ -147,7 +172,7 @@ dechiffrer() {
 }
 
 preparer() {
-    local user="$1" home home_id dir stamp phrase_cles phrase_base backup group gid rc
+    local user="$1" home home_id dir stamp phrase_cles phrase_base backup group gid rc empreinte
     home="$(getent passwd "$user" | cut -d: -f6)" || die "Compte « $user » inconnu sur ce serveur : indiquez root, ou votre identifiant sur le serveur : --pour root."
     # RESCO_COPIE_DESTINATION : autre dossier parent que le dossier personnel (essais automatiques).
     home="${RESCO_COPIE_DESTINATION:-$home}"
@@ -169,12 +194,22 @@ preparer() {
     unset RESCO_COPIE_PHRASE_CLES RESCO_COPIE_PHRASE_BASE RESCO_COPIE_PHRASE
 
     step "Sauvegarde de la base, à l'instant"
-    if ! backup="$(run_as_resco "$SCRIPT_DIR/backup.sh" --type manuelle | tail -n 1)" || [[ ! -f "$backup" ]]; then
+    if ! backup="$(run_as_resco "$SCRIPT_DIR/backup.sh" --type manuelle | tail -n 1)" || ! sauvegarde_du_dossier "$backup"; then
         backup="$(find "$RESCO_BACKUP_DIR" -maxdepth 1 -type f -name 'resco-*Z-*.dump' | sort | tail -n 1)"
         [[ -n "$backup" ]] || die "Aucune sauvegarde disponible et la sauvegarde de l'instant a échoué (message ci-dessus) : rien n'a été préparé."
         log_warn "La sauvegarde de l'instant a échoué : la plus récente est copiée à la place ($(basename "$backup"))."
     fi
-    [[ -f "$backup.sha256" ]] || (cd "$RESCO_BACKUP_DIR" && sha256sum "$(basename "$backup")" >"$(basename "$backup").sha256")
+    if [[ ! -f "$backup.sha256" || -L "$backup.sha256" ]]; then
+        # Empreinte absente (ou lien) : calculée ET écrite avec les droits du compte de l'application (SRV-07) : root ne
+        # lit pas un fichier que ce compte aurait remplacé, entre-temps, par un lien vers un fichier de root.
+        # (Texte d'un programme lancé par sh : pas d'expansion ici.)
+        # shellcheck disable=SC2016
+        empreinte="$(run_as_resco sh -c 'cd "$1" && sha256sum -- "$2"' _ "$RESCO_BACKUP_DIR" "$(basename "$backup")")" ||
+            empreinte=""
+        if [[ -z "$empreinte" ]] || ! ecrire_comme_resco "$backup.sha256" "$empreinte"; then
+            die "Impossible d'écrire l'empreinte de la sauvegarde dans $RESCO_BACKUP_DIR (message ci-dessus) : rien n'a été préparé."
+        fi
+    fi
 
     step "Chiffrement des deux fichiers"
     # Sécurité : le compte choisi est maître de son dossier personnel ; il pourrait y poser, pendant l'opération, un
@@ -238,6 +273,7 @@ preparer() {
     fi
     rm -rf -- "$PREPARE_TMP"
     trap - EXIT
+    rm -f -- "$PENDING"
     printf '%s\n' "$dir" >"$PENDING"
 
     cat >&2 <<EOF
@@ -256,15 +292,26 @@ Deux fichiers chiffrés sont prêts dans $dir :
 EOF
 }
 
+# ecrit_par_root FICHIER : 0 si FICHIER est un fichier ordinaire (pas un lien) appartenant à root.
+ecrit_par_root() { [[ -f "$1" && ! -L "$1" && "$(stat -c '%u' -- "$1")" == 0 ]]; }
+
 fait() {
-    local dir=""
-    if [[ -r "$PENDING" ]]; then dir="$(head -n 1 "$PENDING")"; fi
-    if [[ -n "$dir" && "$(basename "$dir")" == "$COPY_DIR_NAME" && -d "$dir" ]]; then
+    local dir="" pending
+    for pending in "$PENDING" "$PENDING_ANCIEN"; do
+        if ecrit_par_root "$pending"; then
+            dir="$(head -n 1 -- "$pending")"
+            break
+        fi
+    done
+    # Le dossier de dépôt est créé par root (à root, jamais un lien) : on ne supprime rien d'autre.
+    if [[ -n "$dir" && "$(basename -- "$dir")" == "$COPY_DIR_NAME" && -d "$dir" && ! -L "$dir" &&
+        "$(stat -c '%u' -- "$dir")" == 0 ]]; then
         rm -rf -- "$dir"
         log_info "Fichiers retirés du serveur : $dir"
     fi
-    rm -f -- "$PENDING"
-    date -u +%F >"$(copie_hors_serveur_temoin)"
+    # rm ne suit pas les liens : l'ancien emplacement, dans le dossier des sauvegardes, est retiré sans risque.
+    rm -f -- "$PENDING" "$PENDING_ANCIEN"
+    ecrire_comme_resco "$(copie_hors_serveur_temoin)" "$(date -u +%F)"
     log_info "Copie hors du serveur notée le $(date +%d/%m/%Y). Prochaine copie : dans une semaine, le $(date -d '+7 days' +%d/%m/%Y)."
 }
 
@@ -348,7 +395,7 @@ case "$ACTION" in
     preparer) preparer "$TARGET" ;;
     fait) fait ;;
     dsi)
-        printf 'dsi %s\n' "$(date -u +%F)" >"$(copie_hors_serveur_temoin)"
+        ecrire_comme_resco "$(copie_hors_serveur_temoin)" "dsi $(date -u +%F)"
         log_info "Noté : la DSI copie elle-même $RESCO_BACKUP_DIR et $RESCO_ETC hors du serveur (chiffrés). Pour revenir aux copies sur clé USB : resco-copie-hors-serveur --pour <identifiant>."
         ;;
     etat)

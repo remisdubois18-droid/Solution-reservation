@@ -7,6 +7,13 @@
 # autorisées pour /sante) est dans resco.conf.
 # =============================================================================
 
+# --- 0. Version de nginx et du système masquée (SRV-08) -----------------------------------------------------------
+# Au niveau « http » : vaut pour TOUS les blocs « server », y compris celui du port 80 (redirection vers HTTPS, page
+# d'erreur de nginx) qui n'inclut pas resco-locations.inc. Sans cela, les pages d'erreur et l'en-tête « Server » du port
+# 80 donnaient la version de nginx et le nom du système, utiles à qui cherche une faille connue. (Ce fichier est inclus
+# au niveau « http » : le réglage s'applique aussi aux autres sites de la machine, ce qui est voulu.)
+server_tokens off;
+
 # --- 1. Masquage des jetons dans les journaux d'accès (RGPD, ENF-04) -----------------------------------
 # L'adresse /rendez-vous/<jeton>/ donne accès à un rendez-vous : elle ne doit pas rester en clair dans
 # les journaux (lus par des administrateurs, copiés, sauvegardés). Même précaution pour les liens de
@@ -51,8 +58,34 @@ log_format resco_masque '$remote_addr [$time_iso8601] "$request_method $resco_ur
 # consulter une page n'épuise pas le quota de connexion.
 # Clé de limitation : l'adresse IPv4, ou le préfixe /64 d'une adresse IPv6 (un /64 est le minimum attribué à un
 # abonné ; sans regroupement, changer d'adresse à chaque requête contournerait toute limite).
+# nginx écrit l'adresse IPv6 sous forme abrégée : la plus longue suite de groupes nuls devient « :: ». Quand elle tombe
+# dans les quatre premiers groupes (préfixe comme 2001:db8:0:0::/64, ou 2001:db8::/64), le préfixe n'est plus écrit en
+# toutes lettres : chaque adresse du /64 donnait une clé différente, et la limite ne regroupait plus rien (SRV-09).
+# Les lignes ci-dessous rétablissent les quatre groupes du préfixe, selon la place du « :: » (k = nombre de groupes
+# écrits avant lui, m = nombre de groupes écrits après ; les groupes nuls sont rendus par « 0 ») ; la première qui
+# correspond l'emporte. Résultat identique pour toutes les adresses d'un même /64 (core/tests/test_nginx_durcissement.py le
+# vérifie, avec un vrai nginx s'il est installé). Une adresse IPv4 ne contient pas « : » : elle reste sa propre clé.
 map $remote_addr $resco_cle_ip {
-    "~^(?<p64>[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}):" $p64;
+    # Quatre premiers groupes écrits en toutes lettres (pas de « :: », ou « :: » après le quatrième groupe).
+    "~^(?<v6a>[0-9a-fA-F]{1,4}):(?<v6b>[0-9a-fA-F]{1,4}):(?<v6c>[0-9a-fA-F]{1,4}):(?<v6d>[0-9a-fA-F]{1,4}):" "${v6a}:${v6b}:${v6c}:${v6d}";
+    # « :: » après le troisième groupe (k = 3, m ≤ 3) : le quatrième groupe est nul.
+    "~^(?<v6a>[0-9a-fA-F]{1,4}):(?<v6b>[0-9a-fA-F]{1,4}):(?<v6c>[0-9a-fA-F]{1,4})::" "${v6a}:${v6b}:${v6c}:0";
+    # « :: » après le deuxième groupe (k = 2, m ≤ 4) : troisième et quatrième groupes nuls.
+    "~^(?<v6a>[0-9a-fA-F]{1,4}):(?<v6b>[0-9a-fA-F]{1,4})::" "${v6a}:${v6b}:0:0";
+    # « :: » après le premier groupe, suivi de cinq groupes (k = 1, m = 5) : le quatrième groupe est le premier écrit
+    # après « :: ».
+    "~^(?<v6a>[0-9a-fA-F]{1,4})::(?<v6h>[0-9a-fA-F]{1,4}):[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}$" "${v6a}:0:0:${v6h}";
+    # « :: » après le premier groupe, quatre groupes au plus ensuite (k = 1, m ≤ 4).
+    "~^(?<v6a>[0-9a-fA-F]{1,4})::" "${v6a}:0:0:0";
+    # Adresse IPv4 écrite à la mode IPv6 (::ffff:a.b.c.d ou ::a.b.c.d, par exemple transmise par un relais à double
+    # pile) : sa clé est l'adresse IPv4 elle-même, comme si elle était arrivée en IPv4 (sinon toutes partageraient la
+    # clé « 0:0:0:0 » de la dernière ligne, donc une seule limite pour tous les visiteurs).
+    "~^::(ffff:)?(?<v6ipv4>[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})$" "${v6ipv4}";
+    # « :: » en tête, suivi de six ou de cinq groupes (k = 0, m = 6 ou 5).
+    "~^::(?<v6h>[0-9a-fA-F]{1,4}):(?<v6i>[0-9a-fA-F]{1,4}):[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}$" "0:0:${v6h}:${v6i}";
+    "~^::(?<v6h>[0-9a-fA-F]{1,4}):[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}$" "0:0:0:${v6h}";
+    # « :: » en tête, quatre groupes au plus ensuite (k = 0, m ≤ 4).
+    "~^::" "0:0:0:0";
     default $remote_addr;
 }
 map $request_method $resco_cle_post {

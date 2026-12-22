@@ -134,7 +134,9 @@ fi
 [[ "$SERVER_NAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] ||
     die "Indiquez un nom de domaine valide avec --server-name (reçu : « $SERVER_NAME »)."
 if [[ -n "$FRONTAL" ]]; then
-    [[ "$FRONTAL" =~ ^[0-9A-Fa-f:./,]+$ ]] || die "Adresses du frontal invalides : « $FRONTAL »."
+    # Adresses précises seulement (SRV-14) : nginx croit l'adresse du visiteur annoncée par ces machines.
+    adresses_precises "$FRONTAL" ||
+        die "Adresses du frontal invalides : « $FRONTAL ». Indiquez la ou les adresses IP précises du frontal de la DSI, séparées par des virgules (par exemple 192.0.2.10), jamais un réseau (192.0.2.0/24, 0.0.0.0/0)."
 fi
 
 EXISTING="$(current_release)"
@@ -291,8 +293,10 @@ if [[ "$WITH_NGINX" == "1" ]]; then
     SITE_FILE="$NGINX_DIR/sites-available/resco"
     if [[ -n "$FRONTAL" ]]; then TEMPLATE="$RELEASE/deploy/nginx/resco-frontal.conf"; else TEMPLATE="$RELEASE/deploy/nginx/resco.conf"; fi
     if [[ -f "$SITE_FILE" ]]; then
-        # Le fichier existe peut-être avec des réglages propres au site : on ne l'écrase pas.
-        log_info "Configuration nginx existante conservée : $SITE_FILE (modèle fourni : $TEMPLATE)"
+        # Fichier déjà là (réinstallation) : nginx_update_files, plus haut, l'a réécrit d'après le nouveau modèle s'il
+        # n'avait pas été adapté à la main, en gardant son nom, son certificat et les adresses du relais ; sinon il est
+        # conservé, et le nouveau modèle est à côté (.nouveau). Il n'est jamais écrasé par les réponses de ce lancement.
+        log_info "Configuration nginx existante gardée : $SITE_FILE (modèle de cette version : $TEMPLATE)"
     else
         # Un joker « # @FRONTAUX@ » du modèle devient une ligne set_real_ip_from par adresse de frontal.
         FRONTAL_LINES=""
@@ -345,6 +349,11 @@ if [[ "$WITH_NGINX" == "1" ]]; then
         log_info "nginx configuré et rechargé."
     else
         nginx -t || true
+        # Fichiers livrés remplacés plus haut (réinstallation) : les anciens sont remis, comme le fait upgrade.sh.
+        for f in "${NGINX_SAUVEGARDES[@]}"; do
+            if [[ -f "$f.$NGINX_ESTAMPILLE" ]]; then cp -p -- "$f.$NGINX_ESTAMPILLE" "$f"; fi
+        done
+        if ((${#NGINX_SAUVEGARDES[@]})); then log_warn "Anciens fichiers nginx remis en place : ${NGINX_SAUVEGARDES[*]}."; fi
         rm -f "$NGINX_DIR/sites-enabled/resco"
         die "La configuration nginx est invalide (détail ci-dessus). Corrigez $SITE_FILE puis relancez ce script."
     fi
