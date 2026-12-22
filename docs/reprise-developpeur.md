@@ -1985,7 +1985,10 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
 5. **Libellés d'historique** : `staff/display.py` et `administration/views_journal.py` (`FIELD_LABELS`).
 6. **E-mails** : gabarits de `notifications/templates/` si le champ doit y figurer.
 7. **Rapports** : `reports/dimensions.py`, `queries.py`, `forms.py` pour un regroupement, et `reports/fulldump.py`
-   pour l'**export complet** (EF-22). Les rapports ne contiennent jamais de coordonnées (EF-19).
+   pour l'**export complet** (EF-22). Les rapports ne contiennent jamais de coordonnées (EF-19). Une **nouvelle
+   table** se range soit dans l'export (`SECTIONS`, `LABELS`, `CSV_FILES`), soit dans `NOT_EXPORTED` avec sa raison
+   et dans le tableau « Table jamais exportée » de `reports/EXPORT.md` : `reports/tests/test_export_complet.py`
+   échoue sinon (constat EXP-07 de l'audit du 21/12/2026).
 8. **RGPD** : si le champ est une donnée personnelle, il doit être **vidé par l'anonymisation**
    (`notifications/services.py`, `_anonymize_booking`), figurer dans le
    [registre des traitements](securite/registre-rgpd.md) et dans le texte de confidentialité (paramètre

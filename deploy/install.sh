@@ -169,6 +169,11 @@ install -d -m 0755 -o root -g root "$RESCO_PREFIX" "$RESCO_PREFIX/releases"
 install -d -m 0750 -o root -g "$RESCO_USER" "$RESCO_ETC"
 install -d -m 0750 -o "$RESCO_USER" -g "$RESCO_USER" "$RESCO_DATA"
 install -d -m 0700 -o "$RESCO_USER" -g "$RESCO_USER" "$RESCO_BACKUP_DIR"
+# Sauvegardes gardées par une désinstallation (deploy/desinstaller.sh les garde par défaut et les passe à root) :
+# rendues à « resco », pour que la sauvegarde (son verrou .verrou), la purge par âge et la restauration les reprennent.
+# Seulement les fichiers du dossier lui-même qui sont à root (le « / » final suit un dossier remplacé par un lien vers
+# un autre disque) ; sans changer de système de fichiers ni suivre un lien symbolique (-h).
+find "$RESCO_BACKUP_DIR/" -xdev -mindepth 1 -maxdepth 1 -user root -exec chown -h "$RESCO_USER:$RESCO_USER" {} +
 
 # =============================================================================
 step "4/9 Configuration (/etc/resco/resco.env)"

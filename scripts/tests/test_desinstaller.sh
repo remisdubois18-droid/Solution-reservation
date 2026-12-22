@@ -9,15 +9,18 @@
 # Garanties vérifiées :
 #   1. rien d'installé : rien à faire ; mauvaise confirmation : RIEN n'est supprimé ;
 #   2. désinstallation complète, lancée depuis l'application elle-même (/opt/resco/current/deploy) : application,
-#      configuration, données, sauvegardes, services (et leurs liens d'activation), site nginx et ses fichiers, journaux
+#      configuration, données, services (et leurs liens d'activation), site nginx et ses fichiers, journaux
 #      de nginx et des mises à jour, commandes resco-*, base et rôle PostgreSQL, utilisateur système, ligne du
 #      contrôleur dans /etc/hosts ; ce qui n'est pas à l'application reste (autres sites, unités, lignes de la DSI dans
 #      /etc/hosts, commande posée par la DSI), ainsi que le pare-feu, l'heure, les mises à jour automatiques, le
-#      certificat et la clé de confiance des livraisons ;
+#      certificat, la clé de confiance des livraisons et, par défaut, les SAUVEGARDES du serveur (constat EXP-11 de
+#      l'audit du 21/12/2026), passées à root et annoncées ;
 #   3. réglages gardés : fichier 0600 SANS AUCUN secret (mots de passe, clés, secret Microsoft), au format du fichier
 #      de réponses de l'assistant (relu sans erreur par --reponses), avec le nom du site, les réseaux, le certificat,
 #      le relais d'envoi, l'annuaire (autorité copiée à côté) et les réglages ajoutés ; jamais le premier administrateur ;
-#   4. options --garder-sauvegardes, --supprimer-certificat (Let's Encrypt compris) et --ne-rien-garder ; base sur un
+#   4. options --supprimer-sauvegardes (seconde confirmation exigée ; mauvaise réponse : RIEN n'est supprimé ; relancé
+#      après une désinstallation : supprime les sauvegardes restées), --garder-sauvegardes (défaut), les deux ensemble
+#      refusées, --supprimer-certificat (Let's Encrypt compris) et --ne-rien-garder ; base sur un
 #      autre serveur jamais supprimée ; frontal repris tel quel ; certificat temporaire supprimé (sans toucher à
 #      celui de Let's Encrypt) ;
 #   5. assistant : les réglages gardés sont proposés par défaut (jamais un mot de passe), le filtre de l'annuaire
@@ -47,6 +50,7 @@ NOTES="$WORK/notes"       # ce que les fausses commandes ont reçu
 USAGER="resco-essai-desinstallation"
 MARK_HOSTS="# Rendevo : contrôleur de l'annuaire (deploy/assistant.sh)"
 MARK_NFT="# Pare-feu écrit par deploy/assistant.sh (Rendevo)"
+CONFIRMATION_SAUVEGARDES="SUPPRIMER LES SAUVEGARDES"
 mkdir -p "$BIN" "$NOTES"
 
 # --- Fausses commandes ------------------------------------------------------------------------------------------
@@ -108,8 +112,8 @@ installer_faux_serveur() {
     mkdir -p "$S"
     rel="$S/opt/resco/releases/$version"
     mkdir -p "$rel/scripts" "$S/opt/resco/releases/0.7.0-rc4"
-    cp -r "$REPO/deploy" "$rel/deploy"
-    cp -r "$REPO/scripts/lib" "$rel/scripts/lib"
+    cp -R "$REPO/deploy" "$rel/deploy"
+    cp -R "$REPO/scripts/lib" "$rel/scripts/lib"
     ln -s "$rel" "$S/opt/resco/current"
 
     mkdir -p "$S/etc/resco"
@@ -293,7 +297,7 @@ installer_faux_serveur
 desinstaller "reservation.ville.fr"
 [[ "$RC" -eq 0 && "$OUT" == *"Rendevo est désinstallé"* ]] && ok "terminée" || fail "désinstallation ($RC) : $OUT"
 restes=""
-for p in opt/resco var/lib/resco var/backups/resco var/lib/resco-mise-a-jour var/log/resco-mise-a-jour \
+for p in opt/resco var/lib/resco var/lib/resco-mise-a-jour var/log/resco-mise-a-jour \
     etc/resco/resco.env etc/resco/ldap-ca.pem systemd/resco.service systemd/resco-backup.timer \
     systemd/resco-ldap-check.timer systemd/resco-alerte@.service systemd/resco-backup.service.d systemd/timers.target.wants/resco-backup.timer \
     sbin/resco-manage sbin/resco-infos-relais nginx/sites-available/resco nginx/sites-enabled/resco \
@@ -302,8 +306,20 @@ for p in opt/resco var/lib/resco var/backups/resco var/lib/resco-mise-a-jour var
     nginx/snippets/resco-supervision.inc pages log/nginx/resco-access.log 85resco-relance; do
     if [[ -e "$S/$p" || -L "$S/$p" ]]; then restes+=" $p"; fi
 done
-[[ -z "$restes" ]] && ok "application, données, sauvegardes, services, site nginx, journaux et commandes supprimés" ||
+[[ -z "$restes" ]] && ok "application, données, services, site nginx, journaux et commandes supprimés" ||
     fail "il reste :$restes"
+[[ -f "$S/var/backups/resco/resco-20261208T020000Z-quotidienne.dump" && "$(stat -c '%U' "$S/var/backups/resco")" == "root" &&
+    "$(stat -c '%U' "$S/var/backups/resco/resco-20261208T020000Z-quotidienne.dump")" == "root" ]] &&
+    ok "sans option : les sauvegardes du serveur sont gardées (passées à root)" || fail "sauvegardes non gardées : $OUT"
+[[ "$OUT" == *"Gardé : les sauvegardes du serveur"* && "$OUT" == *"sauf ses sauvegardes, gardées dans"* &&
+    "$OUT" == *"--supprimer-sauvegardes"* && "$OUT" != *"$CONFIRMATION_SAUVEGARDES"* ]] &&
+    ok "sauvegardes gardées : annoncées avant et après, avec l'option pour les supprimer ; pas de seconde question" ||
+    fail "annonce des sauvegardes gardées : $OUT"
+# Plus ancienne sauvegarde du faux serveur : 08/12/2026 ; durée annoncée aux familles : 35 jours (la plus longue des
+# deux bornes : RESCO_BACKUP_KEEP_DAILY=20, sauvegardes manuelles 35 par défaut).
+[[ "$OUT" == *"à supprimer au plus tard le 12/01/2027"* && "$OUT" == *"au plus tard le 12/01/2027 : deploy/desinstaller.sh --supprimer-sauvegardes"* ]] &&
+    ok "sauvegardes gardées : date limite de suppression (durée annoncée aux familles) donnée avant et après" ||
+    fail "date limite des sauvegardes gardées : $OUT"
 grep -q 'DROP DATABASE IF EXISTS "resco" WITH (FORCE)' "$NOTES/sql" && grep -q 'DROP ROLE IF EXISTS "resco"' "$NOTES/sql" &&
     ok "base et rôle PostgreSQL supprimés" || fail "ordres SQL : $(cat "$NOTES/sql")"
 grep -q "userdel $USAGER" "$NOTES/commandes" && ! grep -qx "$USAGER" "$NOTES/usagers" &&
@@ -494,6 +510,52 @@ desinstaller "reservation.ville.fr" --garder-sauvegardes
 [[ "$RC" -eq 0 && -f "$S/var/backups/resco/resco-20261208T020000Z-quotidienne.dump" &&
     "$(stat -c '%U' "$S/var/backups/resco")" == "root" && ! -d "$S/opt/resco" ]] &&
     ok "--garder-sauvegardes : les sauvegardes restent (à root), le reste est supprimé" || fail "--garder-sauvegardes ($RC) : $OUT"
+
+# Supprimer aussi les sauvegardes : option explicite ET seconde confirmation (constat EXP-11).
+installer_faux_serveur
+desinstaller "reservation.ville.fr"$'\n'"supprimer les sauvegardes" --supprimer-sauvegardes
+if [[ "$RC" -eq 0 && "$OUT" == *"Annulé : rien n'a été supprimé"* && -d "$S/opt/resco" && -f "$S/etc/resco/resco.env" &&
+    -f "$S/var/backups/resco/resco-20261208T020000Z-quotidienne.dump" && ! -e "$GARDES" ]] &&
+    ! grep -q DROP "$NOTES/sql" 2>/dev/null; then
+    ok "--supprimer-sauvegardes, seconde confirmation mal tapée : rien n'est supprimé"
+else
+    fail "--supprimer-sauvegardes, seconde confirmation mal tapée ($RC) : $OUT"
+fi
+[[ "$OUT" == *"Sauvegardes du serveur : $S/var/backups/resco (1 copie(s)"* && "$OUT" == *"dernières copies des données"* &&
+    "$OUT" == *"Copie hors du serveur : jamais faite"* && "$OUT" == *"resco-copie-hors-serveur --pour root"* ]] &&
+    ok "--supprimer-sauvegardes : sauvegardes annoncées, état de la copie hors du serveur, copie chiffrée proposée" ||
+    fail "--supprimer-sauvegardes, avertissement : $OUT"
+
+installer_faux_serveur
+desinstaller "reservation.ville.fr" --supprimer-sauvegardes
+[[ "$RC" -eq 0 && "$OUT" == *"Annulé : rien n'a été supprimé"* && -d "$S/opt/resco" &&
+    -f "$S/var/backups/resco/resco-20261208T020000Z-quotidienne.dump" ]] &&
+    ok "--supprimer-sauvegardes sans seconde réponse : rien n'est supprimé" || fail "--supprimer-sauvegardes sans réponse ($RC) : $OUT"
+
+installer_faux_serveur
+desinstaller "reservation.ville.fr"$'\n'"$CONFIRMATION_SAUVEGARDES" --supprimer-sauvegardes
+[[ "$RC" -eq 0 && "$OUT" == *"Rendevo est désinstallé : plus aucune donnée de l'application sur ce serveur."* &&
+    ! -e "$S/var/backups/resco" && ! -d "$S/opt/resco" ]] &&
+    ok "--supprimer-sauvegardes, les deux confirmations tapées : sauvegardes supprimées avec le reste" ||
+    fail "--supprimer-sauvegardes ($RC) : $OUT"
+
+installer_faux_serveur
+desinstaller "reservation.ville.fr" --garder-sauvegardes --supprimer-sauvegardes
+[[ "$RC" -ne 0 && "$OUT" == *"ne vont pas ensemble"* && -d "$S/opt/resco" && -d "$S/var/backups/resco" ]] &&
+    ok "--garder-sauvegardes et --supprimer-sauvegardes ensemble : refusées, rien supprimé" || fail "options contraires ($RC) : $OUT"
+
+# Relancé après une désinstallation qui a gardé les sauvegardes : il les signale, puis les supprime sur demande.
+installer_faux_serveur
+desinstaller "reservation.ville.fr"
+desinstaller "SUPPRIMER"
+[[ "$RC" -eq 0 && "$OUT" == *"Rien à désinstaller"* && "$OUT" == *"Sauvegardes gardées : $S/var/backups/resco"* &&
+    -d "$S/var/backups/resco" ]] &&
+    ok "relancé sans option : rien à désinstaller, les sauvegardes gardées sont signalées" || fail "relance sans option ($RC) : $OUT"
+desinstaller "SUPPRIMER"$'\n'"$CONFIRMATION_SAUVEGARDES" --supprimer-sauvegardes
+[[ "$OUT" == *"copier les fichiers resco-*.dump"*"n'est plus installé"* && "$OUT" != *"resco-copie-hors-serveur --pour root"* ]] &&
+    ok "relancé : la copie conseillée ne passe plus par l'outil retiré" || fail "relance, conseil de copie : $OUT"
+[[ "$RC" -eq 0 && ! -e "$S/var/backups/resco" && "$OUT" == *"plus aucune donnée de l'application sur ce serveur."* ]] &&
+    ok "relancé avec --supprimer-sauvegardes : les sauvegardes restées sont supprimées" || fail "relance --supprimer-sauvegardes ($RC) : $OUT"
 
 installer_faux_serveur letsencrypt
 desinstaller "reservation.ville.fr" --supprimer-certificat
