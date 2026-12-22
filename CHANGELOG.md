@@ -24,6 +24,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 ## [Non publié]
 ## [Non publié]
 ## [Non publié]
+## [Non publié]
 
 ### Ajouté
 
@@ -120,6 +121,16 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   moins de ce délai ne sont plus proposés aux familles (site public, déplacement et nouveau créneau par le lien
   personnel), et une réservation ou un déplacement envoyés quand même sur un tel créneau sont refusés. Un agent n'y
   est pas soumis. Guide administrateur et guide de configuration à jour.
+- **« Recevoir de nouveau mes liens »** (chantier 24, UTI-05) : une famille qui a perdu l'e-mail de confirmation
+  saisit son adresse sur `/rendez-vous/mes-liens/` (lien depuis la page « Ouvrez votre lien personnel » et la page
+  « Ce lien n'est plus utilisable »). La tâche planifiée (`run_scheduled`, étape « 0 bis ») cherche, dans la minute,
+  les rendez-vous à venir, non anonymisés, dont l'adresse enregistrée est celle saisie (forme normalisée :
+  majuscules, espaces et domaine accentué compris ; jamais une variante « +… »). Pour chacun, un e-mail
+  `family_link_resent` part à cette adresse avec le lien actif (`core.services.tokens.email_token` : aucun nouveau
+  type de jeton, les anciens liens restent valables), et l'historique du rendez-vous le note (« Lien personnel
+  renvoyé à la demande de la famille »). Une réservation en attente reçoit de nouveau sa demande de confirmation,
+  dans la limite des nouveaux envois existante. Rien ne part pour un rendez-vous dont un agent a révoqué les liens.
+  Service : `core/services/link_resend.py` ; vue : `personal/views_links.py`.
 
 ### Modifié
 
@@ -202,6 +213,33 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   « Remplissage » lit horaires, ouvertures et fermetures, rendez-vous de tous les professeurs en trois requêtes ;
   la liste des inscrits de « Demandes des familles » est regroupée par la base (une ligne par famille et par élève)
   au lieu de lire chaque rendez-vous. Mêmes résultats affichés.
+- Écrans et mots de l'espace agents (audit du 21/12/2026, chantier 23). **Une migration, réversible, sans
+  réécriture de données** (`core 0039` : libellés seulement).
+  - Page Profils : « Aucun accès » au lieu de « none » pour les disponibilités d'un profil sans agenda (DPO) ; un
+    essai échoue si une valeur possible d'un réglage n'a pas de libellé (DES-03).
+  - La note sous le menu de gauche décrit le profil réel (agendas, disponibilités, éléments de l'administration),
+    plus l'ancien rôle ; l'état vide de « À traiter » cite les tâches que les droits permettent (DES-04).
+  - « Annuler » est réservé à l'annulation d'un rendez-vous ou d'un envoi : on quitte un formulaire par « Revenir
+    sans enregistrer », une fenêtre par « Fermer » (DES-05).
+  - Réservations : les listes des filtres gardent au moins 13 em (libellés non coupés à 1440 px) ; tri « Plus ancien
+    d'abord » / « Plus récent d'abord » ; plus de second titre « Les réservations » (DES-06, DES-07).
+  - Une seule formule de résumé d'erreurs partout, familles comprises : « Le formulaire contient N erreur(s) » ;
+    le lien « Réserver » de l'en-tête des agents devient « Voir le site public », dans « Mon compte » (DES-07).
+  - Fiche d'un rendez-vous : actions sous le titre, libellés et valeurs sur 40 rem au plus, historique en dernier
+    (DES-10).
+  - Lien personnel : bouton direct « Envoyer un nouveau lien à la famille » sur la fiche (l'ancien lien est
+    désactivé) ; « Désactiver le lien sans en envoyer » en action secondaire ; la page cite « la famille a perdu son
+    e-mail ». Mêmes droits, même version, même limite de débit (UTI-02).
+  - « Créer un compte » : « (facultatif) » disparaît du professeur associé avec un profil Professeur ; lien
+    « Nouveau professeur ? Ajoutez-le dans Professeurs » et phrase dans le message d'erreur (UTI-03).
+  - Mots : « Venu » au lieu de « Honoré » (bouton de présence, filtres, rapports), « rendez-vous » au lieu de
+    « RDV », « Désactiver » au lieu de « Révoquer », sigle DPO développé, « anonymiser » et « domaine » expliqués,
+    « part dans quelques minutes » au lieu de « mise en file d'envoi » ; familles : plus de « cookies » ni de
+    « révoqué », « Rouvrez le lien de votre e-mail » puis les coordonnées du conservatoire (UTI-04).
+  - Téléphone : les rubriques du menu des agents passent à la ligne au lieu d'être coupées ; dans l'agenda, les
+    boutons d'action passent sous la liste des jours (UTI-06). Recouvrement avec le chantier 19 (ACC-03, en-tête à
+    200 %) : ce chantier ne touche ni l'en-tête ni sa taille de texte.
+  - Guides (administrateur, gestionnaire, professeur) mis à jour.
 
 ### Corrigé
 
@@ -247,6 +285,19 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   de suspension) ; la grille suit la taille du texte.
 - Menus « Ajouter ou modifier » et « Plus d'actions » : la liste s'aligne exactement sur le bord droit de son bouton
   (un arrondi la décalait d'un demi-pixel).
+- Formulaires des familles (réservation, annulation, demande sur les données, recherche par date du lien
+  personnel) : attribut `novalidate`, toutes les erreurs passent par le résumé du site au lieu des bulles du
+  navigateur ; dans ce résumé, la puce reste sur la première ligne d'un message long (DES-08).
+- Formulaire de réservation : l'encart « Professeur choisi » est remplacé par le lien « Changer de professeur » ;
+  « Votre créneau » en haut et un récapitulatif court près du bouton ; l'instrument de la discipline du professeur
+  est présélectionné quand il figure dans la liste (DES-09).
+- Logo « Montluçon » à 11 px au moins ; liens du pied de page et des licences (« Composants tiers ») avec une zone de
+  clic de 44 px de haut ; étiquettes des cases (« Personnaliser mon agenda ») de 24 px de haut au moins (DES-11).
+- Parcours public : textes d'information à 0,875 rem au moins, consignes et aides des champs à 1 rem ; aides des
+  champs et pied de page des pages du lien personnel aussi (ACC-04).
+- Lecteurs d'écran : phrase de l'astérisque lue correctement ; récapitulatif de la réservation en liste de
+  définitions ; cadre du tableau de la page Profils nommé autrement que sa section ; cadre du tableau de l'aperçu
+  d'une fermeture atteignable au clavier, nommé (ACC-05).
 
 ### Sécurité
 
@@ -386,6 +437,14 @@ Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
 - Journaux (EXP-08) : marche à suivre pour copier le journal système et le journal d'accès nginx vers le collecteur de
   la DSI (`docs/exploitation/supervision.md`, §8.5 ; geste de la DSI). Durées de conservation sur le serveur
   inchangées, à fixer avec le DPO et le RSSI.
+- « Recevoir de nouveau mes liens » (UTI-05) : la page répond toujours la même chose, que l'adresse soit connue ou
+  non, et fait le même travail dans les deux cas : elle n'enregistre qu'une empreinte HMAC de l'adresse dans une
+  file (`LinkResendRequest`), sans lire aucun rendez-vous ; la file est traitée par la tâche planifiée et chaque
+  demande supprimée dès qu'elle est traitée. Anti-robot existant, champ piège, jeton CSRF ; 10 demandes par heure
+  et par adresse IP, 3 par jour et par adresse e-mail (sans changer la réponse), et au plus un renvoi par
+  rendez-vous et par 24 heures (une liste d'adresses ne permet pas d'inonder les familles). L'adresse saisie n'est
+  écrite dans aucun journal. Nouveaux événements du journal de sécurité : `personal_links_robot`,
+  `personal_links_address_limited`.
 
 ### Supprimé
 
@@ -428,36 +487,8 @@ Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
 - Migration `core 0039` : libellé d'un choix seulement (aucune requête SQL), réversible. Partie A, étape A5.
 - **Une migration, réversible** (`core 0039_delai_minimal_reservation_en_ligne`) : une colonne ajoutée aux réglages,
   0 par défaut.
-
-### Modifié
-
-- Écrans et mots de l'espace agents (audit du 21/12/2026, chantier 23). **Une migration, réversible, sans
-  réécriture de données** (`core 0039` : libellés seulement).
-  - Page Profils : « Aucun accès » au lieu de « none » pour les disponibilités d'un profil sans agenda (DPO) ; un
-    essai échoue si une valeur possible d'un réglage n'a pas de libellé (DES-03).
-  - La note sous le menu de gauche décrit le profil réel (agendas, disponibilités, éléments de l'administration),
-    plus l'ancien rôle ; l'état vide de « À traiter » cite les tâches que les droits permettent (DES-04).
-  - « Annuler » est réservé à l'annulation d'un rendez-vous ou d'un envoi : on quitte un formulaire par « Revenir
-    sans enregistrer », une fenêtre par « Fermer » (DES-05).
-  - Réservations : les listes des filtres gardent au moins 13 em (libellés non coupés à 1440 px) ; tri « Plus ancien
-    d'abord » / « Plus récent d'abord » ; plus de second titre « Les réservations » (DES-06, DES-07).
-  - Une seule formule de résumé d'erreurs partout, familles comprises : « Le formulaire contient N erreur(s) » ;
-    le lien « Réserver » de l'en-tête des agents devient « Voir le site public », dans « Mon compte » (DES-07).
-  - Fiche d'un rendez-vous : actions sous le titre, libellés et valeurs sur 40 rem au plus, historique en dernier
-    (DES-10).
-  - Lien personnel : bouton direct « Envoyer un nouveau lien à la famille » sur la fiche (l'ancien lien est
-    désactivé) ; « Désactiver le lien sans en envoyer » en action secondaire ; la page cite « la famille a perdu son
-    e-mail ». Mêmes droits, même version, même limite de débit (UTI-02).
-  - « Créer un compte » : « (facultatif) » disparaît du professeur associé avec un profil Professeur ; lien
-    « Nouveau professeur ? Ajoutez-le dans Professeurs » et phrase dans le message d'erreur (UTI-03).
-  - Mots : « Venu » au lieu de « Honoré » (bouton de présence, filtres, rapports), « rendez-vous » au lieu de
-    « RDV », « Désactiver » au lieu de « Révoquer », sigle DPO développé, « anonymiser » et « domaine » expliqués,
-    « part dans quelques minutes » au lieu de « mise en file d'envoi » ; familles : plus de « cookies » ni de
-    « révoqué », « Rouvrez le lien de votre e-mail » puis les coordonnées du conservatoire (UTI-04).
-  - Téléphone : les rubriques du menu des agents passent à la ligne au lieu d'être coupées ; dans l'agenda, les
-    boutons d'action passent sous la liste des jours (UTI-06). Recouvrement avec le chantier 19 (ACC-03, en-tête à
-    200 %) : ce chantier ne touche ni l'en-tête ni sa taille de texte.
-  - Guides (administrateur, gestionnaire, professeur) mis à jour.
+- Migration `core 0039_renvoi_des_liens` (à renuméroter à la réunion des chantiers) : nouvelle table
+  `core_linkresendrequest` et nouvelle valeur `link_resent` de l'historique des rendez-vous. Réversible.
 
 ## [1.4.2] - 2026-12-18
 

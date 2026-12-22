@@ -80,6 +80,7 @@ MAIL_KIND_LABELS = {
     "family_priority_deadline": "Remplacement possible par un élève prioritaire : date limite (famille)",
     "family_reminder": "Rappel à la famille",
     "family_new_link": "Nouveau lien personnel (famille)",
+    "family_link_resent": "Lien personnel renvoyé à la demande de la famille",
     "family_erasure": "Effacement des données (famille)",
     "teacher_event": "Notification à un professeur",
     "teacher_digest": "Récapitulatif quotidien d'un professeur",

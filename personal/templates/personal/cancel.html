@@ -50,7 +50,7 @@
         </p>
       {% endif %}
     </div>
-    <form method="post" action="{% url 'personal:cancel' %}">
+    <form method="post" action="{% url 'personal:cancel' %}" novalidate>
       {% csrf_token %}
       <div class="personal-content cancel-reason-block">
         {% with motif_errors=form.motif.errors precision_errors=form.precision.errors chosen=form.motif.value %}

@@ -1,0 +1,22 @@
+{% extends "personal/base.html" %}
+{% block title %}Demande enregistrée{% endblock %}
+{% comment %}
+Réponse à « Recevoir de nouveau mes liens » : TOUJOURS le même texte, que l'adresse soit connue ou non (audit UTI-05).
+Rien ici ne dépend de l'adresse saisie, qui n'est d'ailleurs pas rappelée.
+{% endcomment %}
+{% block content %}
+<div class="page personal-layout">
+  <section class="panel panel-padded">
+    <div class="empty-state">
+      <div class="empty-icon">{% icon "mail" %}</div>
+      <h1>Demande enregistrée</h1>
+      <p>
+        Si l'adresse indiquée correspond à des rendez-vous à venir, un e-mail avec le lien personnel de chacun
+        y sera envoyé dans les prochaines minutes. Pensez à regarder aussi dans les courriers indésirables.
+      </p>
+      {% include "resco/_contact.html" with contact_lead="Si vous ne recevez rien" %}
+      <p><a class="button secondary" href="{% url 'public:home' %}">Réserver un rendez-vous</a></p>
+    </div>
+  </section>
+</div>
+{% endblock %}

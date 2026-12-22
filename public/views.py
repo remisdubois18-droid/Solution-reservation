@@ -39,7 +39,7 @@ from core.services.booking import (
 )
 
 from . import planning, protection
-from .forms import BookingForm, EmailCorrectionForm
+from .forms import BookingForm, EmailCorrectionForm, instrument_of_discipline
 
 # Nom du champ piège (honeypot) : invisible pour les familles, rempli par les robots.
 HONEYPOT_FIELD = "site_web"
@@ -528,7 +528,9 @@ def _show_booking_form(request, teacher):
     starts_at = planning.parse_start(request.GET.get("debut"), today, last_day)
     if starts_at is None:
         return redirect(url_for(request, "availability", teacher_id=teacher.pk))
-    return _render_form(request, teacher, BookingForm(), site_settings, starts_at=starts_at)
+    # L'instrument de la discipline du professeur est présélectionné quand il figure dans la liste (audit DES-09).
+    form = BookingForm(initial={"instrument": instrument_of_discipline(teacher.discipline)})
+    return _render_form(request, teacher, form, site_settings, starts_at=starts_at)
 
 
 def _booking_by_key(form_key):

@@ -14,6 +14,7 @@ pour ne rien révéler sur l'existence d'un rendez-vous.
         Ce lien personnel peut être expiré, désactivé ou incorrect. Rouvrez le lien de votre e-mail, en entier (ou
         copiez l'adresse complète).
       </p>
+      <p><a href="{% url 'personal:resend_links' %}">Recevoir de nouveau mes liens</a></p>
       {% include "resco/_contact.html" with contact_lead="Si cela ne marche toujours pas" %}
       <p><a class="button secondary" href="{% url 'public:home' %}">Consulter les disponibilités</a></p>
     </div>
