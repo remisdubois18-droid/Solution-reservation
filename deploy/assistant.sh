@@ -3,7 +3,7 @@
 # Rendevo — assistant d'installation : TOUT installer sur un serveur Debian 13 neuf, en une commande.
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
-#     tar xzf resco-1.4.2.tar.gz && cd resco-1.4.2
+#     tar xzf resco-1.5.0.tar.gz && cd resco-1.5.0
 #     ./deploy/assistant.sh                              questions à l'écran, puis installation
 #     ./deploy/assistant.sh --reponses /root/reponses.conf    sans aucune question (automatique)
 #     ./deploy/assistant.sh --modele > reponses.conf          modèle du fichier de réponses, à remplir
@@ -74,7 +74,7 @@ REBOOT_REQUIRED_FILE="${RESCO_REBOOT_REQUIRED_FILE:-/run/reboot-required}"
 # Les réponses : une clé par question. Le fichier de réponses utilise exactement ces noms.
 REPONSE_CLES=(DOMAINE ESSAI_INTERNE FRONTAL RESEAU_ADMIN PARE_FEU RESEAU_SUPERVISION RESEAUX_LARGES SERVEURS_NTP MISES_A_JOUR_AUTO
     CERTIFICAT CERTIFICAT_FULLCHAIN CERTIFICAT_CLE LETSENCRYPT_EMAIL
-    MAIL_EXPEDITEUR SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR SMTP_MOT_DE_PASSE EMAIL_TEST
+    MAIL_EXPEDITEUR SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR SMTP_MOT_DE_PASSE EMAIL_TEST ALERTES_EMAIL
     ANNUAIRE ANNUAIRE_ADRESSE ANNUAIRE_SANS_CHIFFREMENT ANNUAIRE_IP ANNUAIRE_AUTORITE ANNUAIRE_COMPTE ANNUAIRE_MOT_DE_PASSE ANNUAIRE_BASE
     ANNUAIRE_GROUPE ANNUAIRE_FILTRE ANNUAIRE_ATTRIBUT ANNUAIRE_SEUIL ANNUAIRE_FENETRE
     ADMIN_EMAIL ADMIN_NOM CONTACT_TELEPHONE CONTACT_EMAIL SIGNALEMENT_CONTACT SIGNALEMENT_EXPIRATION)
@@ -157,6 +157,9 @@ SMTP_UTILISATEUR=
 SMTP_MOT_DE_PASSE=
 # Adresse qui recevra un e-mail d'essai à la fin de l'installation (la vôtre). Vide = pas d'essai.
 EMAIL_TEST=
+# Adresse e-mail prévenue des pannes (site, envoi des e-mails, sauvegarde…) et des alertes de sécurité, en plus des
+# administrateurs du site ; plusieurs : séparées par des virgules. Vide = rien de changé ; aucun = pas d'adresse (supervision.md, §4.2).
+ALERTES_EMAIL=
 
 # Connexion des agents avec le mot de passe de l'annuaire de la collectivité (LDAP / Active Directory), FACULTATIVE
 # (docs/exploitation/annuaire-ldap.md). oui = la régler maintenant : seulement si la DSI a fourni TOUS les éléments
@@ -489,6 +492,7 @@ aide_reponse() {
         ANNUAIRE_SEUIL)
             printf '%s' " Un nombre entier, fourni par la DSI (0 si l'annuaire ne bloque jamais les comptes). 1 et 2 sont refusés : trop bas pour laisser une marge aux autres appareils de l'agent ; demandez à la DSI d'en appliquer au moins 3 (5 de préférence)." ;;
         ANNUAIRE_FENETRE) printf '%s' " Un nombre entier de minutes, au moins 1, fourni par la DSI." ;;
+        ALERTES_EMAIL) printf '%s' " Exemple : exploitation@ville.fr, ou plusieurs adresses séparées par des virgules ; « aucun » = pas d'adresse." ;;
         SIGNALEMENT_CONTACT)
             printf '%s' " Une adresse e-mail (par exemple celle du RSSI), ou une adresse https:// complète ; « aucun » = rien de publié (une adresse déjà publiée est retirée)." ;;
         SIGNALEMENT_EXPIRATION)
@@ -505,6 +509,7 @@ v_email_facultatif() { vide_ou valide_email "$1"; }
 # Téléphone du conservatoire : mêmes règles que la page des réglages (au moins un chiffre).
 valide_telephone() { [[ "$1" =~ ^[0-9+().[:space:]-]{6,40}$ && "$1" =~ [0-9] ]]; }
 v_telephone_facultatif() { vide_ou valide_telephone "$1"; }
+v_alertes() { [[ -z "$1" || "${1,,}" == "aucun" ]] || adresses_alertes "$1" >/dev/null; }
 v_hote_facultatif() { vide_ou valide_hote "$1"; }
 # valide_signalement : adresse e-mail, ou adresse https:// (formulaire de signalement de la collectivité).
 valide_signalement() {
@@ -759,6 +764,7 @@ poser_les_questions() {
             "Conservatoire de Montluçon <ne-pas-repondre@${REP[DOMAINE]}>" v_expediteur
         demander EMAIL_TEST "Votre adresse, pour recevoir un e-mail d'essai (Entrée = pas d'essai)" "" v_email_facultatif
     fi
+    demander_adresse_alertes
     demander_annuaire
     demander ADMIN_EMAIL "Adresse e-mail du premier administrateur (Entrée = plus tard)" "" v_email_facultatif
     if [[ -n "${REP[ADMIN_EMAIL]}" ]]; then
@@ -766,6 +772,49 @@ poser_les_questions() {
     fi
     demander_contact
     demander_signalement
+}
+
+# demander_adresse_alertes : une seule adresse (ou liste) pour les pannes et la sécurité. La valeur déjà réglée, ou gardée
+# à la désinstallation (SUPPLEMENTS), est proposée ; sinon ALERTES_EMAIL_PROPOSEE, à l'écran seulement. Deux listes
+# différentes, réglées à la main : gardées telles quelles, sans question.
+demander_adresse_alertes() {
+    local pannes securite supplement proposee=""
+    pannes="$(valeur_reglage RESCO_OPS_ALERT_EMAILS)"
+    securite="$(valeur_reglage RESCO_SECURITY_ALERT_EMAILS)"
+    if [[ -z "$pannes$securite" ]]; then
+        for supplement in "${SUPPLEMENTS[@]}"; do
+            case "$supplement" in
+                RESCO_OPS_ALERT_EMAILS=*) pannes="${supplement#*=}" ;;
+                RESCO_SECURITY_ALERT_EMAILS=*) securite="${supplement#*=}" ;;
+            esac
+        done
+    fi
+    if [[ "$INTERACTIF" == "1" ]]; then
+        if [[ -n "$pannes" && -n "$securite" && "$pannes" != "$securite" ]]; then
+            log_info "Adresses des alertes déjà réglées séparément (pannes : $pannes ; sécurité : $securite) : gardées."
+            return 0
+        fi
+        proposee="${pannes:-$securite}"
+        # Rendevo déjà installé et réglages vides : « aucun » a été répondu, Entrée le garde.
+        if [[ -z "$proposee" ]] && { [[ ! -e "$RESCO_PREFIX/current" ]] || alertes_jamais_reglees; }; then
+            proposee="$ALERTES_EMAIL_PROPOSEE"
+        fi
+    fi
+    demander ALERTES_EMAIL "$QUESTION_ALERTES" "$proposee" v_alertes
+}
+
+# enregistrer_alertes : écrit la réponse, APRÈS les réglages supplémentaires recopiés (la réponse l'emporte). Vide dans
+# un fichier de réponses : rien de changé ; vide à l'écran : « aucun » a été tapé.
+enregistrer_alertes() {
+    [[ -v "REP[ALERTES_EMAIL]" ]] || return 0
+    if [[ -z "${REP[ALERTES_EMAIL]}" && "$INTERACTIF" != "1" ]]; then return 0; fi
+    if [[ -z "${REP[ALERTES_EMAIL]}" || "${REP[ALERTES_EMAIL],,}" == "aucun" ]]; then
+        ecrire_alertes ""
+        log_info "Alertes (pannes et sécurité) : administrateurs du site seulement."
+    else
+        ecrire_alertes "$(adresses_alertes "${REP[ALERTES_EMAIL]}")"
+        log_info "Alertes (pannes et sécurité) envoyées à : ${REP[ALERTES_EMAIL]}."
+    fi
 }
 
 # demander_signalement : adresse publiée pour signaler une faille de sécurité (/.well-known/security.txt) et date
@@ -2351,6 +2400,7 @@ main() {
         log_info "RESCO_HSTS_SECONDS=300 (certificat temporaire) : l'assistant retire cette ligne quand le vrai certificat est posé avec lui (relance, ou --changer-domaine) ; certificat posé à la main : retirez-la, puis systemctl restart resco."
     fi
     recopier_supplements
+    enregistrer_alertes
     load_env_file "$RESCO_ENV_FILE"
     systemctl restart resco.service
     wait_health 30 2 || die "L'application ne répond plus après les réglages : journalctl -u resco -n 100 --no-pager"

@@ -184,6 +184,28 @@ grep -q '^RESCO_TOTP_KEY=.\{80,\}' "$WORK/etc/resco.env" && ok "clé générée"
 [[ "$(line_of "sauvegarde")" -ge 1 ]] && ok "sauvegarde faite" || fail "sauvegarde absente"
 tail -n 3 "$WORK/out" | grep -q "RESCO_TOTP_KEY a été ajoutée" && ok "rappel « coffre » en fin de sortie" || { fail "rappel absent à la sortie"; tail -5 "$WORK/out"; }
 
+echo "== 5 bis. upgrade.sh : adresse des alertes, une seule fois, écrite après la sauvegarde"
+alertes_env() { grep -E '^RESCO_(OPS|SECURITY)_ALERT_EMAILS=' "$WORK/etc/resco.env" | tr -d "\"'" | sort | paste -sd'|'; }
+fresh_install 0.3.0
+run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ -z "$(alertes_env)" ]] && grep -q "Adresse des alertes (pannes et sécurité) non réglée" "$WORK/out" &&
+    ok "sans écran ni réponse : rien d'écrit, un rappel" || fail "sans réponse : $(alertes_env) $(tail -5 "$WORK/out")"
+fresh_install 0.3.0
+FAKE_BACKUP=echec RESCO_ALERTES_REPONSE=a@ville.fr run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ "$RC" -eq 1 && -z "$(alertes_env)" ]] && ok "sauvegarde en échec : adresse pas écrite" || fail "échec : $RC $(alertes_env)"
+RESCO_ALERTES_REPONSE="a@ville.fr, b@ville.fr" run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ "$(alertes_env)" == "RESCO_OPS_ALERT_EMAILS=a@ville.fr,b@ville.fr|RESCO_SECURITY_ALERT_EMAILS=a@ville.fr,b@ville.fr" ]] &&
+    ok "réponse reçue du script de mise à jour : écrite dans les deux réglages" || fail "réponse : $(alertes_env) $(tail -5 "$WORK/out")"
+RESCO_ALERTES_REPONSE=autre@ville.fr run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ "$(alertes_env)" == *"=a@ville.fr,b@ville.fr|"* ]] && ok "adresse déjà réglée : jamais remplacée" || fail "remplacée : $(alertes_env)"
+fresh_install 0.3.0
+RESCO_ALERTES_REPONSE="" run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ "$(alertes_env)" == "RESCO_OPS_ALERT_EMAILS=|RESCO_SECURITY_ALERT_EMAILS=" ]] && ok "« aucun » : noté vide, la question ne reviendra pas" ||
+    fail "aucun : $(alertes_env)"
+fresh_install 0.3.0
+RESCO_ALERTES_REPONSE="pas-une-adresse" run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ "$RC" -eq 1 && -z "$(alertes_env)" ]] && ! logged "sauvegarde" && ok "adresse invalide : refus avant toute modification" || fail "invalide : $RC $(alertes_env)"
+
 echo "== 6. rollback.sh vers une version dont la base n'a pas les migrations : refus, upgrade.sh conseillé"
 fresh_install 0.3.0 0.4.0
 printf '%s\n' "$PLAN_04_EN_ATTENTE" >"$PREFIX/releases/0.4.0/plan"

@@ -154,6 +154,48 @@ set_env_value() {
     mv -f -- "$tmp" "$RESCO_ENV_FILE"
 }
 
+# --- Adresse des alertes (pannes et sécurité) ---------------------------------------------------------------------
+# Une seule question pour les deux réglages RESCO_OPS_ALERT_EMAILS et RESCO_SECURITY_ALERT_EMAILS (supervision.md, §4.2),
+# posée par deploy/assistant.sh et, une seule fois, par la mise à jour d'un serveur installé avant la 1.5.0.
+QUESTION_ALERTES="Adresse e-mail prévenue des pannes et des alertes de sécurité (plusieurs : séparées par des virgules ; aucun = pas d'adresse)"
+# Valeur PROPOSÉE à l'écran seulement, entre crochets : jamais écrite sans la réponse de l'opérateur.
+ALERTES_EMAIL_PROPOSEE="dsiinfra@mairie-montlucon.fr"
+
+# adresses_alertes TEXTE : la liste d'adresses, espaces retirés ; retour 1 si une adresse n'est pas valable.
+adresses_alertes() {
+    local liste="${1//[[:space:]]/}" adresse
+    local -a adresses
+    [[ -n "$liste" && "$liste" != *, && "$liste" != ,* ]] || return 1
+    IFS=, read -r -a adresses <<<"$liste"
+    for adresse in "${adresses[@]}"; do
+        [[ "$adresse" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ && "$adresse" != *..* ]] || return 1
+    done
+    printf '%s' "$liste"
+}
+
+# alertes_jamais_reglees : 0 si resco.env n'a aucune des deux lignes, même vide (vide = « aucun » déjà répondu).
+alertes_jamais_reglees() {
+    [[ -r "$RESCO_ENV_FILE" ]] && ! grep -qE '^[[:space:]]*RESCO_(OPS|SECURITY)_ALERT_EMAILS[[:space:]]*=' "$RESCO_ENV_FILE"
+}
+
+# demander_alertes : pose la question à l'écran (mise à jour) et affiche la réponse, vide pour « aucun ».
+demander_alertes() {
+    local reponse
+    while true; do
+        read -r -p "$QUESTION_ALERTES [$ALERTES_EMAIL_PROPOSEE] : " reponse || return 1
+        reponse="${reponse//[[:space:]]/}"
+        if [[ "${reponse,,}" == "aucun" ]]; then return 0; fi
+        if adresses_alertes "${reponse:-$ALERTES_EMAIL_PROPOSEE}"; then return 0; fi
+        log_warn "Adresse e-mail invalide. Exemple : exploitation@ville.fr. Recommencez."
+    done
+}
+
+# ecrire_alertes LISTE : enregistre la réponse dans les deux réglages (LISTE vide : administrateurs seulement).
+ecrire_alertes() {
+    set_env_value RESCO_OPS_ALERT_EMAILS "$1"
+    set_env_value RESCO_SECURITY_ALERT_EMAILS "$1"
+}
+
 # valeurs_env FICHIER CLE… : une ligne « CLE=valeur » par clé, valeur telle que la voient systemd et l'application
 # (load_env_file, dans un sous-shell : rien ne change dans l'environnement du script). Absente et vide se valent.
 valeurs_env() {

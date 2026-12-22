@@ -51,3 +51,7 @@ axe-playwright-python==0.1.8
 
 # Dossier d'exploitation en Word (scripts/fabriquer_dossier_word.sh, avec pandoc) :
 python-docx==1.2.*
+
+# Inventaire des bibliothèques de l'application, lisible par machine (CycloneDX), joint au kit
+# par scripts/build_release.sh :  cyclonedx-py requirements requirements.txt
+cyclonedx-bom==9.0.*
