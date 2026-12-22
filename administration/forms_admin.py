@@ -1313,6 +1313,11 @@ SETTINGS_SUBJECTS = (
             "accessibility_status",
             "accessibility_date",
             "accessibility_results",
+            "accessibility_auditor",
+            "accessibility_non_compliant",
+            "accessibility_test_environment",
+            "accessibility_tools",
+            "accessibility_pages",
             "accessibility_schema_url",
             "accessibility_plan_url",
         ],
@@ -1501,7 +1506,10 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         required=False,
         max_length=500,
         assume_scheme="https",
-        help_text="Page où est publié le plan d'action de l'année, si elle est différente de la précédente.",
+        help_text=(
+            "Page où est publié le plan d'action de l'année. S'il est publié sur la même page que le schéma, "
+            "indiquez la même adresse. Laissez vide tant qu'il n'est pas publié."
+        ),
         widget=forms.URLInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
         error_messages={"invalid": "Saisissez une adresse de page web, par exemple https://www.ville.fr/accessibilite."},
     )
@@ -1572,6 +1580,18 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "Séparez les paragraphes par une ligne vide. Laissé vide, la page indique qu'aucun audit d'accessibilité "
             "n'a encore été fait."
         ),
+        "accessibility_auditor": (
+            "Affiché sur la page «\u00a0Accessibilité\u00a0» en tête des résultats («\u00a0L'audit de conformité "
+            "réalisé par …\u00a0»)."
+        ),
+        "accessibility_non_compliant": (
+            "Séparez les parties par une ligne vide. Laissé vide, la rubrique n'est pas affichée sur la page "
+            "«\u00a0Accessibilité\u00a0». Inutile pour un site totalement conforme."
+        ),
+        "accessibility_test_environment": (
+            "Ces mentions (environnement de test, outils, pages vérifiées) sont demandées par le modèle de "
+            "déclaration du RGAA 4.1, dans la partie «\u00a0Établissement de cette déclaration\u00a0»."
+        ),
         "privacy_notice": (
             "Ce texte s'affiche sur la page «\u00a0Confidentialité\u00a0» et depuis le formulaire de réservation."
         ),
@@ -1630,6 +1650,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "accessibility_schema_url",
             "accessibility_plan_url",
             "priority_replace_hours",
+            "accessibility_auditor",
+            "accessibility_non_compliant",
+            "accessibility_test_environment",
+            "accessibility_tools",
+            "accessibility_pages",
         ]
         labels = {
             "organization_name": "Nom de l'établissement",
@@ -1641,7 +1666,12 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "notification_domains": "Domaines autorisés pour les adresses de notification des professeurs",
             "controller_name": "Responsable du traitement",
             "dpo_contact": "Contact du délégué à la protection des données",
-            "accessibility_results": "Résultats de l'audit et contenus non accessibles",
+            "accessibility_results": "Résultats de l'audit d'accessibilité",
+            "accessibility_auditor": "Auditeurs (personnes ou organisme)",
+            "accessibility_non_compliant": "Contenus non accessibles",
+            "accessibility_test_environment": "Environnement de test",
+            "accessibility_tools": "Outils utilisés pour évaluer l'accessibilité",
+            "accessibility_pages": "Pages vérifiées",
         }
         help_texts = {
             "organization_name": (
@@ -1674,7 +1704,20 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
                 "«\u00a0Confidentialité\u00a0», même avec vos propres mentions."
             ),
             "accessibility_results": (
-                "Après un audit\u00a0: taux de conformité, liste des contenus non accessibles et dérogations."
+                "Après un audit\u00a0: taux de conformité (par exemple «\u00a0X\u00a0% des critères du RGAA "
+                "version 4.1 sont respectés\u00a0»)."
+            ),
+            "accessibility_auditor": "Nom des personnes ou de l'organisme qui ont réalisé l'audit d'accessibilité.",
+            "accessibility_non_compliant": (
+                "Tels que le rapport d'audit d'accessibilité les donne\u00a0: non-conformités, dérogations pour "
+                "charge disproportionnée, contenus non soumis à l'obligation d'accessibilité."
+            ),
+            "accessibility_test_environment": (
+                "Navigateurs et aides techniques utilisés, tels que le rapport d'audit d'accessibilité les donne."
+            ),
+            "accessibility_tools": "Outils utilisés, tels que le rapport d'audit d'accessibilité les donne.",
+            "accessibility_pages": (
+                "Une page par ligne, nom et adresse, telles que le rapport d'audit d'accessibilité les donne."
             ),
         }
         widgets = {
@@ -1694,6 +1737,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             ),
             "dpo_contact": forms.TextInput(attrs={"autocomplete": "off"}),
             "accessibility_results": forms.Textarea(attrs={"rows": 6}),
+            "accessibility_auditor": forms.TextInput(attrs={"autocomplete": "off"}),
+            "accessibility_non_compliant": forms.Textarea(attrs={"rows": 8}),
+            "accessibility_test_environment": forms.Textarea(attrs={"rows": 4}),
+            "accessibility_tools": forms.Textarea(attrs={"rows": 4}),
+            "accessibility_pages": forms.Textarea(attrs={"rows": 6}),
         }
         error_messages = {
             "organization_name": {"required": "Indiquez le nom de l'établissement."},
@@ -1720,6 +1768,10 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             ("embed_allowed_origins", 2000),
             ("notification_domains", 2000),
             ("accessibility_results", 20000),
+            ("accessibility_non_compliant", 20000),
+            ("accessibility_test_environment", 5000),
+            ("accessibility_tools", 5000),
+            ("accessibility_pages", 10000),
         ):
             if name in self.fields:
                 self.fields[name].validators.append(MaxLengthValidator(limit))
@@ -1788,6 +1840,21 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
     def clean_accessibility_results(self):
         return self.cleaned_data["accessibility_results"].strip()
 
+    def clean_accessibility_auditor(self):
+        return " ".join(self.cleaned_data["accessibility_auditor"].split())
+
+    def clean_accessibility_non_compliant(self):
+        return self.cleaned_data["accessibility_non_compliant"].strip()
+
+    def clean_accessibility_test_environment(self):
+        return self.cleaned_data["accessibility_test_environment"].strip()
+
+    def clean_accessibility_tools(self):
+        return self.cleaned_data["accessibility_tools"].strip()
+
+    def clean_accessibility_pages(self):
+        return self.cleaned_data["accessibility_pages"].strip()
+
     def clean_notification_domains(self):
         """Un domaine par ligne : « montlucon.fr » ou « @montlucon.fr », accents permis ; doublons retirés.
 
@@ -1840,12 +1907,23 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         return "\n".join(origins)
 
 
+# Textes longs : le journal n'en garde que la longueur et une empreinte.
+SUMMARIZED_SETTINGS = (
+    "privacy_notice",
+    "accessibility_results",
+    "accessibility_non_compliant",
+    "accessibility_test_environment",
+    "accessibility_tools",
+    "accessibility_pages",
+)
+
+
 def settings_snapshot(site, fields=None):
     """Valeurs des réglages suivies dans le journal (les textes longs sont résumés). `fields` : ceux d'un sujet."""
     values = {}
     for field in fields if fields is not None else SiteSettingsForm.Meta.fields:
         value = getattr(site, field)
-        if field in ("privacy_notice", "accessibility_results"):
+        if field in SUMMARIZED_SETTINGS:
             fingerprint = hashlib.sha256(value.encode()).hexdigest()[:8]
             value = f"{len(value)} caractères (empreinte {fingerprint})"
         elif field == "accessibility_date":

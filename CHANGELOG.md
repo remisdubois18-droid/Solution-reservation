@@ -32,6 +32,27 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   quand ils sont déjà en place.
 - `/sante` ajoute `checks.security_alerts_15min` (alertes de sécurité des 15 dernières minutes), à titre
   d'information : `status` ne change pas.
+- Déclaration d'accessibilité (audit ACC-01) : nouvelles mentions du modèle RGAA 4.1 réglables dans
+  Administration → Réglages → « Déclaration d'accessibilité » : auditeurs, contenus non accessibles, environnement
+  de test, outils utilisés, pages vérifiées. Vides par défaut ; affichées sur la page « Accessibilité » quand elles
+  sont remplies. La page du réglage liste ce qui manque encore (« La déclaration d'accessibilité est incomplète »,
+  lien vers chaque champ) et la liste des réglages affiche « N mentions à compléter ». Ces réglages sont aussi
+  dans l'export complet et dans le journal (textes longs résumés).
+
+### Modifié
+
+- Supervision et relecture du journal de sécurité (audit EXP-09) : `docs/exploitation/supervision.md` ajoute les
+  contrôles de sécurité n° 9 à 12 (dont les trois alertes du journal du système à régler par la DSI), les alertes
+  par e-mail (§4.2) et une consigne de relecture par rôle (§8.4 : administrateur fonctionnel chaque jour ouvré, RSSI
+  chaque mois), à valider par le RSSI avant l'ouverture. `incident.md` §0 : contacts et réglages de supervision « à
+  remplir par la DSI » ; §5 : conduite à tenir sur alerte. Mêmes consignes dans le dossier d'exploitation (source de
+  la procédure Word, à régénérer). `installation.md` et `configuration.md` : nouvelles variables.
+- Retour arrière vers une version sans `resco-alerte@.service` (1.4.2 et avant) : l'unité est retirée au lieu
+  d'arrêter `rollback.sh` ; la désinstallation ne passe plus de gabarit d'unité à `systemctl`.
+- Page « Accessibilité » : « Contenus non accessibles » a sa propre rubrique ; environnement de test, outils et
+  pages vérifiées s'affichent en listes (une ligne saisie = un élément). Le champ « Résultats de l'audit » ne porte
+  plus la liste des contenus non accessibles, qui a son champ. Aide du plan d'action : s'il est publié sur la page
+  du schéma, indiquer la même adresse.
 
 ### Sécurité
 
@@ -46,24 +67,6 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   provoquer, pour qu'elle ne fasse pas taire les autres alertes. Une alerte en panne ne fait jamais échouer l'action
   journalisée (point de sauvegarde de la transaction) et reste comptée. Lignes `security_alert …` au journal du
   système.
-
-### Modifié
-
-- Supervision et relecture du journal de sécurité (audit EXP-09) : `docs/exploitation/supervision.md` ajoute les
-  contrôles de sécurité n° 9 à 12 (dont les trois alertes du journal du système à régler par la DSI), les alertes
-  par e-mail (§4.2) et une consigne de relecture par rôle (§8.4 : administrateur fonctionnel chaque jour ouvré, RSSI
-  chaque mois), à valider par le RSSI avant l'ouverture. `incident.md` §0 : contacts et réglages de supervision « à
-  remplir par la DSI » ; §5 : conduite à tenir sur alerte. Mêmes consignes dans le dossier d'exploitation (source de
-  la procédure Word, à régénérer). `installation.md` et `configuration.md` : nouvelles variables.
-- Retour arrière vers une version sans `resco-alerte@.service` (1.4.2 et avant) : l'unité est retirée au lieu
-  d'arrêter `rollback.sh` ; la désinstallation ne passe plus de gabarit d'unité à `systemctl`.
-
-### Mise à jour
-
-- Aucune migration de base de données.
-
-### Sécurité
-
 - **Agent limité à certains agendas** (« Ces agendas seulement », audit du 21/12/2026, DRO-01) : dans
   l'administration, il ne voit et ne traite plus que ce qui relève de ses agendas. Page « E-mails » (liste, détail,
   renvoi, annulation, « Tout renvoyer », compteurs de « À traiter ») : messages des rendez-vous et des professeurs de
@@ -83,6 +86,14 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   l'état du compte. Le champ « Code de double authentification » n'apparaît que si la connexion par l'annuaire est
   activée ; un compte local peut le laisser vide (son code est demandé à l'étape suivante, comme avant) ou le remplir
   (connexion en un envoi). Aucune migration.
+
+### Mise à jour
+
+- Aucune migration de base de données.
+- **Une migration de structure, réversible** (`core 0039_declaration_accessibilite_mentions_rgaa`, numéro à revoir à
+  la réunion des chantiers) : cinq colonnes vides ajoutées aux réglages, rien n'est modifié dans les données.
+- Après la mise à jour, si la liste des contenus non accessibles avait été collée dans « Résultats de l'audit »,
+  la déplacer dans le nouveau champ « Contenus non accessibles » (Réglages → « Déclaration d'accessibilité »).
 
 ## [1.4.2] - 2026-12-18
 

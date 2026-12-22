@@ -298,6 +298,12 @@ SETTINGS_FIELDS = [
     "outlook_feed_enabled",
     "outlook_invitations_enabled",
     "outlook_student_names",
+    # Mentions de la déclaration d'accessibilité du modèle RGAA 4.1 (audit ACC-01), ajoutées en fin de liste.
+    "accessibility_auditor",
+    "accessibility_non_compliant",
+    "accessibility_test_environment",
+    "accessibility_tools",
+    "accessibility_pages",
 ]
 # Réglages du lien avec Outlook, retiré : valeur neutre écrite à la place de celle de la base (une base venue d'une
 # version précédente peut encore dire « activé » : le site n'en tient plus compte, l'export ne le laisse pas croire).

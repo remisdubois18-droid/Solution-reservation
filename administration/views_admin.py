@@ -177,6 +177,7 @@ from administration.views_settings import (  # noqa: F401 (ancien chemin d'impor
     PRIVACY_SUBJECTS,
     RETIRED_SUBJECTS,
     SETTINGS_SPACE,
+    _accessibility_missing,
     _entry,
     _form_entry,
     _hours,
