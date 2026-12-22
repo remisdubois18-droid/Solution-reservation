@@ -27,21 +27,6 @@ from core.validators import (  # noqa: F401 (noms réexportés : anciens chemins
 EMAIL_CONFIRM_LABEL = "Mon adresse e-mail est correcte, je la garde"
 
 
-def instrument_of_discipline(discipline):
-    """Instrument actif de la liste dont le nom est la discipline du professeur (majuscules ignorées), sinon "".
-
-    Sert à présélectionner l'instrument du formulaire (audit DES-09) : « Piano » arrivait en 16e position d'une liste
-    de 18. Sans liste d'instruments (saisie libre) ou sans correspondance exacte, rien n'est présélectionné.
-    """
-    wanted = (discipline or "").strip().casefold()
-    if not wanted:
-        return ""
-    for name in Instrument.objects.filter(active=True).values_list("name", flat=True):
-        if name.strip().casefold() == wanted:
-            return name
-    return ""
-
-
 def email_typo_message(suggestion):
     return (
         f"Vérifiez l'adresse\u00a0: vouliez-vous écrire {suggestion}\u00a0? Corrigez-la, ou cochez "

@@ -1,4 +1,4 @@
-"""Migration 0039 (audit RGP-06) : la contrainte « jamais deux rendez-vous qui se chevauchent » laisse de côté les
+"""Migration 0042 (audit RGP-06) : la contrainte « jamais deux rendez-vous qui se chevauchent » laisse de côté les
 rendez-vous anonymisés. Le retour arrière ne doit pas échouer quand des rendez-vous anonymisés se superposent (ils
 sont tous ramenés au premier jour de leur mois) : la base garde la nouvelle contrainte, qui protège tout autant."""
 

@@ -56,7 +56,7 @@ def check_existing_data(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0038_dpo_sans_agenda"),
+        ("core", "0044_alerte_echecs_connexion"),
     ]
 
     operations = [

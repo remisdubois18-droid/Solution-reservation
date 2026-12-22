@@ -171,8 +171,9 @@ chaque page revérifie les droits côté serveur.**
   large que le sien, ni à un compte qui voit des agendas qu'il ne voit pas : `agendas_within`).
 - **Rapports et annulation en masse** : `can_view_reports`, `can_build_reports`, `can_bulk_cancel`. L'export
   complet ne suit pas « Statistiques » : administrateur **et** toutes les coordonnées (`reports.access.can_export`).
-- Chantier 3 de l'audit du 21/12/2026 (DRO-01, branche `claude/corrections-audit-1.4.2`, pas encore dans ce code) :
-  `core.permissions.limited_to_perimeter`. À décrire ici une fois fusionné (à vérifier à la réunion des chantiers).
+- **Périmètre dans l'administration** (audit DRO-01) : `limited_to_perimeter` (ni administrateur, ni « Tous les
+  agendas ») et `perimeter_teacher_ids` (les agendas qui délimitent ce qu'il voit). Un agent limité ne voit et ne
+  touche que les e-mails, fiches de professeurs, comptes et blocages d'adresses qui relèvent de ces agendas.
 
 ### Où chaque page revérifie
 
@@ -462,7 +463,7 @@ propriété `is_directory`, qui mentirait le jour où une autre source (OIDC) ex
   annulation et l'expiration (type et auteur seulement, pour les rapports : `KEPT_EVENT_ACTIONS`) ; le lien
   `replaced_by` est rompu dans les deux sens. `report.references` garde la référence d'ORIGINE (reçu, rejeu après une
   restauration). La contrainte `booking_no_overlap` laisse de côté les rendez-vous anonymisés
-  (`core.0039_anonymisation_hors_contrainte_de_chevauchement`, dont le retour arrière garde la nouvelle contrainte en
+  (`core.0042_anonymisation_hors_contrainte_de_chevauchement`, dont le retour arrière garde la nouvelle contrainte en
   base) ; un rendez-vous à venir effacé à la demande garde ses dates 24 h (préfixe `1`, `DEFERRED_REFERENCE_PREFIX`,
   pour le récapitulatif du professeur) ; la grille de l'agenda et la page d'une journée ne
   les dessinent plus (plus de date réelle). Un rendez-vous anonymisé par une version antérieure (référence sans `0`)

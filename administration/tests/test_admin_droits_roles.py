@@ -65,6 +65,15 @@ class RolesPageTests(AdminTestCase):
         self.assertIsNotNone(rule)
         self.assertIn("min-height:24px", rule.group(1))
 
+    def test_cadre_du_tableau_nomme_autrement_que_la_section(self):
+        """Audit ACC-05 : la section et le cadre défilant portaient le même nom (deux régions « Qui peut faire quoi ? »)."""
+        page = self.client.get(url("roles")).content.decode()
+        frame = re.search(r'<div class="table-scroll"[^>]*>', page).group(0)
+        self.assertIn('tabindex="0"', frame)
+        self.assertIn('role="region"', frame)
+        self.assertNotIn('aria-labelledby="profiles-title"', frame)
+        self.assertIn('aria-labelledby="profiles-table-caption"', frame)
+
     def test_ancienne_adresse_redirigee(self):
         self.assertRedirects(self.client.get("/gestion/administration/comptes/droits-des-roles"), url("roles"))
 

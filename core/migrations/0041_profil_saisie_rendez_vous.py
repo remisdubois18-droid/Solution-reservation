@@ -15,7 +15,7 @@ def no_booking_without_access(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0039_periode_mot_de_passe_seul_24_heures"),
+        ("core", "0040_periode_mot_de_passe_seul_24_heures"),
     ]
 
     operations = [

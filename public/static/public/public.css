@@ -584,69 +584,69 @@ h1.focus-on-arrival:focus {
   row-gap:0;
 }
 
-/* --- Tailles minimales du parcours public -----------------------------------------------------------------
-   Tout texte informatif fait au moins 0,875 rem (14 px) ; les consignes et les aides des champs, 1 rem. Ce bloc
-   est placé en dernier, avec des sélecteurs au moins aussi précis que ceux d'avant : il l'emporte aussi sur les
-   règles des petits écrans (app.css et plus haut dans ce fichier). Seuls les éléments décoratifs restent plus
-   petits. */
-.public-page .step,
+/* --- Tailles de lecture du parcours des familles --------------------------------------------------
+   Texte informatif : 0,875 rem (14 px) au moins ; consignes et aides des champs : 1 rem. Pages du parcours public
+   et du lien personnel. Les tailles plus petites restent réservées au décoratif (le mot « Montluçon » du logo). */
+:is(.public-page,.personal-page) .step,
+:is(.public-page,.personal-page) .help-list li,
+:is(.public-page,.personal-page) .footer-links,
+:is(.public-page,.personal-page) .footer-links .text-button,
+:is(.public-page,.personal-page) .site-footer > div,
+:is(.public-page,.personal-page) .slot-button .slot-end,
+:is(.public-page,.personal-page) .day-button .day-count,
+:is(.public-page,.personal-page) .day-reserved,
+:is(.public-page,.personal-page) .slots-head .duration-pill,
+:is(.public-page,.personal-page) .form-note,
+:is(.public-page,.personal-page) .subtle.small,
+:is(.public-page,.personal-page) .booking-recap,
 .public-page .small,
-.public-page .subtle.small,
 .public-page .overline,
-.public-page .help-list li,
 .public-page .select-help p,
 .public-page .teacher-choice .teacher-discipline,
 .public-page .date-help,
 .public-page .availability-caption,
-.public-page .slots-head .duration-pill,
-.public-page .field label .optional,
-.public-page .form-note,
 .public-page .selected-summary .summary-date,
 .public-page .reference,
-.public-page .site-footer>div,
-.public-page .footer-links .text-button {
+.public-page .day-button .day-name {
   font-size:.875rem;
 }
-.public-page .day-button .day-name,
-.public-page .day-button .day-count,
-.public-page .slot-button .slot-end {
-  font-size:.875rem;
-}
-.public-page .field-help,
-.public-page .form-instructions {
+:is(.public-page,.personal-page) .field-help,
+:is(.public-page,.personal-page) .field label .optional,
+:is(.public-page,.personal-page) .form-intro {
   font-size:1rem;
 }
-.public-page .form-instructions {
-  color:var(--muted);
-  margin:0 0 14px;
-}
 
-/* --- Étape « L'élève » ------------------------------------------------------------------------------------- */
-/* Lien « Changer de professeur », à la place de l'encart « Professeur choisi ». */
-.change-teacher {
-  margin:-8px 0 14px;
+/* --- Formulaire de réservation : « Votre créneau » et récapitulatif court ---------------- */
+.selected-summary .teacher-discipline {
+  font-weight:400;
 }
-.change-teacher .text-button {
+.selected-summary .summary-links {
+  margin:10px 0 0;
+  font-size:.875rem;
+}
+.selected-summary .summary-links a {
   display:inline-flex;
   align-items:center;
-  gap:6px;
   min-height:44px;
 }
-/* Récapitulatif court, en liste de définitions : « Professeur : … », « Créneau : … ». */
-.recap-list {
+.booking-recap dl {
   margin:0;
+  display:grid;
+  gap:3px;
 }
-.recap-list div {
+.booking-recap dl > div {
   display:flex;
-  flex-wrap:wrap;
-  column-gap:6px;
+  gap:.35em;
 }
-.recap-list dt {
+.booking-recap dt {
   font-weight:600;
 }
-.recap-list dt::after {
+.booking-recap dt::after {
   content:"\00a0:";
 }
-.recap-list dd {
+.booking-recap dd {
   margin:0;
+}
+.form-intro {
+  margin:0 0 14px;
 }

@@ -67,7 +67,7 @@ class ConsultationOnlyTests(CreateTestCase):
         self.assertTrue(permissions.profile_within(self.consultation, reader))
 
     def test_migration_retire_la_saisie_aux_profils_sans_rendez_vous(self):
-        migration = importlib.import_module("core.migrations.0040_profil_saisie_rendez_vous")
+        migration = importlib.import_module("core.migrations.0041_profil_saisie_rendez_vous")
         dpo = Profile.objects.filter(bookings=Profile.Level.NONE)
         Profile.objects.filter(pk__in=dpo).update(can_book=True)
         migration.no_booking_without_access(apps, None)

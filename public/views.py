@@ -24,8 +24,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_http_methods, require_safe
 
-from core import antirobot, security, timeutils
-from core.models import Booking, OutboundEmail, SiteSettings, Teacher
+from core import antirobot, instruments, security, timeutils
+from core.models import Booking, Instrument, OutboundEmail, SiteSettings, Teacher
 from core.services import availability as availability_service
 from core.services import confirmation, priority
 from core.services.booking import (
@@ -39,7 +39,7 @@ from core.services.booking import (
 )
 
 from . import planning, protection
-from .forms import BookingForm, EmailCorrectionForm, instrument_of_discipline
+from .forms import BookingForm, EmailCorrectionForm
 
 # Nom du champ piège (honeypot) : invisible pour les familles, rempli par les robots.
 HONEYPOT_FIELD = "site_web"
@@ -528,9 +528,17 @@ def _show_booking_form(request, teacher):
     starts_at = planning.parse_start(request.GET.get("debut"), today, last_day)
     if starts_at is None:
         return redirect(url_for(request, "availability", teacher_id=teacher.pk))
-    # L'instrument de la discipline du professeur est présélectionné quand il figure dans la liste (audit DES-09).
-    form = BookingForm(initial={"instrument": instrument_of_discipline(teacher.discipline)})
+    form = BookingForm(initial={"instrument": discipline_instrument(teacher)})
     return _render_form(request, teacher, form, site_settings, starts_at=starts_at)
+
+
+def discipline_instrument(teacher):
+    """Instrument de la liste de l'administrateur qui porte le nom de la discipline du professeur (« Piano »), écrit
+    autrement ou non ; "" s'il n'y en a pas. Présélectionné dans le formulaire : la famille peut le changer (DES-09)."""
+    if not teacher.discipline:
+        return ""
+    match = instruments.same_label(Instrument.objects.filter(active=True), teacher.discipline).first()
+    return match.name if match else ""
 
 
 def _booking_by_key(form_key):

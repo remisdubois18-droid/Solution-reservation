@@ -14,17 +14,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
-> Chantier 14 de l'audit du 21/12/2026 (données personnelles, part technique). **Deux migrations, réversibles**
-> (`core 0039`, `core 0040` ; numéros à reprendre à la réunion des chantiers).
-## [Non publié]
-
-> Chantier 17 (audit du 21/12/2026) : fiabilité des règles. **Deux migrations, réversibles** (`core 0039`, contrôles
-> en base, qui s'arrête sans rien modifier si une donnée existante est invalide ; `core 0040`, colonne facultative).
-> Numéros provisoires : renumérotés à la réunion des chantiers.
-## [Non publié]
-## [Non publié]
-## [Non publié]
-## [Non publié]
+> Corrections de l'audit du 21/12/2026, réunies sur une seule branche (chantiers 1, 3, 6, 8 à 11 et 13 à 24). **Douze
+> migrations, réversibles** (`core 0039` à `core 0050`) : voir « Mise à jour » avant d'installer. Numéro de version à
+> choisir, plus grand que 1.4.2.
 
 ### Ajouté
 
@@ -122,8 +114,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   personnel), et une réservation ou un déplacement envoyés quand même sur un tel créneau sont refusés. Un agent n'y
   est pas soumis. Guide administrateur et guide de configuration à jour.
 - **« Recevoir de nouveau mes liens »** (chantier 24, UTI-05) : une famille qui a perdu l'e-mail de confirmation
-  saisit son adresse sur `/rendez-vous/mes-liens/` (lien depuis la page « Ouvrez votre lien personnel » et la page
-  « Ce lien n'est plus utilisable »). La tâche planifiée (`run_scheduled`, étape « 0 bis ») cherche, dans la minute,
+  saisit son adresse sur `/rendez-vous/mes-liens/` (lien depuis « Bon à savoir » de l'accueil, la page « Ouvrez votre
+  lien personnel » et la page « Ce lien n'est plus utilisable »). La tâche planifiée (`run_scheduled`, étape « 0 bis ») cherche, dans la minute,
   les rendez-vous à venir, non anonymisés, dont l'adresse enregistrée est celle saisie (forme normalisée :
   majuscules, espaces et domaine accentué compris ; jamais une variante « +… »). Pour chacun, un e-mail
   `family_link_resent` part à cette adresse avec le lien actif (`core.services.tokens.email_token` : aucun nouveau
@@ -213,8 +205,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   « Remplissage » lit horaires, ouvertures et fermetures, rendez-vous de tous les professeurs en trois requêtes ;
   la liste des inscrits de « Demandes des familles » est regroupée par la base (une ligne par famille et par élève)
   au lieu de lire chaque rendez-vous. Mêmes résultats affichés.
-- Écrans et mots de l'espace agents (audit du 21/12/2026, chantier 23). **Une migration, réversible, sans
-  réécriture de données** (`core 0039` : libellés seulement).
+- Écrans et mots de l'espace agents (audit du 21/12/2026, chantier 23 ; `core 0049`, libellés
+  seulement).
   - Page Profils : « Aucun accès » au lieu de « none » pour les disponibilités d'un profil sans agenda (DPO) ; un
     essai échoue si une valeur possible d'un réglage n'a pas de libellé (DES-03).
   - La note sous le menu de gauche décrit le profil réel (agendas, disponibilités, éléments de l'administration),
@@ -333,7 +325,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   si un rendez-vous de l'opération sort de son périmètre, comme la page de résultat. L'ordre des professeurs demande
   « Tous les agendas ». Un professeur qu'il ajoute entre dans son périmètre. Un compte caché ne peut pas non plus être
   géré par l'adresse directe. Profil sans rendez-vous : son périmètre est celui de ses agendas choisis. Rien ne change
-  pour l'administrateur ni pour un agent « Tous les agendas ». Aucune migration.
+  pour l'administrateur ni pour un agent « Tous les agendas ».
 - **Connexion par l'annuaire** (audit du 21/12/2026, AUT-01 et AUT-07) : un compte de l'annuaire donne son code (ou un
   code de secours) sur la page de connexion, avec son mot de passe de session, dans le même envoi. Le code est vérifié
   **avant** tout échange avec l'annuaire : sans le téléphone de l'agent, on ne peut plus essayer son mot de passe
@@ -343,7 +335,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   l'annuaire (bail en cours, suspension) calculent aussi l'empreinte factice : le temps de réponse ne dit plus rien de
   l'état du compte. Le champ « Code de double authentification » n'apparaît que si la connexion par l'annuaire est
   activée ; un compte local peut le laisser vide (son code est demandé à l'étape suivante, comme avant) ou le remplir
-  (connexion en un envoi). Aucune migration.
+  (connexion en un envoi).
 - **Mots de passe des agents** (constat d'audit AUT-02) : refus des mots de passe d'une liste française (Richelieu,
   CC BY 4.0) et des 100 000 mots de passe divulgués les plus fréquents (liste du NCSC, copie de SecLists), livrées
   hors ligne dans `accounts/data/` (mentions : THIRD-PARTY-NOTICES.md §7.5) ; refus des mots du site (application,
@@ -457,38 +449,41 @@ Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
 
 ### Mise à jour
 
-- `core 0039` : la contrainte « jamais deux rendez-vous qui se chevauchent » laisse de côté les rendez-vous
-  anonymisés. Réversible : au retour arrière, la base garde la nouvelle contrainte (l'ancienne ne pourrait plus être
-  posée sur des rendez-vous anonymisés superposés), qui protège tout autant l'ancien code.
-- `core 0040` : ajout du réglage `personal_link_days` (vide). Réversible.
-- La première purge de nuit après la mise à jour reprend tous les rendez-vous déjà anonymisés (une transaction par
-  rendez-vous) : elle peut durer plus longtemps que d'habitude.
-- Aucune migration de base de données.
-- **Une migration de structure, réversible** (`core 0039_declaration_accessibilite_mentions_rgaa`, numéro à revoir à
-  la réunion des chantiers) : cinq colonnes vides ajoutées aux réglages, rien n'est modifié dans les données.
-- Après la mise à jour, si la liste des contenus non accessibles avait été collée dans « Résultats de l'audit »,
-  la déplacer dans le nouveau champ « Contenus non accessibles » (Réglages → « Déclaration d'accessibilité »).
-- Deux migrations (`core`), à renuméroter à la réunion des chantiers : `0039_periode_mot_de_passe_seul_24_heures`
-  (données : périodes « mot de passe seul » déjà ouvertes ramenées à 24 heures ; retour arrière sans effet) et
-  `0040_profil_saisie_rendez_vous` (colonne `can_book` des profils, ajoutée si absente et gardée au retour arrière, comme en 0037).
+Douze migrations, à la suite de `core 0038`, toutes réversibles :
+
+- `core 0039_declaration_accessibilite_mentions_rgaa` : cinq colonnes vides ajoutées aux réglages. Après la mise à jour,
+  si la liste des contenus non accessibles avait été collée dans « Résultats de l'audit », la déplacer dans le nouveau
+  champ « Contenus non accessibles » (Réglages → « Déclaration d'accessibilité »).
+- `core 0040_periode_mot_de_passe_seul_24_heures` (données) : périodes « mot de passe seul » déjà ouvertes ramenées à
+  24 heures ; retour arrière sans effet.
+- `core 0041_profil_saisie_rendez_vous` : colonne `can_book` des profils, ajoutée si absente et gardée au retour
+  arrière, comme en 0037.
+- `core 0042_anonymisation_hors_contrainte_de_chevauchement` : la contrainte « jamais deux rendez-vous qui se
+  chevauchent » laisse de côté les rendez-vous anonymisés. Au retour arrière, la base garde la nouvelle contrainte
+  (l'ancienne ne pourrait plus être posée sur des rendez-vous anonymisés superposés), qui protège tout autant l'ancien
+  code. La première purge de nuit après la mise à jour reprend tous les rendez-vous déjà anonymisés (une transaction
+  par rendez-vous) : elle peut durer plus longtemps que d'habitude.
+- `core 0043_lien_personnel_validite` : réglage `personal_link_days` (vide).
+- `core 0044_alerte_echecs_connexion` : nouvelle table des alertes d'échecs de connexion.
+- `core 0045_controles_en_base` : contraintes de contrôle. **Si une donnée existante ne respecte pas une règle, la mise
+  à jour s'arrête avant toute modification** et indique les identifiants à corriger.
+- `core 0046_fermeture_etablissement` : colonne facultative `school_closure`.
+- `core 0047_hauteur_normale_agrandie_au_doigt` et `core 0049_libelle_venu_au_lieu_de_honore` : libellés de choix
+  seulement (aucune requête SQL).
+- `core 0048_delai_minimal_reservation_en_ligne` : une colonne ajoutée aux réglages, 0 par défaut.
+- `core 0050_renvoi_des_liens` : nouvelle table `core_linkresendrequest` et nouvelle valeur `link_resent` de
+  l'historique des rendez-vous.
+
+À faire ou à savoir sur le serveur :
+
+- La mise à jour s'arrête (sans rien modifier) si la base de production contient encore un compte de démonstration
+  actif : `resco-manage seed_demo --retirer-comptes`, puis relancer.
 - Nouvelles empreintes des modèles nginx `resco-http.inc` et `resco-locations.inc` dans
   `deploy/nginx/modeles-livres.sha256`.
 - Paquet Debian `gpg` ajouté à ceux qu'installent `install.sh` et l'assistant (chiffrement des copies hors du
   serveur). Sur un serveur déjà installé qui utilise `resco-copie-hors-serveur` : `apt-get install gpg` (la commande
-  le dit si `gpg` manque). Aucune migration.
-- Aucune migration. Une mise à jour s'arrête (sans rien modifier) si la base de production contient encore un compte de
-  démonstration actif : `resco-manage seed_demo --retirer-comptes`, puis relancer.
-- **Une migration, réversible** : nouvelle table des alertes d'échecs de connexion (`core`, nom
-  `alerte_echecs_connexion` ; numéro à revoir à la réunion des chantiers). Nouveau réglage facultatif
-  `RESCO_LOGIN_ALERT_FAILURES` (`docs/exploitation/configuration.md`).
-- Migration `core 0039` (contraintes de contrôle, réversible) : si une donnée existante ne respecte pas une règle, la
-  mise à jour s'arrête avant toute modification et indique les identifiants à corriger.
-- Migration `core 0040` (colonne facultative `school_closure`, réversible).
-- Migration `core 0039` : libellé d'un choix seulement (aucune requête SQL), réversible. Partie A, étape A5.
-- **Une migration, réversible** (`core 0039_delai_minimal_reservation_en_ligne`) : une colonne ajoutée aux réglages,
-  0 par défaut.
-- Migration `core 0039_renvoi_des_liens` (à renuméroter à la réunion des chantiers) : nouvelle table
-  `core_linkresendrequest` et nouvelle valeur `link_resent` de l'historique des rendez-vous. Réversible.
+  le dit si `gpg` manque).
+- Nouveau réglage facultatif `RESCO_LOGIN_ALERT_FAILURES` (`docs/exploitation/configuration.md`).
 
 ## [1.4.2] - 2026-12-18
 

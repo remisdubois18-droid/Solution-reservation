@@ -1,8 +1,7 @@
 """Alerte « échecs de connexion inhabituels » de l'onglet « À traiter » (constat d'audit EXP-10, core/login_alerts.py).
 
 Nouvelle table, vide au départ : aucune donnée existante ne change. Une seule alerte ouverte à la fois (contrainte
-loginalert_one_open). Retour arrière : la table est supprimée (elle ne contient que des dates). Numéro à revoir à la
-réunion des chantiers (nom parlant : alerte_echecs_connexion).
+loginalert_one_open). Retour arrière : la table est supprimée (elle ne contient que des dates).
 """
 
 import django.utils.timezone
@@ -12,7 +11,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0038_dpo_sans_agenda"),
+        ("core", "0043_lien_personnel_validite"),
     ]
 
     operations = [

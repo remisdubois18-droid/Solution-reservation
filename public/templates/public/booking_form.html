@@ -19,8 +19,8 @@
     </div>
   </div>
   {% include "public/_steps.html" %}
-  {% comment %}Audit DES-09 : à cette étape, le professeur est déjà dans « Votre créneau » et dans le récapitulatif ; l'encart « Professeur choisi » est remplacé par le seul lien « Changer de professeur ».{% endcomment %}
-  {% if multiple_teachers %}<p class="change-teacher"><a class="text-button" href="{% url 'public:home' %}">{% icon "left" %} Changer de professeur</a></p>{% endif %}
+  {% comment %}Créneau choisi : le professeur est dans « Votre créneau », avec « Changer de professeur » (audit DES-09). Sans créneau (choisir un autre créneau), le rappel du professeur reste en tête.{% endcomment %}
+  {% if not slot %}{% include "public/_teacher_bar.html" %}{% endif %}
 
   <div id="booking-panel" class="booking-step">
     {% if notice %}
@@ -46,10 +46,11 @@
       {% if slot %}
         <div class="selected-summary">
           <span class="overline">Votre créneau</span>
-          <div class="teacher-name">{{ teacher.display_name }}</div>
+          <div class="teacher-name">{{ teacher.display_name }}{% if teacher.discipline %} <span class="teacher-discipline">· {{ teacher.discipline }}</span>{% endif %}</div>
           <div class="summary-date">{{ slot.starts_at|local_day|capfirst_fr }}</div>
           <div class="summary-time">{{ slot.start_label }} – {{ slot.end_label }} <span class="small">· {{ slot.short_duration_label }}</span></div>
           {% if slot.priority %}<div class="summary-flag"><span class="priority-badge">{% icon "star" %}Prioritaire</span>{% if slot.is_replaceable %} <span class="replaceable-badge">Déjà réservé</span>{% endif %}</div>{% endif %}
+          {% if multiple_teachers %}<p class="summary-links"><a href="{% url 'public:home' %}">Changer de professeur</a></p>{% endif %}
         </div>
       {% endif %}
 
@@ -103,7 +104,7 @@
         {% comment %}Sans créneau ni solution de repli, il n'y a rien à envoyer : on n'affiche pas de champs.{% endcomment %}
         {% if slot or alternatives %}
           <h2>{% texte "formulaire.titre_eleve" %}</h2>
-          <p class="form-instructions">Les champs marqués d'un astérisque<span aria-hidden="true"> (*)</span> sont obligatoires. Le créneau sera revérifié à la confirmation.</p>
+          <p class="form-intro">Les champs marqués d'un astérisque<span aria-hidden="true"> (*)</span> sont obligatoires. Le créneau sera revérifié à la confirmation.</p>
           <div class="form-grid">
             {% include "public/_field.html" with field=form.student_last_name %}
             {% include "public/_field.html" with field=form.student_first_name %}
@@ -138,12 +139,12 @@
         </p>
 
         {% if slot %}
-          {% comment %}Récapitulatif court près du bouton (DES-09), en liste de définitions : lu entrée par entrée (ACC-05).{% endcomment %}
+          {% comment %}Récapitulatif court, juste avant le bouton (DES-09), en liste de définitions : lu entrée par entrée (ACC-05).{% endcomment %}
           <section class="booking-recap" aria-labelledby="recap-title">
             <h3 id="recap-title">Récapitulatif</h3>
-            <dl class="recap-list">
-              <div><dt>Professeur</dt><dd>{{ teacher.display_name }}</dd></div>
-              <div><dt>Créneau</dt><dd>{{ slot.starts_at|local_day }}, {{ slot.start_label }} – {{ slot.end_label }} ({{ slot.duration_label }})</dd></div>
+            <dl>
+              <div><dt>Avec</dt><dd>{{ teacher.display_name }}</dd></div>
+              <div><dt>Le</dt><dd>{{ slot.starts_at|local_day }}, {{ slot.start_label }} – {{ slot.end_label }} ({{ slot.duration_label }})</dd></div>
               {% if slot.priority %}<div><dt>Créneau prioritaire</dt><dd>répondez à la question ci-dessus</dd></div>{% endif %}
             </dl>
           </section>

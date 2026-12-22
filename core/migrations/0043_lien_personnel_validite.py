@@ -12,7 +12,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0039_anonymisation_hors_contrainte_de_chevauchement"),
+        ("core", "0042_anonymisation_hors_contrainte_de_chevauchement"),
     ]
 
     operations = [

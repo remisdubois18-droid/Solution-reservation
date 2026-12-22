@@ -61,7 +61,7 @@ class PasswordOnlyPeriodTests(AccountsTestCase):
         self.assertIsNone(self.user.password_enrollment_until)
 
     def test_migration_ramene_les_periodes_ouvertes_a_24_heures(self):
-        migration = importlib.import_module("core.migrations.0039_periode_mot_de_passe_seul_24_heures")
+        migration = importlib.import_module("core.migrations.0040_periode_mot_de_passe_seul_24_heures")
         long_one = make_agent(with_mfa=False)
         short_one = make_agent(with_mfa=False)
         soon = timezone.now() + dt.timedelta(hours=2)

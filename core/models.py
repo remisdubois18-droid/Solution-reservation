@@ -121,7 +121,7 @@ class Teacher(models.Model):
     class Meta:
         ordering = ["position", "display_name"]
         # Règles vérifiées aussi par la base (MET-05) : une durée nulle faisait tourner sans fin le calcul des
-        # créneaux. Données existantes vérifiées par la migration 0039_controles_en_base.
+        # créneaux. Données existantes vérifiées par la migration 0045_controles_en_base.
         constraints = [
             models.CheckConstraint(
                 condition=Q(default_duration__gte=SLOT_DURATION_MIN, default_duration__lte=SLOT_DURATION_MAX),

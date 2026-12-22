@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0038_dpo_sans_agenda"),
+        ("core", "0049_libelle_venu_au_lieu_de_honore"),
     ]
 
     operations = [

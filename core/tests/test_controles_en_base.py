@@ -3,7 +3,7 @@
 - La base refuse une durée habituelle hors de 5 à 240 minutes, une heure de récapitulatif au-delà de 23, un jour de la
   semaine au-delà de 6 et un statut inconnu (rendez-vous, e-mail).
 - free_slots_by_day ne tourne plus sans fin avec une durée nulle (garde-fou, même si la base l'interdit désormais).
-- La migration 0039 vérifie les données existantes avant d'ajouter les contraintes et s'arrête, sans rien modifier,
+- La migration 0045 vérifie les données existantes avant d'ajouter les contraintes et s'arrête, sans rien modifier,
   si une ligne les violerait ; elle reste réversible.
 """
 
@@ -19,7 +19,7 @@ from core.services import availability
 from core.tests.factories import make_booking, make_teacher, next_weekday
 
 BEFORE = [("core", "0038_dpo_sans_agenda")]
-AFTER = [("core", "0039_controles_en_base")]
+AFTER = [("core", "0045_controles_en_base")]
 
 
 class ContraintesTests(TestCase):

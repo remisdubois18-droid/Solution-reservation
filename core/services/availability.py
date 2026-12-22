@@ -339,7 +339,7 @@ def free_slots_by_day(
                 step = forced_step or dt.timedelta(minutes=block.minutes or 0)
                 if step <= dt.timedelta(0):
                     # Garde-fou (MET-05) : une durée nulle ou négative ferait tourner la boucle sans fin (le curseur
-                    # n'avancerait pas). La base l'interdit depuis la migration 0039 ; on ne propose aucun créneau.
+                    # n'avancerait pas). La base l'interdit depuis la migration 0045 ; on ne propose aucun créneau.
                     if not invalid_logged:
                         logger.error("Durée invalide (%s) pour le professeur %s : bloc ignoré.", step, teacher.pk)
                         invalid_logged = True

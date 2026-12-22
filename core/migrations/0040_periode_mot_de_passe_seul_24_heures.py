@@ -18,6 +18,6 @@ def shorten_open_periods(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0038_dpo_sans_agenda")]
+    dependencies = [("core", "0039_declaration_accessibilite_mentions_rgaa")]
 
     operations = [migrations.RunPython(shorten_open_periods, migrations.RunPython.noop)]

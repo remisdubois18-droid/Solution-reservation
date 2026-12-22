@@ -78,12 +78,12 @@ class FamilyDurationTests(PublicTestCase):
         # Écrite comme sur le bouton choisi (« 1 h ») et en toutes lettres comme partout ailleurs (« 1 heure »),
         # jamais « 60 min » ni « 60 minutes ».
         response = self.client.get(self.booking_url(self.slot(15, 0)))
-        # Récapitulatif court (audit DES-09) : la durée en toutes lettres suit l'horaire.
-        self.assertShows(response, "15:00 – 16:00 (1\u00a0heure)</dd>")
+        # Récapitulatif court (audit DES-09) : « Le … 15:00 – 16:00 (1 heure) ».
+        self.assertShows(response, "15:00 – 16:00 (1\u00a0heure)")
         self.assertShows(response, '15:00 – 16:00 <span class="small">· 1 h</span>')
         self.assertNotShows(response, "60 min")
         response = self.client.get(self.booking_url(self.slot(14, 30)))
-        self.assertShows(response, "14:30 – 15:00 (30\u00a0minutes)</dd>")
+        self.assertShows(response, "14:30 – 15:00 (30\u00a0minutes)")
         self.assertShows(response, '14:30 – 15:00 <span class="small">· 30 min</span>')
 
     def test_un_rendez_vous_dure_la_duree_de_son_creneau(self):

@@ -174,7 +174,7 @@ strong {
   letter-spacing:-.045em;
   line-height:1.25;
 }
-/* « Montluçon » : 11 px au moins, à toutes les largeurs. */
+/* Mot « Montluçon » du logo : 11 px au moins, à toutes les largeurs. */
 .brand-town {
   font-size:.6875rem;
   display:block;
@@ -883,13 +883,7 @@ input[type=color] {
 }
 .checkbox-row label {
   line-height:1.5;
-}
-/* Étiquette placée après sa case (texte seul, cases des pages des agents) : 24 px de haut au moins, texte centré sur la
-   case (« Personnaliser mon agenda »). Les étiquettes qui contiennent leur case gardent leur mise en
-   page. */
-.checkbox-row > input + label {
-  display:flex;
-  align-items:center;
+  /* Étiquette d'une case à cocher : cible d'au moins 24 px de haut. */
   min-height:24px;
 }
 .button {
@@ -1782,14 +1776,14 @@ dialog::backdrop {
   gap:18px;
   align-items:center;
 }
-/* Liens du pied de page soulignés : voisins d'un texte simple, ils ne se distinguent pas que par la couleur. Zone de
-   clic de 44 px de haut sur toutes les pages (les pages du parcours public l'avaient déjà). */
+/* Liens du pied de page soulignés : voisins d'un texte simple, ils ne se distinguent pas que par la couleur. */
 .footer-links a {
+  text-decoration:underline;
+  text-underline-offset:2px;
+  /* Zone de clic de 44 px de haut sur toutes les pages, pas seulement dans le parcours public. */
   display:inline-flex;
   align-items:center;
   min-height:44px;
-  text-decoration:underline;
-  text-underline-offset:2px;
 }
 .footer-links .text-button {
   font-size:.75rem;
@@ -3032,11 +3026,10 @@ a[href^="tel:"] {
   color:var(--red);
 }
 /* Chaque lien du résumé mène au champ en erreur : une cible d'au moins 24 px de haut, espacée de la suivante, même
-   quand les messages sont courts et tiennent sur une ligne (cibles tactiles). « inline-block » avec alignement en
-   haut : la puce reste sur la première ligne d'un message long, au lieu de descendre à la dernière. */
+   quand les messages sont courts et tiennent sur une ligne (cibles tactiles). En bloc : en
+   « inline-block », la puce de la liste se plaçait à la dernière ligne d'un message long, sur téléphone. */
 .error-summary li a {
-  display:inline-block;
-  vertical-align:top;
+  display:block;
   min-height:24px;
   padding:3px 0;
 }
@@ -3128,14 +3121,14 @@ a[href^="tel:"] {
 .third-party-section {
   margin-top:1.5rem;
 }
-/* Liens des licences : zone de clic de 44 px de haut. */
 .third-party-section td a,
 .third-party-back a {
+  text-decoration:underline;
+  text-underline-offset:2px;
+  /* Liens de licence : zone de clic de 44 px de haut. */
   display:inline-flex;
   align-items:center;
   min-height:44px;
-  text-decoration:underline;
-  text-underline-offset:2px;
 }
 .third-party-section tbody th {
   color:inherit;
