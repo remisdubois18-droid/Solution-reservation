@@ -14,6 +14,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+### Modifié
+
+- **Dossier de projet en Word mis à jour** (`docs/projet/`, remis dans `documentation/` du kit) : les six documents
+  décrivent la version 1.5.0 ; ils passent en version 1.1. Aucun changement du code de l'application.
+
 ## [1.5.0] - 2026-12-22
 
 > Corrections de l'audit du 21/12/2026, réunies sur une seule branche (chantiers 1, 3, 6, 8 à 11 et 13 à 24). **Douze
