@@ -19,7 +19,7 @@ ldap3>=2.9.1,<3
 #    version suivante peut retirer, ce qui casserait ldap3.
 pyasn1>=0.6.5,<0.7
 
-# Aide intégrée (version suivant la 1.4.2, chantier 20, constat UTI-01) : les guides docs/utilisateur/*.md affichés en
+# Aide intégrée (version 1.5.0, chantier 20, constat UTI-01) : les guides docs/utilisateur/*.md affichés en
 # page lisible dans l'espace agents. Pure Python, sans aucune dépendance compilée ; HTML brut désactivé (core/guides.py).
 # Seul core/guides.py l'importe. Licence MIT, comme sa dépendance mdurl (THIRD-PARTY-NOTICES.md, §3).
 markdown-it-py>=4.4,<5

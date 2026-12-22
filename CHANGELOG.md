@@ -14,12 +14,19 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+## [1.5.0] - 2026-12-22
+
 > Corrections de l'audit du 21/12/2026, réunies sur une seule branche (chantiers 1, 3, 6, 8 à 11 et 13 à 24). **Douze
-> migrations, réversibles** (`core 0039` à `core 0050`) : voir « Mise à jour » avant d'installer. Numéro de version à
-> choisir, plus grand que 1.4.2.
+> migrations, réversibles** (`core 0039` à `core 0050`) : voir « Mise à jour » avant d'installer.
 
 ### Ajouté
 
+- **Adresse des alertes demandée par les scripts** (choix du propriétaire, 22/12/2026) : « Adresse e-mail prévenue des
+  pannes et des alertes de sécurité ». Posée par l'assistant d'installation après le relais d'envoi (`ALERTES_EMAIL`
+  dans le fichier de réponses) et, une seule fois, par la mise à jour d'un serveur qui n'a pas encore ce réglage
+  (`Rendevo-mise-a-jour-application-<version>.sh`, `deploy/upgrade.sh`). Une réponse remplit `RESCO_OPS_ALERT_EMAILS` et
+  `RESCO_SECURITY_ALERT_EMAILS`. L'adresse entre crochets n'est qu'une proposition : sans écran, avec `--oui` ou sans
+  réponse dans le fichier, rien n'est écrit. Deux listes différentes, réglées à la main, sont gardées.
 - Aide intégrée (audit du 21/12/2026, chantier 20, constat UTI-01) : les guides d'utilisation se lisent en page
   lisible dans l'espace agents, avec un sommaire et, en tête, une fiche « L'essentiel en une page » tirée de chaque
   guide. Lien **« Aide »** dans le menu « Mon compte » pour **tous** les agents (professeur, lecteur et DPO compris) :
@@ -486,6 +493,8 @@ Douze migrations, à la suite de `core 0038`, toutes réversibles :
   serveur). Sur un serveur déjà installé qui utilise `resco-copie-hors-serveur` : `apt-get install gpg` (la commande
   le dit si `gpg` manque).
 - Nouveau réglage facultatif `RESCO_LOGIN_ALERT_FAILURES` (`docs/exploitation/configuration.md`).
+- Une question la première fois : l'adresse des alertes. Elle est écrite après la sauvegarde ; un retour à la 1.4.2 la
+  garde dans `resco.env`, sans effet.
 
 ## [1.4.2] - 2026-12-18
 

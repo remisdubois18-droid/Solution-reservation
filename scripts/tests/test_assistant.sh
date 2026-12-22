@@ -859,6 +859,37 @@ systeme
 [[ "$OUT" == *"✗ Paquets Debian présents : manquent python3 "* && "$OUT" == *"relancez ./deploy/regler-systeme.sh"* ]] &&
     ok "système seul : paquet manquant signalé, avec le script à relancer" || fail "paquet manquant : $OUT"
 
+echo "== 15. Adresse des alertes (pannes et sécurité) : une seule question, jamais une valeur écrite sans réponse"
+# alertes <réponses tapées> [code préalable] : question à l'écran puis enregistrement ; VUES = les deux réglages écrits.
+alertes() {
+    OUT="$(printf '%b' "$1" | RESCO_ENV_FILE="$WORK/alertes.env" RESCO_USER=root bash -c \
+        '. "$1/deploy/assistant.sh"; INTERACTIF=1; eval "$2"; demander_adresse_alertes; recopier_supplements; enregistrer_alertes' _ "$REPO" "${2:-:}" 2>&1)"
+    VUES="$(grep -E '^RESCO_(OPS|SECURITY)_ALERT_EMAILS=' "$WORK/alertes.env" | tr -d '"'"'" | sort | paste -sd'|')"
+}
+env_alertes() { printf 'RESCO_ENV=production\n' >"$WORK/alertes.env"; [[ $# -eq 0 ]] || printf '%s\n' "$@" >>"$WORK/alertes.env"; }
+deux() { [[ "$VUES" == "RESCO_OPS_ALERT_EMAILS=$1|RESCO_SECURITY_ALERT_EMAILS=$1" ]]; }
+
+env_alertes; alertes '\n'
+deux "dsiinfra@mairie-montlucon.fr" && ok "Entrée : l'adresse proposée, dans les deux réglages" || fail "Entrée : [$VUES] $OUT"
+env_alertes; alertes 'pas une adresse\na@ville.fr,\na@ville.fr, b@ville.fr\n'
+deux "a@ville.fr,b@ville.fr" && [[ "$(grep -c 'Réponse invalide' <<<"$OUT")" -eq 2 ]] &&
+    ok "deux réponses invalides : question reposée ; plusieurs adresses acceptées" || fail "plusieurs : [$VUES] $OUT"
+env_alertes; alertes 'aucun\n'
+deux "" && [[ "$OUT" == *"administrateurs du site seulement"* ]] && ok "« aucun » : pas d'adresse, et c'est noté" || fail "aucun : [$VUES] $OUT"
+env_alertes RESCO_OPS_ALERT_EMAILS=en-place@ville.fr RESCO_SECURITY_ALERT_EMAILS=en-place@ville.fr; alertes '\n'
+deux "en-place@ville.fr" && ok "relance : l'adresse déjà en place est proposée et gardée" || fail "en place : [$VUES] $OUT"
+env_alertes RESCO_OPS_ALERT_EMAILS=exploitation@ville.fr RESCO_SECURITY_ALERT_EMAILS=rssi@ville.fr; alertes 'autre@ville.fr\n'
+[[ "$VUES" == "RESCO_OPS_ALERT_EMAILS=exploitation@ville.fr|RESCO_SECURITY_ALERT_EMAILS=rssi@ville.fr" && "$OUT" == *"gardées"* ]] &&
+    ok "deux adresses différentes réglées à la main : gardées, sans question" || fail "différentes : [$VUES] $OUT"
+env_alertes; alertes '\n' 'SUPPLEMENTS=(RESCO_OPS_ALERT_EMAILS=gardee@ville.fr RESCO_SECURITY_ALERT_EMAILS=gardee@ville.fr)'
+deux "gardee@ville.fr" && ok "adresse gardée à la désinstallation : proposée" || fail "gardée : [$VUES] $OUT"
+env_alertes; alertes 'neuve@ville.fr\n' 'SUPPLEMENTS=(RESCO_OPS_ALERT_EMAILS=gardee@ville.fr RESCO_SECURITY_ALERT_EMAILS=gardee@ville.fr)'
+deux "neuve@ville.fr" && ok "la réponse tapée l'emporte sur l'adresse gardée" || fail "réponse contre gardée : [$VUES] $OUT"
+env_alertes; alertes '' 'INTERACTIF=0'
+[[ -z "$VUES" ]] && ok "fichier de réponses sans adresse : rien n'est écrit" || fail "sans réponse : [$VUES] $OUT"
+env_alertes; alertes '' 'INTERACTIF=0; REP[ALERTES_EMAIL]="a@ville.fr"'
+deux "a@ville.fr" && ok "fichier de réponses avec une adresse : enregistrée" || fail "fichier : [$VUES] $OUT"
+
 echo
 if [[ "$FAILURES" -eq 0 ]]; then
     echo "TOUS LES CONTRÔLES PASSENT"

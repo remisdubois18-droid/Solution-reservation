@@ -50,6 +50,7 @@ secours() {
         SMTP_PORT) env_val RESCO_SMTP_PORT ;;
         SMTP_UTILISATEUR) env_val RESCO_SMTP_USER ;;
         MAIL_EXPEDITEUR) env_val RESCO_MAIL_FROM ;;
+        ALERTES_EMAIL) env_val RESCO_OPS_ALERT_EMAILS ;;
         ANNUAIRE) if [[ -n "$(env_val RESCO_LDAP_URI)" ]]; then echo oui; else echo non; fi ;;
         ANNUAIRE_ADRESSE) env_val RESCO_LDAP_URI ;;
         ANNUAIRE_IP)
@@ -131,6 +132,7 @@ base_val() { sed -n "s/^$1=//p" <<<"$BASE_INFOS" | head -n 1; }
     ligne "Port du relais" "$(val SMTP_PORT)"
     ligne "Identifiant sur le relais" "$(val SMTP_UTILISATEUR)"
     ligne "Expéditeur des e-mails" "$(val MAIL_EXPEDITEUR)"
+    ligne "Adresse prévenue des pannes et des alertes de sécurité" "$(val ALERTES_EMAIL)"
 
     titre "Conservatoire et administrateurs"
     ligne "Établissement" "$(base_val ETABLISSEMENT)"

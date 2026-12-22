@@ -21,7 +21,7 @@
 #                                   rien ailleurs), rangé en deux parties :
 #                                     LISEZMOI.txt     par où commencer ;
 #                                     serveur/         ce qui sert sur le serveur : l'archive d'installation, les deux
-#                                                      scripts de mise à jour SANS QUESTION, l'un pour l'application
+#                                                      scripts de mise à jour, l'un pour l'application
 #                                                      seule (Rendevo-mise-a-jour-application-<version>.sh), l'autre
 #                                                      pour le système seul (Rendevo-mise-a-jour-systeme-<version>.sh),
 #                                                      faits depuis scripts/mise_a_jour_automatique.sh (ils contiennent
@@ -559,7 +559,8 @@ Le kit est rangé en deux parties :
                     l'application et tous ses scripts : installation, mise à jour, réglages séparés
                     (ouverture vers l'extérieur, annuaire, système), désinstallation
     $APP_SCRIPT
-                    la mise à jour sans question de l'APPLICATION seule (partie A)
+                    la mise à jour de l'APPLICATION seule (partie A) ; une question, la première
+                    fois : l'adresse e-mail des alertes
     $SYS_SCRIPT
                     la mise à jour sans question du SYSTÈME seul, Debian (partie A)
     reponses-modele.conf
