@@ -96,8 +96,19 @@
       });
   }
 
+  // Hauteur d'une minute de la grille, en pixels, telle qu'elle est DESSINÉE : variable --ag-ppm de la feuille, en rem
+  // (une semaine de rendez-vous courts est agrandie au doigt seulement, classe agenda-scale-doigt ; la grille grandit
+  // avec la taille du texte), sinon l'échelle écrite par le serveur (pixels à 16 px de texte).
+  function pixelsPerMinute(element) {
+    var root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    var raw = getComputedStyle(element).getPropertyValue('--ag-ppm').trim();
+    var value = parseFloat(raw);
+    if (value > 0) return /rem$/.test(raw) ? value * root : value;
+    return parseFloat(element.getAttribute('data-pixels-per-minute')) * root / 16;
+  }
+
   // Partagé avec le glisser-déposer et le copier-coller (plus bas dans ce fichier).
-  window.rendevoAgenda = { open: openFragment, dialog: dialog };
+  window.rendevoAgenda = { open: openFragment, dialog: dialog, pixelsPerMinute: pixelsPerMinute };
 
   // Clic sur un lien de l'agenda : on garde le comportement normal (nouvel onglet, etc.) avec une touche modificatrice.
   document.addEventListener('click', function (event) {
@@ -131,7 +142,7 @@
       var addLink = addLinkOf(column.getAttribute('data-day'));
       if (!addLink) return; // jour passé : rien à y ajouter
       var startMinute = parseInt(body.getAttribute('data-start-minute'), 10);
-      var perMinute = parseFloat(body.getAttribute('data-pixels-per-minute'));
+      var perMinute = pixelsPerMinute(body);
       if (!(perMinute > 0) || isNaN(startMinute)) return;
       var offset = event.clientY - column.getBoundingClientRect().top;
       var minute = startMinute + Math.floor(offset / perMinute / 15) * 15;
@@ -270,7 +281,9 @@
       var left = Math.min(box.right - width, screenWidth - MARGIN - width);
       left = Math.max(left, MARGIN);
       list.style.right = 'auto';
-      list.style.left = Math.round(left - holder.getBoundingClientRect().left) + 'px';
+      // Sans arrondi : avec des boutons de largeur fractionnaire, un arrondi décalait la liste d'un demi-pixel par
+      // rapport au bord droit du bouton et de la barre.
+      list.style.left = (left - holder.getBoundingClientRect().left) + 'px';
       var room = Math.floor(window.innerHeight - list.getBoundingClientRect().top - MARGIN);
       if (room >= MIN_HEIGHT && room < list.scrollHeight) list.style.maxHeight = room + 'px';
     }
@@ -455,12 +468,18 @@
     hidden[0].focus();
   }
 
-  // 1. Ouverture sur le premier rendez-vous ou créneau personnel de la semaine, s'il est sous la partie visible ou
-  // n'en dépasse que d'une ligne (cadre bas d'une tablette en paysage : il faut voir la case, pas son bord).
+  // 1. Ouverture sur le premier rendez-vous ou créneau personnel de la semaine : le cadre défile pour qu'il soit en haut,
+  // sous les noms des jours, dès qu'une heure vide au moins le précède
+  // (l'heure vide du matin prenait la place des rendez-vous). Avant : seulement s'il était sous la partie visible.
+  var opened = false;
+  var openedHead = headHeight();
   if (gridShown()) {
     var first = Math.min.apply(null, anchors.map(topOf));
-    if (box.scrollHeight > box.clientHeight + 1 && first > box.clientHeight - 60) {
+    var hour = box.querySelector('.agenda-hours > span:nth-child(2)');
+    var hourHeight = hour ? topOf(hour) - topOf(box.querySelector('.agenda-hours > span')) : 0;
+    if (box.scrollHeight > box.clientHeight + 1 && (first > box.clientHeight - 60 || (hourHeight > 0 && first - headHeight() >= hourHeight))) {
       box.scrollTop = Math.max(0, first - headHeight() - 16);
+      opened = box.scrollTop > 0;
     }
   }
 
@@ -544,6 +563,13 @@
   box.addEventListener('agenda-frame', later);
   window.addEventListener('resize', later);
   update();
+  // Les repères « N plus bas » agrandissent l'en-tête des jours (collé en haut du cadre) ; le navigateur garde alors
+  // la position du contenu (ancrage du défilement) et le premier rendez-vous passerait sous l'en-tête : le défilement
+  // d'ouverture est refait avec la hauteur finale de l'en-tête.
+  if (opened && headHeight() !== openedHead) {
+    box.scrollTop = Math.max(0, Math.min.apply(null, anchors.map(topOf)) - headHeight() - 16);
+    update();
+  }
 })();
 
 /* Jours de la semaine cachés à droite ou à gauche de la grille (semaine chargée, tablette, téléphone en paysage) :
@@ -689,7 +715,7 @@
 
   var SLUGS = { booking: 'rendez-vous', personal: 'personnel', opening: 'ouverture', closure: 'fermeture' };
   var startMinute = parseInt(body.getAttribute('data-start-minute'), 10);
-  var perMinute = parseFloat(body.getAttribute('data-pixels-per-minute'));
+  var perMinute = api.pixelsPerMinute(body);
   var several = body.hasAttribute('data-several');
   var today = body.getAttribute('data-today') || '';
   var nextUrl = body.getAttribute('data-next') || '';
@@ -708,6 +734,12 @@
   function pad(value) { return (value < 10 ? '0' : '') + value; }
   function hhmm(minute) { return pad(Math.floor(minute / 60)) + ':' + pad(minute % 60); }
 
+  function drawnHeight(element, box) {
+    var starts = Date.parse(element.getAttribute('data-shown-starts') || element.getAttribute('data-starts') || '');
+    var ends = Date.parse(element.getAttribute('data-shown-ends') || element.getAttribute('data-ends') || '');
+    var minutes = (ends - starts) / 60000;
+    return minutes > 0 ? minutes * perMinute : box.height;
+  }
   // Ce qu'une case représente : sorte, numéro, et ce qu'on peut en faire.
   function itemOf(element) {
     if (!element || !element.hasAttribute('data-can-edit')) return null;
@@ -807,7 +839,8 @@
       x: event.clientX,
       y: event.clientY,
       grab: event.clientY - box.top,
-      height: box.height,
+      // Hauteur de la durée, pas celle dessinée : une case peut s'allonger pour son texte (texte agrandi).
+      height: drawnHeight(element, box),
       top: box.top,
       // Position de la case dans sa colonne : la grille peut défiler pendant qu'on tire (bord du cadre).
       offset: box.top - element.closest('.agenda-day-column').getBoundingClientRect().top,

@@ -126,15 +126,18 @@ strong {
   background:var(--white);
   border-bottom:1px solid var(--line);
 }
+/* Texte agrandi (200 %) ou fenêtre étroite : si le logo et les liens ne tiennent pas sur une ligne, les liens passent à
+   la ligne au lieu de déborder ou d'être rognés. */
 .header-inner {
   max-width:1280px;
   min-height:89px;
   margin:0 auto;
   padding:8px 36px;
   display:flex;
+  flex-wrap:wrap;
   align-items:center;
   justify-content:space-between;
-  gap:20px;
+  gap:8px 20px;
 }
 .brand {
   display:flex;
@@ -182,8 +185,11 @@ strong {
 }
 .header-nav {
   display:flex;
+  flex-wrap:wrap;
   align-items:center;
-  gap:20px;
+  justify-content:flex-end;
+  gap:4px 20px;
+  margin-left:auto;
   font-size:.8125rem;
 }
 .header-nav .nav-current {
@@ -204,11 +210,10 @@ strong {
 .header-nav a.header-staff-link:hover {
   border-color:var(--plum);
 }
+/* Nom de l'agent : entier, jamais coupé par des points de suspension ; un nom long passe à la ligne. */
 .header-user {
-  max-width:165px;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
+  max-width:16em;
+  overflow-wrap:anywhere;
   color:var(--muted);
 }
 /* Menu « Mon compte » de l'espace agents et bouton « Se déconnecter » : des libellés visibles, au lieu d'icônes
@@ -2675,7 +2680,7 @@ a[href^="tel:"] {
 .agenda-day-column {
   position:relative;
   border-left:1px solid var(--line);
-  background:repeating-linear-gradient(to bottom,transparent 0,transparent 71px,#f0edf0 71px,#f0edf0 72px,transparent 72px,transparent 143px,var(--line) 143px,var(--line) 144px);
+  background:repeating-linear-gradient(to bottom,transparent 0,transparent calc(4.5rem - 1px),#f0edf0 calc(4.5rem - 1px),#f0edf0 4.5rem,transparent 4.5rem,transparent calc(9rem - 1px),var(--line) calc(9rem - 1px),var(--line) 9rem);
 }
 .agenda-event {
   position:absolute;

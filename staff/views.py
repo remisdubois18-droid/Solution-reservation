@@ -180,10 +180,12 @@ def agenda(request):
         )
         closures = []
     personal_rows = [personal_row(slot, snapshot, show_teacher=several) for slot in personal_slots]
-    # Hauteur des heures : celle de l'agent, ou « Très grande » pour une semaine de rendez-vous courts s'il a gardé
-    # « Normale » (staff.affichage.AgendaLook.week_scale). Toujours un nom de SCALES : « Normale, sans agrandissement »
-    # (« fixe ») y est déjà traduite en « normal ».
-    scale = look.week_scale(rows + free_slots + personal_rows)
+    # Hauteur des heures : celle de l'agent (staff.affichage.AgendaLook.week_scale). Toujours un nom de SCALES :
+    # « Normale, sans agrandissement » (« fixe ») y est déjà traduite en « normal ». Une semaine de rendez-vous courts
+    # en « Normale » garde l'échelle normale à la souris et s'agrandit au doigt seulement (classe de la grille,
+    # AgendaLook.grid_scale_class ; audit du 21 décembre 2026, constat DES-01).
+    shown_rows = rows + free_slots + personal_rows
+    scale = look.week_scale(shown_rows)
     pixels_per_minute = SCALES[scale]
     grid = build_week(
         rows + free_slots + personal_rows + closures,
@@ -320,7 +322,7 @@ def agenda(request):
         "duration_base": reverse("staff:agenda_duration", args=["SORTE", 0]),
         "today": today,
         "pixels_per_minute": f"{pixels_per_minute:g}",
-        "grid_scale_class": look.class_of_scale(scale),
+        "grid_scale_class": look.grid_scale_class(shown_rows),
         # Affichage choisi par l'agent (staff/affichage.py) et lien vers la page où il le règle.
         "look": look,
         "legend_statuses": look.legend_statuses(grid.booking_rows) if look.status_legend else [],

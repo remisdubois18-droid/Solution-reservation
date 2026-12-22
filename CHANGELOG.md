@@ -372,6 +372,33 @@ Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
   mise à jour s'arrête avant toute modification et indique les identifiants à corriger.
 - Migration `core 0040` (colonne facultative `school_closure`, réversible).
 
+### Modifié
+
+- **Agenda sur ordinateur** : avec la hauteur « Normale », une semaine de rendez-vous ou de créneaux courts (moins de
+  25 minutes) n'est plus agrandie à la souris ; elle ne l'est plus qu'au doigt (écran tactile). Les rendez-vous
+  courts sont dessinés en version compacte (heure, statut et nom), leur détail dans la bulle au survol, au clic et au focus clavier. La
+  barre, la ligne des compteurs et les en-têtes des jours prennent moins de hauteur à la souris : la grille commence
+  plus haut et la semaine se lit à l'arrivée. Le choix s'appelle désormais « Normale, agrandie au doigt les semaines
+  de créneaux courts » (même valeur enregistrée) ; aides et guides professeur et gestionnaire mis à jour.
+- **Taille du texte de l'espace agents** : texte courant et tableaux à 15 px, boutons, onglets et menus à 14 px au
+  moins ; 12 à 13 px seulement pour le secondaire (étiquettes, compteurs, mentions). Les pages des familles ne
+  changent pas.
+
+### Corrigé
+
+- **Nom lu des cases de l'agenda** (lecteurs d'écran, commande vocale) : il commence par le texte visible de la
+  case, dans le même ordre, puis donne les précisions (statut complet, priorité, informations masquées, actions
+  possibles) ; plus d'`aria-label` qui remplaçait le texte visible. Même chose dans la vue Liste.
+- **Texte agrandi à 200 %** : l'en-tête passe à la ligne au lieu de déborder, le nom de l'agent n'est plus coupé ;
+  les cases de l'agenda s'allongent au lieu de rogner leur texte, le nom de l'élève passe à la ligne (plus de points
+  de suspension) ; la grille suit la taille du texte.
+- Menus « Ajouter ou modifier » et « Plus d'actions » : la liste s'aligne exactement sur le bord droit de son bouton
+  (un arrondi la décalait d'un demi-pixel).
+
+### Mise à jour
+
+- Migration `core 0039` : libellé d'un choix seulement (aucune requête SQL), réversible. Partie A, étape A5.
+
 ## [1.4.2] - 2026-12-18
 
 > Choix du propriétaire : le DPO n'a pas besoin de l'agenda, des réservations, des rapports ni du journal de

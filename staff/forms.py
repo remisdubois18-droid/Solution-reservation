@@ -1278,9 +1278,11 @@ class AgendaDisplayForm(ErrorSummaryMixin, forms.Form):
         # semaines (staff.affichage.AgendaLook.week_scale). L'aide dit quoi choisir, avec les libellés exacts des choix
         # (deux commencent par « Normale »).
         help_text=(
-            "«\u00a0Normale, agrandie les semaines de créneaux courts\u00a0» passe d'elle-même à "
-            "«\u00a0Très grande\u00a0» les semaines qui ont des rendez-vous ou des créneaux de moins "
-            "de 25\u00a0minutes. Pour garder la même hauteur toutes les semaines, choisissez "
+            "«\u00a0Normale, agrandie au doigt les semaines de créneaux courts\u00a0» passe d'elle-même à "
+            "«\u00a0Très grande\u00a0», sur un écran tactile seulement, les semaines qui ont des rendez-vous ou des "
+            "créneaux de moins de 25\u00a0minutes\u00a0; à la souris, ces rendez-vous courts sont dessinés en "
+            "petit, leur détail dans la bulle au survol et au clic. Pour garder la même hauteur toutes les semaines, "
+            "choisissez "
             "«\u00a0Normale, sans agrandissement\u00a0». Pour plus de place dans chaque case, choisissez "
             "«\u00a0Grande\u00a0» ou «\u00a0Très grande\u00a0»."
         ),

@@ -6,12 +6,13 @@ propriétaire a demandé un choix de plus, pour qui préfère garder la même ha
 agrandissement » (valeur « fixe », core.models.AgendaDisplay.Scale.FIXED).
 
 Vérifié ici :
-- les quatre choix, dans l'ordre Normale, agrandie les semaines de créneaux courts · Normale, sans agrandissement ·
+- les quatre choix, dans l'ordre Normale, agrandie au doigt les semaines de créneaux courts · Normale, sans agrandissement ·
   Grande · Très grande, et une aide qui dit quoi choisir en citant les libellés exacts (deux commencent par
   « Normale ») ;
 - le choix s'enregistre par le formulaire, et la page rouverte le montre coché ;
 - une semaine de créneaux de 15 minutes est dessinée à l'échelle normale avec « fixe » (aucune classe d'échelle,
-  2,4 px par minute pour le glisser-déposer), en « Très grande » avec « Normale » (inchangé) ;
+  2,4 px par minute pour le glisser-déposer) ; avec « Normale », à l'échelle normale à la souris et en « Très grande »
+  au doigt seulement (classe agenda-scale-doigt, audit du 21 décembre 2026, constat DES-01) ;
 - « fixe » ne passe jamais par staff.agenda.SCALES (aucune erreur), ni par la feuille agenda-grille.css : les vues
   qui lisent l'échelle (semaine d'un professeur avec ses créneaux libres, tous les professeurs, liste, feuille
   imprimée, feuille des couleurs du compte) répondent normalement.
@@ -48,7 +49,7 @@ class ChoixTests(FrenchPunctuationMixin, SimpleTestCase):
         self.assertEqual(
             Scale.choices,
             [
-                ("normal", "Normale, agrandie les semaines de créneaux courts"),
+                ("normal", "Normale, agrandie au doigt les semaines de créneaux courts"),
                 ("fixe", "Normale, sans agrandissement"),
                 ("large", "Grande"),
                 ("xlarge", "Très grande"),
@@ -71,8 +72,8 @@ class ChoixTests(FrenchPunctuationMixin, SimpleTestCase):
         plain = text.replace(NBSP, " ")
         # Le libellé exact du choix qui s'agrandit : deux choix commencent par « Normale ».
         self.assertIn(
-            "« Normale, agrandie les semaines de créneaux courts » passe d'elle-même à « Très grande » les semaines qui "
-            "ont des rendez-vous ou des créneaux de moins de 25 minutes.",
+            "« Normale, agrandie au doigt les semaines de créneaux courts » passe d'elle-même à « Très grande », sur un "
+            "écran tactile seulement, les semaines qui ont des rendez-vous ou des créneaux de moins de 25 minutes",
             plain,
         )
         self.assertNotIn("« Normale » ", plain)
@@ -109,10 +110,15 @@ class ChoixTests(FrenchPunctuationMixin, SimpleTestCase):
         self.assertEqual(fixed.week_scale(short), "normal")
         self.assertEqual(fixed.week_scale(usual), "normal")
         self.assertEqual(fixed.week_scale([]), "normal")
-        # Inchangé pour les autres hauteurs.
+        self.assertFalse(fixed.touch_enlarged(short))
+        self.assertEqual(fixed.grid_scale_class(short), "")
+        # « Normale » : échelle normale dessinée, agrandie au doigt seulement (constat DES-01).
         normal = AgendaLook(AgendaDisplay())
-        self.assertEqual(normal.week_scale(short), "xlarge")
+        self.assertEqual(normal.week_scale(short), "normal")
+        self.assertTrue(normal.touch_enlarged(short))
+        self.assertEqual(normal.grid_scale_class(short), "agenda-scale-doigt")
         self.assertEqual(normal.week_scale(usual), "normal")
+        self.assertEqual(normal.grid_scale_class(usual), "")
         self.assertEqual(AgendaLook(AgendaDisplay(scale="large"), saved=True).week_scale(short), "large")
         self.assertEqual(AgendaLook(AgendaDisplay(scale="xlarge"), saved=True).week_scale(usual), "xlarge")
 
@@ -140,7 +146,7 @@ class FormulaireTests(StaffTestCase):
         positions = [
             page.index(f">{label}</label>")
             for label in (
-                "Normale, agrandie les semaines de créneaux courts",
+                "Normale, agrandie au doigt les semaines de créneaux courts",
                 "Normale, sans agrandissement",
                 "Grande",
                 "Très grande",
@@ -196,15 +202,17 @@ class AgendaTests(StaffTestCase):
         self.assertTrue(free)  # créneaux libres de 15 minutes dessinés, eux aussi à l'échelle normale
         self.assertTrue(all(event.compact for event in free if event.end_minute - event.start_minute == 15))
 
-    def test_normale_semaine_de_creneaux_de_15_minutes_en_tres_grande(self):
-        # Sans réglage, puis avec « Normale » enregistrée : inchangé.
+    def test_normale_semaine_de_creneaux_de_15_minutes_agrandie_au_doigt(self):
+        # Sans réglage, puis avec « Normale » enregistrée : échelle normale écrite par le serveur (souris), classe
+        # agenda-scale-doigt qui l'agrandit sur un écran tactile seulement (constat DES-01).
         for saved in (False, True):
             if saved:
                 AgendaDisplay.objects.create(user=self.prof_ines, scale=Scale.NORMAL)
             with self.subTest(saved=saved):
                 html = self.html(self.agenda(self.prof_ines))
-                self.assertIn("agenda-scale-xlarge", self.scroll_classes(html))
-                self.assertIn('data-pixels-per-minute="4"', html)
+                self.assertIn("agenda-scale-doigt", self.scroll_classes(html))
+                self.assertNotIn("agenda-scale-xlarge", self.scroll_classes(html))
+                self.assertIn('data-pixels-per-minute="2.4"', html)
 
     def test_fixe_semaine_ordinaire(self):
         AgendaDisplay.objects.create(user=self.manager, scale=Scale.FIXED)

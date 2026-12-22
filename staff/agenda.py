@@ -24,6 +24,11 @@ PIXELS_PER_MINUTE = 2.4
 # DESSINÉES : le choix « Normale, sans agrandissement » (valeur « fixe ») n'en est pas une, il se dessine en « normal »
 # (staff.affichage.drawn_scale) ; ne pas l'ajouter ici (il produirait une classe inutile dans la feuille).
 SCALES = {"normal": PIXELS_PER_MINUTE, "large": 3.2, "xlarge": 4.0}
+# Semaine de rendez-vous courts en hauteur « Normale » (staff.affichage.AgendaLook.touch_enlarged, audit du
+# 21 décembre 2026, constat DES-01) : la grille passe à l'échelle « xlarge » sur un écran tactile SEULEMENT (règle
+# @media (pointer:coarse) de la feuille produite) ; à la souris, elle reste à l'échelle normale.
+TOUCH_SCALE_CLASS = "agenda-scale-doigt"
+TOUCH_SCALE = "xlarge"
 MINUTES_PER_DAY = 24 * 60
 # Plage affichée par défaut ; élargie si un rendez-vous sort de ces limites.
 DEFAULT_START_MINUTE = 8 * 60
@@ -31,10 +36,10 @@ DEFAULT_END_MINUTE = 19 * 60
 # En dessous de cette hauteur (en pixels), le rendez-vous est dessiné en version compacte.
 COMPACT_HEIGHT = 60
 # Case « courte » : moins de 25 minutes, soit moins de COMPACT_HEIGHT à l'échelle d'origine (2,4 px par minute). Un
-# rendez-vous de 15 minutes y faisait 36 px : version compacte, nom de l'élève coupé sur la tablette en portrait, cases
-# libres de 36 px au doigt. Les semaines qui en comptent passent à l'échelle « xlarge » (60 px pour 15 minutes) quand
-# l'agent a gardé la hauteur « Normale » (staff.affichage.AgendaLook.week_scale) ; jamais avec « Normale, sans
-# agrandissement ».
+# rendez-vous de 15 minutes y fait 36 px : version compacte (heure, statut et nom sur deux lignes, détail au survol, au
+# focus et au clic), assez pour la souris. Au doigt, les semaines qui en comptent passent à l'échelle « xlarge » (60 px
+# pour 15 minutes) quand l'agent a gardé la hauteur « Normale » (TOUCH_SCALE_CLASS, staff.affichage.AgendaLook.
+# touch_enlarged) ; jamais avec « Normale, sans agrandissement ».
 SHORT_MINUTES = round(COMPACT_HEIGHT / PIXELS_PER_MINUTE)
 # Largeur de la colonne de gauche (heures) et largeurs minimales des colonnes des jours.
 HOURS_COLUMN_WIDTH = 54
@@ -357,6 +362,21 @@ def event_classes(start, end, lane, lanes, grid_start):
     )
 
 
+def rem(pixels):
+    """Longueur CSS en rem pour une longueur en pixels à la taille de texte d'origine (16 px) : « 2.4 » → « .15rem »."""
+    return f"{pixels / 16:g}rem".replace("0.", ".", 1) if pixels < 16 else f"{pixels / 16:g}rem"
+
+
+def hour_lines(per_minute):
+    """Quadrillage d'une colonne de jour (trait léger à la demi-heure, trait plein à l'heure), en rem."""
+    half, full = rem(30 * per_minute), rem(60 * per_minute)
+    return (
+        "background:repeating-linear-gradient(to bottom,transparent 0,"
+        f"transparent calc({half} - 1px),#f0edf0 calc({half} - 1px),#f0edf0 {half},transparent {half},"
+        f"transparent calc({full} - 1px),var(--line) calc({full} - 1px),var(--line) {full})"
+    )
+
+
 def grid_stylesheet():
     """Texte de staff/static/staff/agenda-grille.css, FICHIER PRODUIT : ne pas le modifier à la main.
 
@@ -365,9 +385,12 @@ def grid_stylesheet():
     core/tests/test_csp_sans_style.py vérifie qu'il est à jour. Le commentaire placé en tête du fichier ne cite ni
     cette commande ni un chemin du dépôt : le fichier est servi à tous les visiteurs (constat complement-securite#5).
     """
-    # Pixels par minute : variable --ag-ppm, posée par la classe de hauteur choisie par l'agent (agenda-scale-<nom>)
-    # sur le cadre de la grille, et héritée par la grille et ses cases ; l'échelle d'origine sans classe.
-    pixels = f"var(--ag-ppm,{PIXELS_PER_MINUTE:g}px)"
+    # Hauteur d'une minute : variable --ag-ppm, posée par la classe de hauteur choisie par l'agent (agenda-scale-<nom>)
+    # sur le cadre de la grille, et héritée par la grille et ses cases ; l'échelle d'origine sans classe. Hauteurs et
+    # largeurs en rem (audit du 21 décembre 2026, constat ACC-03) : à la taille de texte d'origine (16 px), les mêmes
+    # pixels qu'avant (2,4 px par minute, 36 px pour 15 minutes) ; avec un texte agrandi à 200 %, la grille grandit
+    # avec lui au lieu de rogner le texte des cases (elle défile dans son cadre).
+    pixels = f"var(--ag-ppm,{rem(PIXELS_PER_MINUTE)})"
 
     # Largeurs minimales des jours multipliées par --ag-zoom (1 par défaut) : staff.css la baisse sur une tablette en
     # portrait, pour que les sept jours d'une semaine ordinaire tiennent dans la largeur (audit du 27 novembre 2026).
@@ -375,8 +398,8 @@ def grid_stylesheet():
         columns = " ".join(f"minmax(calc(var(--ag-d{n}) * var(--ag-zoom,1)),1fr)" for n in range(1, count + 1))
         total = " + ".join(f"var(--ag-d{n})" for n in range(1, count + 1))
         return (
-            f"{selectors}{{grid-template-columns:{HOURS_COLUMN_WIDTH}px {columns};"
-            f"min-width:calc({HOURS_COLUMN_WIDTH}px + ({total}) * var(--ag-zoom,1))}}"
+            f"{selectors}{{grid-template-columns:{rem(HOURS_COLUMN_WIDTH)} {columns};"
+            f"min-width:calc({rem(HOURS_COLUMN_WIDTH)} + ({total}) * var(--ag-zoom,1))}}"
         )
 
     lines = [
@@ -392,6 +415,8 @@ def grid_stylesheet():
         "left:calc(var(--ag-lane,0) * 100% / var(--ag-lanes,1) + 2px);"
         "width:calc(100% / var(--ag-lanes,1) - 4px)}",
     ]
+    # Quadrillage de l'échelle d'origine (en rem, comme les cases).
+    lines.append(f".agenda-day-column{{{hour_lines(PIXELS_PER_MINUTE)}}}")
     # Moins de sept jours affichés (jours choisis par l'agent) : autant de colonnes que de jours.
     lines += [
         columns_rule(f".ag-cols{count}>.agenda-grid-head,.ag-cols{count}>.agenda-grid-body", count)
@@ -399,16 +424,20 @@ def grid_stylesheet():
     ]
     # Hauteur des heures choisie par l'agent : échelle et quadrillage (trait léger à la demi-heure, trait plein à
     # l'heure, comme la règle d'origine de .agenda-day-column).
+    def scale_rules(selector, per_minute):
+        return [
+            f"{selector}{{--ag-ppm:{rem(per_minute)}}}",
+            f"{selector} .agenda-day-column{{{hour_lines(per_minute)}}}",
+        ]
+
     for name, per_minute in SCALES.items():
         if name == "normal":
             continue
-        half, full = round(30 * per_minute), round(60 * per_minute)
-        lines.append(f".agenda-scale-{name}{{--ag-ppm:{per_minute:g}px}}")
-        lines.append(
-            f".agenda-scale-{name} .agenda-day-column{{background:repeating-linear-gradient(to bottom,transparent 0,"
-            f"transparent {half - 1}px,#f0edf0 {half - 1}px,#f0edf0 {half}px,transparent {half}px,"
-            f"transparent {full - 1}px,var(--line) {full - 1}px,var(--line) {full}px)}}"
-        )
+        lines += scale_rules(f".agenda-scale-{name}", per_minute)
+    # Semaine de rendez-vous courts agrandie au doigt seulement (TOUCH_SCALE_CLASS).
+    lines.append(
+        "@media (pointer:coarse){" + "".join(scale_rules(f".{TOUCH_SCALE_CLASS}", SCALES[TOUCH_SCALE])) + "}"
+    )
     lines += [f".ag-h{n}{{--ag-h:{n}}}" for n in range(25)]
     lines += [f".ag-m{n}{{--ag-m:{n}}}" for n in range(60)]
     lines += [f".ag-dh{n}{{--ag-dh:{n}}}" for n in range(25)]
@@ -416,7 +445,7 @@ def grid_stylesheet():
     lines += [f".ag-lane{n}{{--ag-lane:{n}}}" for n in range(LANES_MAX)]
     lines += [f".ag-lanes{n}{{--ag-lanes:{n}}}" for n in range(1, LANES_MAX + 1)]
     for day in range(1, 8):
-        lines += [f".ag-d{day}-w{n}{{--ag-d{day}:{day_width(n)}px}}" for n in range(LANES_MAX + 1)]
+        lines += [f".ag-d{day}-w{n}{{--ag-d{day}:{rem(day_width(n))}}}" for n in range(LANES_MAX + 1)]
     return "\n".join(lines) + "\n"
 
 

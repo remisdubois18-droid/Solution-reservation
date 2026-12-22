@@ -261,12 +261,15 @@ class LectureSeuleTests(PersonalStaffBase):
         self.login(self.reader)
         page = self.text(self.agenda(self.alice))
         # Version 0.7.0-rc3 : le lecteur peut saisir un rendez-vous sur un créneau libre. Le créneau devient un
-        # lien dont le nom lu (aria-label) dit tout ; pas de phrase sr-only en double.
+        # lien dont le nom lu dit tout. Depuis l'audit du 21 décembre 2026 (constat ACC-02) : ce nom est le texte
+        # visible, puis une seule phrase sr-only de précisions, qui ne répète pas l'heure déjà lue.
         free = re.search(r'<a class="agenda-event agenda-free-slot[^>]*>.*?</a>', page, re.S).group(0)
-        label = re.search(r'aria-label="([^"]*)"', free).group(1)
-        self.assertIn("créneau libre, proposé aux familles", label)
-        self.assertTrue(label.endswith(", saisir un rendez-vous"))
-        self.assertNotIn("sr-only", free)
+        self.assertNotIn("aria-label=", free.split(">", 1)[0])
+        tails = re.findall(r'<span class="sr-only">([^<]*)</span>', free)
+        self.assertEqual(len(tails), 1, free)
+        self.assertIn("créneau libre, proposé aux familles", tails[0])
+        self.assertTrue(tails[0].endswith(", saisir un rendez-vous"))
+        self.assertNotRegex(tails[0], r"\d\d:\d\d")
         self.assertNotIn("data-booking-link", free)
         closed = re.search(r'<span class="agenda-event agenda-closure.*?class="sr-only"', page, re.S).group(0)
         self.assertIn('<span class="event-head" aria-hidden="true">', closed)
