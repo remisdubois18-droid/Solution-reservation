@@ -345,6 +345,13 @@ class LoginAlertTests(AdminTestCase):
         self.assertEqual(login_alerts.failures().count(), 0)
         self.assertEqual(SecurityEvent.objects.filter(kind="login_failed").count(), 4)  # toujours au journal
 
+    def test_code_faux_d_un_compte_d_annuaire_compte_une_fois(self):
+        request = mock.Mock(client_ip="203.0.113.9")
+        # Un code faux d'un compte d'annuaire écrit deux événements pour un seul essai : compté une fois.
+        security.log_event("mfa_failed", request, user=self.agent, source="ldap", method="totp")
+        security.log_event("login_failed", request, user=self.agent, reason="ldap_bad_code", source="ldap")
+        self.assertEqual(login_alerts.failures().count(), 1)
+
     def test_erreur_du_controle_sans_effet_sur_le_journal(self):
         with mock.patch.object(login_alerts, "check", side_effect=RuntimeError("panne")):
             self.fail(self.agent)  # ne lève rien

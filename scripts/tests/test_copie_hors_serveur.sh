@@ -370,7 +370,7 @@ mkdir -m 700 "$B_R"
 chown nobody: "$B_R"
 copie_resco() {  # copie_resco ARGUMENTS… : comme « copie », compte de l'application = nobody, sauvegardes dans $B_R
     OUT="$(RESCO_ETC="$WORK/etc" RESCO_BACKUP_DIR="$B_R" RESCO_USER=nobody RESCO_COPIE_DESTINATION="$HOME_N" \
-        RESCO_COPIE_PHRASE="$PHRASE" "$WORK/scripts/copie_hors_serveur.sh" "$@" 2>&1)"
+        RESCO_COPIE_PHRASE_CLES="$PHRASE_CLES" RESCO_COPIE_PHRASE_BASE="$PHRASE_BASE" "$WORK/scripts/copie_hors_serveur.sh" "$@" 2>&1)"
     RC=$?
 }
 pieger() {  # pieger NOM CIBLE : lien posé par le compte de l'application dans son dossier

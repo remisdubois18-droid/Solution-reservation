@@ -65,6 +65,10 @@ TEACHER_EVENT_KIND = "teacher_event"
 # Alerte de sécurité aux administrateurs (core/security_alerts.py) : l'administration ne peut pas l'annuler (un compte
 # d'administrateur détourné ne doit pas faire taire l'alerte qui le concerne).
 SECURITY_ALERT_KIND = "staff_security_alert"
+# Messages que l'administration ne peut pas annuler : l'alerte de sécurité, et les deux avis d'un changement d'adresse
+# d'agent (accounts/services.py, constat DRO-02) ; celui qui change l'adresse d'un collègue pourrait sinon les annuler
+# avant leur départ, et personne ne serait prévenu.
+UNCANCELLABLE_KINDS = (SECURITY_ALERT_KIND, "staff_email_changed", "staff_admin_email_change_alert")
 # Notifications au professeur qui annoncent un rendez-vous de son agenda ou son horaire : fausses dès que le rendez-vous
 # est annulé, effacé, parti chez un collègue ou commencé. « cancelled » et « moved_out » restent vraies.
 TEACHER_SCHEDULE_EVENTS = ("created", "moved", "moved_in")

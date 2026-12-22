@@ -47,7 +47,7 @@ def check_existing_data(apps, schema_editor):
     if problems:
         raise RuntimeError(
             "Mise à jour arrêtée avant d'ajouter les contrôles en base : des données existantes ne respectent pas les "
-            "règles. Rien n'a été modifié. À corriger d'abord : "
+            "règles. Cette étape n'a modifié aucune donnée. À corriger d'abord : "
             + " ; ".join(problems)
             + ". Corrigez ces lignes (fiche du professeur, ou avec l'aide du support), puis relancez la mise à jour."
         )

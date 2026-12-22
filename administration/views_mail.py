@@ -176,7 +176,7 @@ def mail_row(email, can_see_families, now=None, context=None):
         # Renvoyer : un message pas encore parti et encore à jour (la vue mail_retry revérifie tout).
         "can_retry": unsent and not stale,
         # Annuler : jamais une alerte de sécurité (un compte d'administrateur détourné ne doit pas la faire taire).
-        "can_cancel": unsent and email.kind != mail_service.SECURITY_ALERT_KIND,
+        "can_cancel": unsent and email.kind not in mail_service.UNCANCELLABLE_KINDS,
     }
 
 
@@ -435,8 +435,8 @@ def mail_cancel(request, pk):
     """
     email = get_object_or_404(scoped_mails(request.user), pk=pk)
     detail_url = reverse("administration:mail_detail", kwargs={"pk": pk})
-    if email.kind == mail_service.SECURITY_ALERT_KIND:
-        # Alerte de sécurité : jamais annulée depuis l'administration (audit EXP-04, relecture).
+    if email.kind in mail_service.UNCANCELLABLE_KINDS:
+        # Alertes et avis de sécurité : jamais annulés depuis l'administration (audits EXP-04 et DRO-02).
         messages.error(request, "Une alerte de sécurité ne peut pas être annulée : elle part avec les autres e-mails.")
         return redirect(return_url(request, detail_url))
     if request.method == "POST":

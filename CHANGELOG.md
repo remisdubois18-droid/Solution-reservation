@@ -66,7 +66,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   téléphone). Elles ne changent pas `status`.
 - Commande `reissue_links` (`resco-manage reissue_links`, audit AUT-04) : après une fuite de `resco.env` avec la
   base, révoque le lien de chaque rendez-vous à venir et envoie le nouveau à la famille (e-mail « nouveau lien », ou
-  nouvelle demande de confirmation pour une réservation en attente), comme « Révoquer le lien » sur la fiche ;
+  nouvelle demande de confirmation pour une réservation en attente), comme « Envoyer un nouveau lien à la famille » depuis la fiche ;
   `--essai` compte sans rien modifier ni envoyer ; `--revoquer-les-autres` révoque aussi, sans envoi, les liens encore
   actifs des autres rendez-vous (passés, annulés, échéance de confirmation passée) ; `--depuis` reprend une opération
   interrompue sans envoyer de second lien. Chaque rendez-vous est revérifié sous son verrou : un lien révoqué par un
@@ -245,7 +245,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   l'administration et affiche les références d'origine à garder pour refaire l'effacement après une restauration.
 - Documentation de `RESCO_LINK_KEY` (`configuration.md`, `reprise-developpeur.md`, `mesures.md`, audit AUT-05) : la
   changer ne coupe pas les liens déjà envoyés (un lien est reconnu par l'empreinte gardée en base) ; elle casse les
-  liens des e-mails suivants tant qu'ils ne sont pas réémis. Pour couper un lien : « Révoquer le lien », ou
+  liens des e-mails suivants tant qu'ils ne sont pas réémis. Pour couper un lien : « Désactiver le lien sans en envoyer », ou
   réémettre (`tokens.issue_link`, commande `reissue_links`).
 - Changer `RESCO_SECRET_KEY` ne casse pas les liens des futurs e-mails quand `RESCO_LINK_KEY` est renseignée (toute
   installation par `install.sh`) : fiche d'incident, `configuration.md` et commentaires d'`install.sh` corrigés

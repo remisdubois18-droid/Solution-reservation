@@ -9,7 +9,7 @@ Ce que fait reissue :
 - rendez-vous à venir (confirmés, en attente de confirmation, demandes prioritaires à confirmer) qui ont un lien
   actif : le lien est révoqué et un nouveau est créé (tokens.issue_link), puis envoyé à la famille : e-mail « nouveau
   lien » pour un rendez-vous confirmé, nouvelle demande de confirmation pour une réservation en attente. C'est
-  exactement le bouton « Révoquer le lien » de la fiche, case « envoyer un nouveau lien » cochée
+  exactement le bouton « Envoyer un nouveau lien à la famille » de la fiche
   (core.services.booking.revoke_link), avec l'auteur « Système » dans l'historique ;
 - rendez-vous dont un agent a révoqué tous les liens : rien (la révocation est un choix de l'agent, elle reste) ;
 - autres rendez-vous (passés, annulés, réservations dont l'échéance de confirmation est passée…) qui ont encore un

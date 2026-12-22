@@ -84,7 +84,7 @@ MESSAGES=(
     "Annulé : rien n'a été supprimé."
     "Rien à désinstaller"
     "Il reste :"
-    "Rendevo est désinstallé : plus aucune donnée de l'application sur ce serveur."
+    "Rendevo est désinstallé : plus aucune donnée de l'application sur ce serveur, sauf ses sauvegardes"
     "Pour réinstaller (les réglages gardés seront proposés, seuls les mots de passe sont à retaper) :"
     "Réglages gardés à la désinstallation ("
     ") : ils sont proposés entre crochets"

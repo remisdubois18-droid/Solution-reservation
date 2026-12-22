@@ -320,6 +320,12 @@ class CapAndSafetyTests(TestCase):
         email.refresh_from_db()
         self.assertEqual(email.status, OutboundEmail.Status.PENDING)
         self.assertFalse(SecurityEvent.objects.filter(kind="admin_mail_cancelled").exists())
+        # Les avis d'un changement d'adresse d'agent non plus (DRO-02).
+        for kind in ("staff_email_changed", "staff_admin_email_change_alert"):
+            notice = OutboundEmail.objects.create(kind=kind, to_address="x@example.org", subject="s", body_text="b", dedupe_key=kind)
+            self.client.post(reverse("administration:mail_cancel", kwargs={"pk": notice.pk}))
+            notice.refresh_from_db()
+            self.assertEqual(notice.status, OutboundEmail.Status.PENDING, kind)
         # Témoin : un autre message en attente s'annule toujours.
         other = OutboundEmail.objects.create(kind="family_reminder", to_address=FAMILY_EMAIL, subject="s", body_text="b", dedupe_key="t")
         self.client.post(reverse("administration:mail_cancel", kwargs={"pk": other.pk}))

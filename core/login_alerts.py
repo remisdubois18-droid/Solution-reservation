@@ -42,6 +42,9 @@ SYSTEM_REASONS = (
     "oidc_state",
     "oidc_no_flow",
 )
+# Code faux d'un compte d'annuaire : accounts/views.py écrit « mfa_failed » puis « login_failed » avec ce motif pour le
+# même essai. Seul le premier est compté.
+DOUBLED_REASONS = ("ldap_bad_code",)
 WINDOW = dt.timedelta(hours=24)
 
 
@@ -51,12 +54,12 @@ def threshold():
 
 
 def failures():
-    """Échecs de connexion du journal, sans les pannes (SYSTEM_REASONS). « @> » (contains) : jamais NULL, donc un
+    """Échecs de connexion du journal, sans SYSTEM_REASONS ni DOUBLED_REASONS. « @> » (contains) : jamais NULL, donc un
     événement sans motif n'est pas écarté par erreur."""
-    system = Q()
-    for reason in SYSTEM_REASONS:
-        system |= Q(detail__contains={"reason": reason})
-    return SecurityEvent.objects.filter(kind__in=FAILURE_KINDS).exclude(system)
+    ignored = Q()
+    for reason in SYSTEM_REASONS + DOUBLED_REASONS:
+        ignored |= Q(detail__contains={"reason": reason})
+    return SecurityEvent.objects.filter(kind__in=FAILURE_KINDS).exclude(ignored)
 
 
 def open_alert():

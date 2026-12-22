@@ -82,8 +82,8 @@ class Command(BaseCommand):
             raise CommandError(
                 f"{len(report.failed)} rendez-vous en échec (liens inchangés) : {', '.join(report.failed)}. Relancez "
                 f"avec --depuis '{(since or started).isoformat(timespec='seconds')}' (seuls les rendez-vous pas "
-                "encore servis sont traités), ou utilisez « Révoquer le lien », avec l'envoi d'un nouveau lien, sur "
-                "leur fiche."
+                "encore servis sont traités), ou utilisez « Envoyer un nouveau lien à la famille » "
+                "depuis leur fiche."
             )
 
     @staticmethod

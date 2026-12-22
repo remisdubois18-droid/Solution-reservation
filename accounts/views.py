@@ -700,7 +700,10 @@ def _activation_by_email(request, user):
         "link_replaced": link_replaced,
     }
     if request.method == "POST" and request.POST.get("action") == "envoyer-lien":
-        if not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS) or not security.allow(
+        # Compteur à part : un envoi réussi ne doit pas entamer le budget d'échecs « mfa-ip » du site (AUT-03).
+        if not security.allow(
+            f"activation-mail-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS
+        ) or not security.allow(
             f"activation-mail:{user.pk}", ACTIVATION_MAIL_LIMIT, ACTIVATION_MAIL_WINDOW_SECONDS
         ):
             if security.allow(f"activation-mail-blocked:{user.pk}", 1, ACTIVATION_MAIL_WINDOW_SECONDS):
