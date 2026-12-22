@@ -101,7 +101,8 @@ Neuvième version candidate : la 0.7.0-rc8, plus une liaison à l'annuaire sans 
 Aucune migration.
 
 - **`RESCO_LDAP_TLS`** (`resco/settings.py`, dixième réglage `RESCO_LDAP_*`) : vide ou `oui` = chiffrement
-  obligatoire (inchangé) ; `non` = liaison en clair. `accounts/directory.py` : `_tls_choice()`, `is_plaintext()`,
+  obligatoire (inchangé) ; `non` = liaison en clair. `accounts/directory.py` : `_tls_choice()`, `is_plaintext()`
+  (retirée depuis, elle ne servait qu'aux tests),
   champ `_Config.encrypted` ; `_new_connection` ne crée alors aucun `ldap3.Tls`, `_establish` ne fait ni StartTLS ni
   contrôle du SAN ; `RESCO_LDAP_CA_FILE` est ignorée ; `non` avec `ldaps://` est un problème de configuration.
   `ldap_check` : étape « autorite » remplacée par un avertissement (`PLAINTEXT_WARNING`), transport en
@@ -395,7 +396,7 @@ réglages par sujet, `administration/views_settings.py` (en-tête). En plus :
   (trois fusions), le retrait d'Outlook, la livraison (version, journal, captures, aperçu), puis les choix du
   1er décembre 2026 (trois fusions : textes de l'état d'un professeur et de la fenêtre de l'agenda, hauteur « Normale,
   sans agrandissement », avertissement avant d'enregistrer des horaires habituels ; migration `0028`).
-- **Aperçu** : `docs/maquette/Rendevo-0.7.0-rc2-apercu.html` (les précédents sont gardés) n'est pas une maquette
+- **Aperçu** : `docs/maquette/Rendevo-0.7.0-rc2-apercu.html` (retiré du dépôt depuis) n'est pas une maquette
   cliquable : c'est une page qui présente les nouveautés avec des captures de l'application réelle (site de
   démonstration, données fictives), intégrées en WebP, et ce qu'il faut essayer. Il ne montre plus le lien avec
   Outlook. Captures d'origine, en PNG : `docs/maquette/captures-0.7.0-rc2/` (avec son `README.md`). Les maquettes
@@ -426,7 +427,7 @@ internes ». En plus :
   `scripts/verify_release.sh` ; l'archive s'appelle `resco-0.7.0-rc1.tar.gz`. `upgrade.sh` compare les versions avec
   `version_older_than` (`scripts/lib/common.sh`, ordre SemVer : `0.7.0-rc1` < `0.7.0` < `0.7.1`, ce qui suit « + »
   ignoré ; `sort -V` seul rangeait `0.7.0-rc1` après `0.7.0`) ; test `scripts/tests/test_versions.sh`.
-- **Maquette cliquable** : `docs/maquette/Rendevo-0.7.0-rc1-apercu.html` (les précédentes sont gardées), groupe
+- **Maquette cliquable** : `docs/maquette/Rendevo-0.7.0-rc1-apercu.html` (retirée du dépôt depuis), groupe
   « Nouveautés de la 0.7.0-rc1 » en tête de « Comment tester ». Elle reprend les corrections de la relecture :
   coordonnées d'une semaine sans créneau libre ni semaine libre ensuite (professeur de démonstration « Paul
   Garnier »), heure limite réelle dans la note du formulaire, phrases des pages « à confirmer » et du lien d'une
@@ -451,6 +452,9 @@ créneau personnel, fenêtre, couleurs, noms lus, lecture seule) et `administrat
 (aperçu des Disponibilités). `e2e/run.cjs` vérifie à 320 et 640 px le détail, la fenêtre et « Modifier » d'un
 rendez-vous prioritaire « Non ».
 
-**Maquette cliquable de la 0.5.0** : `docs/maquette/Rendevo-0.5.0-apercu.html` (un seul fichier, sans serveur ni
+**Maquette cliquable de la 0.5.0** (retirée du dépôt depuis, comme toutes les maquettes et captures des
+versions 0.5.0 à 0.7.0-rc3 citées plus bas : elles restent dans l'historique git, jusqu'au commit `0ed67d0` ;
+seul l'aperçu 0.2.1, origine des tracés d'icônes, reste dans `docs/maquette/`) :
+`docs/maquette/Rendevo-0.5.0-apercu.html` (un seul fichier, sans serveur ni
 Internet, données fictives, aucun envoi) permet de tester les nouveautés de la 0.5.0 par double-clic dans Edge ou
 Chrome ; sa page d'accueil « Comment tester » liste les parcours à essayer. Elle n'est pas livrée dans l'archive.

@@ -32,7 +32,6 @@ class ConfigurationTests(LdapSimpleTestCase):
             with self.subTest(value=value), ldap_settings(RESCO_LDAP_TLS=value):
                 self.assertEqual(directory.config_problems(), [])
                 self.assertTrue(directory._usable_config().encrypted)
-                self.assertFalse(directory.is_plaintext())
 
     def test_valeur_inconnue_ferme_la_fonction(self):
         for value in ("no", "false", "0", "peut-être"):
@@ -48,7 +47,6 @@ class ConfigurationTests(LdapSimpleTestCase):
             config = directory._usable_config()
             self.assertFalse(config.encrypted)
             self.assertEqual((config.port, config.use_ssl, config.ca_file), (389, False, ""))
-            self.assertTrue(directory.is_plaintext())
 
     def test_fichier_d_autorite_ignore(self):
         with ldap_settings(**{**PLAIN, "RESCO_LDAP_CA_FILE": "/inexistant/ldap-ca.pem"}):
@@ -67,7 +65,7 @@ class ConfigurationTests(LdapSimpleTestCase):
 
     def test_fonction_desactivee(self):
         with ldap_settings(RESCO_LDAP_URI="", RESCO_LDAP_TLS="non"):
-            self.assertFalse(directory.is_plaintext())
+            self.assertFalse(directory.is_enabled())
             self.assertEqual(directory.config_problems(), [])
 
 

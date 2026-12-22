@@ -1208,7 +1208,7 @@ semaine jusqu'à une date. Les boutons existants restent ; tout se fait aussi au
 - **Tests** : `staff/tests/test_agenda_duree.py` (service, refus par sorte d'obstacle, heures d'ouverture, changement
   d'heure, e-mail au professeur sans invitation jointe, page, droits par rôle, CSRF, grille, concurrence réelle
   étirement / réservation).
-- **Maquette cliquable** : `docs/maquette/Rendevo-0.6.1-apercu.html` (comme celles de la 0.5.0 et de la 0.6.0, gardées) ;
+- **Maquette cliquable** : `docs/maquette/Rendevo-0.6.1-apercu.html` (retirée du dépôt depuis, comme les autres) ;
   scénario « Changer la durée d'un rendez-vous » en tête de « Comment tester ».
 
 #### Rappels comme Outlook : cloche et fenêtre de rappel
@@ -1257,7 +1257,7 @@ bas à droite. Jamais sur les pages des familles.
   figée) ; `e2e/rappels.cjs` dans Chromium (fenêtre seule, focus, titre, annonce, raccourci, report, second poste,
   « Ouvrir », son, 390 px, sans script, axe-core) : `E2E_BASE`, `E2E_DB`, et `E2E_CHROMIUM` pour un Chromium déjà
   installé.
-- **Maquette cliquable** : `docs/maquette/Rendevo-0.6.2-apercu.html` (les précédentes sont gardées) ; scénario
+- **Maquette cliquable** : `docs/maquette/Rendevo-0.6.2-apercu.html` (retirée du dépôt depuis) ; scénario
   « Rappels : la cloche et la fenêtre » en tête de « Comment tester » (un rappel de démonstration arrive peu après
   l'ouverture).
 
@@ -1527,6 +1527,11 @@ sudo PGTEST_HOST=localhost PGTEST_PORT=5433 PGTEST_SUPERUSER=postgres scripts/te
   transactions et la contrainte PostgreSQL ; ne les parallélisez pas.
 - `RESCO_ENV=test` utilise un hachage de mot de passe rapide et un courrier en mémoire (`locmem`) : aucun e-mail
   ne part. En `dev`, les e-mails sont écrits dans `var/mail/`.
+- En `RESCO_ENV=test`, la console n'affiche que les messages de niveau ERROR (seuil posé sur le gestionnaire
+  `console` dans `resco/settings.py`) : les avertissements de sécurité, refus CSRF et limites de débit provoqués
+  exprès par les tests ne se mêlent plus au résultat. Les journaux gardent leur niveau : un test vérifie un message
+  avec `assertLogs` (test garant : `core/tests/test_journal_des_tests.py`). `RESCO_LOG_LEVEL` règle toujours le
+  niveau de la racine, en test comme en production.
 - Les tests citent les identifiants d'exigences (`EF-xx`, `ENF-xx`) dans leurs noms ou docstrings : cherchez-les
   avec `grep -rn "EF-13" */tests`.
 - **Scénarios navigateur sans serveur** : `e2e/session.cjs` (avertissement avant la déconnexion), `e2e/antirobot.cjs`

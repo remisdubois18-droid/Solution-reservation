@@ -331,7 +331,7 @@ def series_moments(item, members, starts_at, ends_at, now):
             moment = (starts_at, ends_at)
         elif times_changed:
             shifted = series.series_moment(
-                member.starts_at, member.ends_at, days=days, start_time=start_l.time(), end_time=end_l.time(),
+                member.starts_at, days=days, start_time=start_l.time(), end_time=end_l.time(),
                 span_days=span,
             )
             if shifted is None or utc(shifted[1]) <= now:

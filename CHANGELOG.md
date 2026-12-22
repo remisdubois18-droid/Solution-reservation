@@ -22,6 +22,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > en base, qui s'arrête sans rien modifier si une donnée existante est invalide ; `core 0040`, colonne facultative).
 > Numéros provisoires : renumérotés à la réunion des chantiers.
 ## [Non publié]
+## [Non publié]
 
 ### Ajouté
 
@@ -111,6 +112,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   (`docs/developpeur/notes-par-version.md`) (COD-03). Fiche de correspondance des modules de sécurité avec Activités
   Seniors et règle « vérifier chaque correctif de sécurité dans les deux dépôts »
   (`docs/securite/correspondance-activites-seniors.md`) (COD-04).
+- Règle de complexité C901 de ruff, seuil 25, dans `pyproject.toml` : empêche qu'une fonction devienne plus
+  complexe que la plus complexe d'aujourd'hui (audit du 21/12/2026, COD-05, partie sans découpage).
 
 ### Modifié
 
@@ -175,6 +178,19 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   gardées (le script donne la date limite, mais la suppression est à faire à la main), alors que la page
   « Confidentialité » annonce leur effacement au bout de 35 jours au plus et que le registre (§8) dit que la
   désinstallation les efface. Une archive de 0.7.0-rc5 à 1.4.2 les supprime encore par défaut.
+- **Agenda sur ordinateur** : avec la hauteur « Normale », une semaine de rendez-vous ou de créneaux courts (moins de
+  25 minutes) n'est plus agrandie à la souris ; elle ne l'est plus qu'au doigt (écran tactile). Les rendez-vous
+  courts sont dessinés en version compacte (heure, statut et nom), leur détail dans la bulle au survol, au clic et au focus clavier. La
+  barre, la ligne des compteurs et les en-têtes des jours prennent moins de hauteur à la souris : la grille commence
+  plus haut et la semaine se lit à l'arrivée. Le choix s'appelle désormais « Normale, agrandie au doigt les semaines
+  de créneaux courts » (même valeur enregistrée) ; aides et guides professeur et gestionnaire mis à jour.
+- **Taille du texte de l'espace agents** : texte courant et tableaux à 15 px, boutons, onglets et menus à 14 px au
+  moins ; 12 à 13 px seulement pour le secondaire (étiquettes, compteurs, mentions). Les pages des familles ne
+  changent pas.
+- Tests (`RESCO_ENV=test`) : la console n'affiche plus que les messages ERROR, pour que les échecs ressortent du
+  résultat ; les journaux gardent leur niveau et restent vérifiables (audit, COD-08). Aucun effet en production.
+- Commentaires de l'agenda (`staff/views.py`) : le fonctionnement actuel au lieu de l'historique des versions
+  (audit, COD-06).
 
 ### Corrigé
 
@@ -212,6 +228,14 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   axe-core est trouvé comme tout module Node. Les dix scénarios passent en local.
 - Code : `core` n'importe plus aucun autre module (`erasure_queryset` déplacée dans `core/services/erasure.py`,
   toujours importable depuis `notifications.services`) ; un test le vérifie.
+- **Nom lu des cases de l'agenda** (lecteurs d'écran, commande vocale) : il commence par le texte visible de la
+  case, dans le même ordre, puis donne les précisions (statut complet, priorité, informations masquées, actions
+  possibles) ; plus d'`aria-label` qui remplaçait le texte visible. Même chose dans la vue Liste.
+- **Texte agrandi à 200 %** : l'en-tête passe à la ligne au lieu de déborder, le nom de l'agent n'est plus coupé ;
+  les cases de l'agenda s'allongent au lieu de rogner leur texte, le nom de l'élève passe à la ligne (plus de points
+  de suspension) ; la grille suit la taille du texte.
+- Menus « Ajouter ou modifier » et « Plus d'actions » : la liste s'aligne exactement sur le bord droit de son bouton
+  (un arrondi la décalait d'un demi-pixel).
 
 ### Sécurité
 
@@ -352,6 +376,15 @@ Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
   la DSI (`docs/exploitation/supervision.md`, §8.5 ; geste de la DSI). Durées de conservation sur le serveur
   inchangées, à fixer avec le DPO et le RSSI.
 
+### Supprimé
+
+- Maquettes et captures des versions 0.5.0 à 0.7.0-rc3 dans `docs/maquette/` (16 Mo, hors de l'archive
+  d'installation) : elles restent dans l'historique git. L'aperçu 0.2.1, origine des tracés d'icônes cités dans
+  `THIRD-PARTY-NOTICES.md`, est gardé (audit, COD-06).
+- Code mort : `accounts.directory.is_plaintext()` et `accounts.oidc.is_entra()`, qui ne servaient qu'aux tests, et
+  le paramètre inutilisé `occurrence_end` de `core.services.series.series_moment()` (audit, COD-09). Aucun
+  changement de comportement.
+
 ### Mise à jour
 
 - `core 0039` : la contrainte « jamais deux rendez-vous qui se chevauchent » laisse de côté les rendez-vous
@@ -381,32 +414,6 @@ Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
 - Migration `core 0039` (contraintes de contrôle, réversible) : si une donnée existante ne respecte pas une règle, la
   mise à jour s'arrête avant toute modification et indique les identifiants à corriger.
 - Migration `core 0040` (colonne facultative `school_closure`, réversible).
-
-### Modifié
-
-- **Agenda sur ordinateur** : avec la hauteur « Normale », une semaine de rendez-vous ou de créneaux courts (moins de
-  25 minutes) n'est plus agrandie à la souris ; elle ne l'est plus qu'au doigt (écran tactile). Les rendez-vous
-  courts sont dessinés en version compacte (heure, statut et nom), leur détail dans la bulle au survol, au clic et au focus clavier. La
-  barre, la ligne des compteurs et les en-têtes des jours prennent moins de hauteur à la souris : la grille commence
-  plus haut et la semaine se lit à l'arrivée. Le choix s'appelle désormais « Normale, agrandie au doigt les semaines
-  de créneaux courts » (même valeur enregistrée) ; aides et guides professeur et gestionnaire mis à jour.
-- **Taille du texte de l'espace agents** : texte courant et tableaux à 15 px, boutons, onglets et menus à 14 px au
-  moins ; 12 à 13 px seulement pour le secondaire (étiquettes, compteurs, mentions). Les pages des familles ne
-  changent pas.
-
-### Corrigé
-
-- **Nom lu des cases de l'agenda** (lecteurs d'écran, commande vocale) : il commence par le texte visible de la
-  case, dans le même ordre, puis donne les précisions (statut complet, priorité, informations masquées, actions
-  possibles) ; plus d'`aria-label` qui remplaçait le texte visible. Même chose dans la vue Liste.
-- **Texte agrandi à 200 %** : l'en-tête passe à la ligne au lieu de déborder, le nom de l'agent n'est plus coupé ;
-  les cases de l'agenda s'allongent au lieu de rogner leur texte, le nom de l'élève passe à la ligne (plus de points
-  de suspension) ; la grille suit la taille du texte.
-- Menus « Ajouter ou modifier » et « Plus d'actions » : la liste s'aligne exactement sur le bord droit de son bouton
-  (un arrondi la décalait d'un demi-pixel).
-
-### Mise à jour
-
 - Migration `core 0039` : libellé d'un choix seulement (aucune requête SQL), réversible. Partie A, étape A5.
 
 ## [1.4.2] - 2026-12-18

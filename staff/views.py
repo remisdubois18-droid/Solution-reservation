@@ -104,7 +104,8 @@ def agenda(request):
     single = None
     if not several:
         single = next((t for t in teachers if t.pk == teacher_id), None) if teacher_id else (teachers or [None])[0]
-    # Version 1.2.0 : il modifie quelque chose dans cet agenda (rendez-vous ou disponibilités), et ses disponibilités.
+    # Droits de l'agent sur l'agenda d'un seul professeur : modifier ses rendez-vous ou ses disponibilités
+    # (organizes), et régler ses disponibilités (availability).
     can_edit_single = single is not None and single.pk in snapshot.organizes
     can_plan_single = single is not None and single.pk in snapshot.availability
 
@@ -152,8 +153,8 @@ def agenda(request):
             monday,
             now,
             can_manage=can_plan_single,
-            # Tout agenda consulté : un clic sur un créneau libre ouvre la saisie d'un rendez-vous (version 0.7.0-rc3),
-            # sauf pour un profil en consultation seule (constat d'audit DRO-03).
+            # Tout agenda consulté : un clic sur un créneau libre ouvre la saisie d'un rendez-vous, sauf pour un profil
+            # en consultation seule (constat d'audit DRO-03).
             can_book=permissions.can_book(user),
             agenda_url=full_path,
             show_teacher=False,
