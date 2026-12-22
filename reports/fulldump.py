@@ -393,6 +393,8 @@ SETTINGS_FIELDS = [
     "controller_name",
     # Validité du lien personnel après le rendez-vous (audit RGP-15 ; vide : jusqu'à l'anonymisation).
     "personal_link_days",
+    # Délai minimal avant un rendez-vous réservé en ligne (audit MET-03).
+    "booking_min_notice_hours",
     "updated_at",
     # Ancien lien avec Outlook (abonnement d'agenda, invitations, nom de l'élève) : toujours false (RETIRED_SETTINGS).
     "outlook_feed_enabled",

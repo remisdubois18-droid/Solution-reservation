@@ -1276,10 +1276,11 @@ SETTINGS_SUBJECTS = (
         "reservation",
         "reglages",
         "Réservation et rappels",
-        "Jusqu'à quand les familles réservent et modifient, confirmation par e-mail, rappel avant le rendez-vous, "
-        "délai des créneaux prioritaires.",
+        "Jusqu'à quand les familles réservent et modifient, délai minimal avant un rendez-vous, confirmation par "
+        "e-mail, rappel avant le rendez-vous, délai des créneaux prioritaires.",
         [
             "booking_horizon_days",
+            "booking_min_notice_hours",
             "family_cutoff_hours",
             "max_active_bookings_per_email",
             # Confirmation par e-mail (désactivée par défaut) : le professeur n'est prévenu qu'à la confirmation.
@@ -1379,6 +1380,15 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         min_value=1,
         max_value=730,
         help_text="Indiquez jusqu'à combien de jours à l'avance une famille peut réserver (de 1 à 730).",
+    )
+    booking_min_notice_hours = forms.IntegerField(
+        label="Délai minimal avant un rendez-vous réservé en ligne (heures)",
+        min_value=0,
+        max_value=720,
+        help_text=(
+            "Une famille ne peut pas réserver en ligne un rendez-vous qui commence dans moins de N heures "
+            "(0\u00a0: aucun délai)."
+        ),
     )
     max_active_bookings_per_email = forms.IntegerField(
         label="Rendez-vous à venir par adresse e-mail",
@@ -1542,6 +1552,10 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
 
     # Explications longues, derrière « En savoir plus » (la phrase d'aide du champ dit seulement quoi faire).
     MORE_HELP = {
+        "booking_min_notice_hours": (
+            "Les créneaux trop proches ne sont plus proposés aux familles, ni sur le site public ni par leur lien "
+            "personnel (déplacement). Un agent peut toujours saisir un rendez-vous dans ce délai depuis l'agenda."
+        ),
         "contact_email": (
             "Proposée aux familles pour toute question, et quand elles ne peuvent pas réserver ou modifier leur "
             "rendez-vous en ligne (aucun professeur ou aucun créneau proposé, réservation refusée, délai dépassé)."
@@ -1650,6 +1664,7 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
             "contact_email",
             "contact_phone",
             "booking_horizon_days",
+            "booking_min_notice_hours",
             "max_active_bookings_per_email",
             "family_cutoff_hours",
             "reminder_hours",

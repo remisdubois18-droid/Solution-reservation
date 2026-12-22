@@ -1359,6 +1359,13 @@ class SiteSettings(models.Model):
     family_cutoff_hours = models.PositiveSmallIntegerField(
         "délai limite de modification par la famille (heures)", default=0, validators=[MaxValueValidator(720)]
     )
+    # Audit MET-03 : délai minimal entre la réservation en ligne et le début du rendez-vous. 0 (défaut) : aucun délai,
+    # comportement d'avant ce réglage. Familles seulement (core.services.availability.free_slots_by_day, family=True).
+    booking_min_notice_hours = models.PositiveSmallIntegerField(
+        "délai minimal avant un rendez-vous réservé en ligne (heures)",
+        default=0,
+        validators=[MaxValueValidator(720)],
+    )
     max_active_bookings_per_email = models.PositiveSmallIntegerField(
         "rendez-vous à venir par e-mail (0 = sans limite)", default=0
     )

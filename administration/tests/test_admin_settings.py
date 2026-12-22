@@ -35,6 +35,7 @@ def settings_data(**overrides):
         "booking_horizon_days": "90",
         "max_active_bookings_per_email": "0",
         "family_cutoff_hours": "24",
+        "booking_min_notice_hours": "0",
         "reminder_hours": "48",
         "retention_months": "12",
         "log_retention_months": "12",
@@ -161,6 +162,7 @@ class SettingsPageTests(AdminTestCase):
             "booking_horizon_days": ["0", "731", "-1", "abc", ""],
             "max_active_bookings_per_email": ["-1", "51"],
             "family_cutoff_hours": ["-1", "721"],
+            "booking_min_notice_hours": ["-1", "721", ""],
             "reminder_hours": ["-1", "337"],
             "retention_months": ["0", "121"],
             "log_retention_months": ["0", "61"],
@@ -178,6 +180,7 @@ class SettingsPageTests(AdminTestCase):
             booking_horizon_days="1",
             max_active_bookings_per_email="50",
             family_cutoff_hours="720",
+            booking_min_notice_hours="720",
             reminder_hours="336",
             retention_months="120",
             log_retention_months="60",
@@ -189,6 +192,7 @@ class SettingsPageTests(AdminTestCase):
             (site.booking_horizon_days, site.max_active_bookings_per_email, site.family_cutoff_hours),
             (1, 50, 720),
         )
+        self.assertEqual(site.booking_min_notice_hours, 720)
         self.assertEqual((site.reminder_hours, site.retention_months, site.log_retention_months), (336, 120, 60))
 
     def test_champs_obligatoires_et_formats(self):

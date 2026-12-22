@@ -184,6 +184,8 @@ def _subject_now(key, site):
     """Valeurs actuelles d'un sujet, en une ligne (liste des sujets)."""
     if key == "reservation":
         parts = [f"Réservation jusqu'à {site.booking_horizon_days}\u00a0jours à l'avance"]
+        if site.booking_min_notice_hours:
+            parts.append(f"au moins {_hours(site.booking_min_notice_hours)} avant le rendez-vous")
         parts.append(f"rappel {_hours(site.reminder_hours)} avant" if site.reminder_hours else "aucun rappel")
         confirmation = site.require_email_confirmation
         parts.append("confirmation par e-mail exigée" if confirmation else "sans confirmation par e-mail")

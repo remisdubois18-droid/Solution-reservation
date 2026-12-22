@@ -371,6 +371,35 @@ def superseded(email):
     return newer.filter(pk__gt=email.pk).exists()
 
 
+def superseded_among(email, siblings):
+    """Même règle que superseded, sans requête : `siblings` sont les messages du même rendez-vous déjà lus (page
+    « E-mails » de l'administration, audit MET-06 ; notifications.services.SkipContext). Comparaisons identiques à
+    _same_recipient : adresse sans tenir compte des majuscules (UPPER, comme iexact), clé lue comme dans la base."""
+    if email.booking_id is None:
+        return False
+    if email.kind == TEACHER_EVENT_KIND:
+        address = email.to_address.upper()
+        match = re.fullmatch(r"teacher:[a-z_]+:\d+:(\d+):v\d+", email.dedupe_key)
+        key = re.compile(rf"teacher:[a-z_]+:{email.booking_id}:({match.group(1)}:)?v[0-9]+") if match else None
+
+        def same(other):
+            return (
+                other.kind == TEACHER_EVENT_KIND
+                and other.to_address.upper() == address
+                and (key is None or key.fullmatch(other.dedupe_key or "") is not None)
+            )
+
+    else:
+        kinds = superseding_kinds(email.kind)
+        if not kinds:
+            return False
+
+        def same(other):
+            return other.kind in kinds
+
+    return any(other.booking_id == email.booking_id and other.pk > email.pk and same(other) for other in siblings)
+
+
 # ---------------------------------------------------------------------------
 # Notifications aux professeurs (EF-17)
 # ---------------------------------------------------------------------------
@@ -437,6 +466,16 @@ def teacher_has_left(teacher, deactivating=None):
         )
     ]
     return bool(states) and not any(states)
+
+
+def teachers_who_left(teacher_ids):
+    """Identifiants, parmi `teacher_ids`, des professeurs partis (même règle que teacher_has_left), en une requête."""
+    states = {}
+    for teacher_id, active in StaffUser.objects.filter(
+        teacher_id__in=list(teacher_ids), role=StaffUser.Role.PROFESSOR
+    ).values_list("teacher_id", "is_active"):
+        states[teacher_id] = states.get(teacher_id, False) or active
+    return {teacher_id for teacher_id, any_active in states.items() if not any_active}
 
 
 def teacher_address(teacher, site=None):

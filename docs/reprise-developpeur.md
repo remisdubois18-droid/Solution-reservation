@@ -1624,7 +1624,10 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
 - **Réglages de la page « Paramètres »** (`SiteSettings`) : tout nouveau réglage va aussi dans
   `reports/fulldump.SETTINGS_FIELDS` (export complet ; `core/tests/test_integration_efg.py` le vérifie). Derniers
   ajoutés : `notification_domains`, `dpo_contact`, `accessibility_*` (déclaration d'accessibilité),
-  `blocklist_retention_months`, `personal_link_days`. Les `outlook_*` (lien avec Outlook, retiré) y restent avec une valeur neutre
+  `blocklist_retention_months`, `personal_link_days`, `booking_min_notice_hours` (délai minimal avant un rendez-vous
+  réservé en ligne : tout calcul de créneaux montrés à une famille passe `family=True` à
+  `availability.free_slots_by_day` / `find_slot`, jamais pour un agent). Les `outlook_*` (lien avec Outlook, retiré) y
+  restent avec une valeur neutre
   (`fulldump.RETIRED_SETTINGS`), sans être dans aucun sujet des Réglages.
 
 **Migrations qui changent des droits** (audit RGP-09)

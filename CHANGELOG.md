@@ -23,6 +23,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > Numéros provisoires : renumérotés à la réunion des chantiers.
 ## [Non publié]
 ## [Non publié]
+## [Non publié]
 
 ### Ajouté
 
@@ -114,6 +115,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   (`docs/securite/correspondance-activites-seniors.md`) (COD-04).
 - Règle de complexité C901 de ruff, seuil 25, dans `pyproject.toml` : empêche qu'une fonction devienne plus
   complexe que la plus complexe d'aujourd'hui (audit du 21/12/2026, COD-05, partie sans découpage).
+- Réglage « Délai minimal avant un rendez-vous réservé en ligne (heures) » dans Réglages → Réservation et rappels
+  (audit MET-03). **0 par défaut : aucun délai, comportement inchangé.** Au-delà, les créneaux qui commencent dans
+  moins de ce délai ne sont plus proposés aux familles (site public, déplacement et nouveau créneau par le lien
+  personnel), et une réservation ou un déplacement envoyés quand même sur un tel créneau sont refusés. Un agent n'y
+  est pas soumis. Guide administrateur et guide de configuration à jour.
 
 ### Modifié
 
@@ -191,6 +197,11 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   résultat ; les journaux gardent leur niveau et restent vérifiables (audit, COD-08). Aucun effet en production.
 - Commentaires de l'agenda (`staff/views.py`) : le fonctionnement actuel au lieu de l'historique des versions
   (audit, COD-06).
+- Moins de requêtes répétées (audit MET-06) : la page « E-mails » lit une fois pour toute la page ce qui dit si un
+  message ne partira plus (professeur destinataire, départ, domaines, messages plus récents) ; le rapport
+  « Remplissage » lit horaires, ouvertures et fermetures, rendez-vous de tous les professeurs en trois requêtes ;
+  la liste des inscrits de « Demandes des familles » est regroupée par la base (une ligne par famille et par élève)
+  au lieu de lire chaque rendez-vous. Mêmes résultats affichés.
 
 ### Corrigé
 
@@ -415,6 +426,8 @@ Corrections de l'audit du 21/12/2026, chantier 11 (durcissement du serveur).
   mise à jour s'arrête avant toute modification et indique les identifiants à corriger.
 - Migration `core 0040` (colonne facultative `school_closure`, réversible).
 - Migration `core 0039` : libellé d'un choix seulement (aucune requête SQL), réversible. Partie A, étape A5.
+- **Une migration, réversible** (`core 0039_delai_minimal_reservation_en_ligne`) : une colonne ajoutée aux réglages,
+  0 par défaut.
 
 ## [1.4.2] - 2026-12-18
 

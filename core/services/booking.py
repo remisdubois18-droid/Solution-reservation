@@ -422,7 +422,15 @@ def create_booking(
                 raise SlotUnavailable("Ce professeur ne propose plus de rendez-vous en ligne.")
             by_staff = actor.type == BookingEvent.ActorType.STAFF
             slot = availability.find_slot(
-                teacher, starts_at, now=now, settings=settings, include_replaceable=True, include_personal=by_staff
+                teacher,
+                starts_at,
+                now=now,
+                settings=settings,
+                include_replaceable=True,
+                include_personal=by_staff,
+                # Délai minimal avant le rendez-vous (audit MET-03) : réservation EN LIGNE seulement (une famille, y
+                # compris par son lien personnel) ; une saisie d'un agent n'y est pas soumise.
+                family=actor.type == BookingEvent.ActorType.FAMILY,
             )
             if slot is None:
                 raise SlotUnavailable()
@@ -579,6 +587,7 @@ def move_booking(
                 enforce_horizon=by_family,
                 include_replaceable=True,
                 include_personal=not by_family,
+                family=by_family,
             )
             if slot is None:
                 raise SlotUnavailable()

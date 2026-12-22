@@ -63,7 +63,7 @@ REBOOKED_ELSEWHERE_MESSAGE = (
     "Vous avez déjà réservé de nouveau (référence {reference}). Pour consulter ce rendez-vous, utilisez le lien reçu "
     "dans son e-mail de confirmation, ou contactez le conservatoire."
 )
-REBOOK_TAKEN_MESSAGE = "Ce créneau vient d'être pris. Choisissez un autre créneau."
+REBOOK_TAKEN_MESSAGE = "Ce créneau n'est plus disponible. Choisissez un autre créneau."
 # Demande prioritaire confirmée trop tard (date limite de remplacement passée, autre élève prioritaire arrivé avant).
 CLAIM_FAILED_MESSAGE = (
     "Ce créneau n'est plus disponible\u00a0: il ne peut plus être remplacé. Votre demande est annulée\u00a0; "
@@ -83,7 +83,7 @@ def rebook_slot(booking, now):
     if not teacher.active or booking.starts_at <= now:
         return None
     return availability.find_slot(
-        teacher, booking.starts_at, now=now, include_replaceable=booking.priority_answer == "yes"
+        teacher, booking.starts_at, now=now, include_replaceable=booking.priority_answer == "yes", family=True
     )
 
 
