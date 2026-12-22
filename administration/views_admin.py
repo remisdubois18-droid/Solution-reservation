@@ -489,7 +489,7 @@ def task_groups(request):
             [
                 Task(
                     label,
-                    reverse("administration:guide", kwargs={"name": name}),
+                    reverse("staff:guide", kwargs={"name": name}),
                     GUIDE_HINTS[name],
                 )
                 for name, (_filename, label) in views_guides.GUIDES.items()

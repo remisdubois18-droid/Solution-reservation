@@ -307,9 +307,10 @@ class AgendaAccessMiddleware:
 
     # Ce qui reste ouvert : ses rappels (cloche de l'en-tête) et les feuilles de style communes.
     # « Personnaliser mon agenda » (menu « Mon compte ») règle aussi le son des rappels.
+    # L'aide (menu « Mon compte » → « Aide », chantier 20) : chaque profil lit au moins son guide.
     ALLOWED = {
         "agenda_reminders", "my_reminders", "reminder_action", "agenda_display", "agenda_display_reset",
-        "agenda_display_css", "agenda_tints_css",
+        "agenda_display_css", "agenda_tints_css", "help", "guide",
     }
     TO_ADMINISTRATION = {"home", "agenda"}
 

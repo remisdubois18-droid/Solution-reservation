@@ -59,6 +59,14 @@ PYTHON_PACKAGES = (
         "Giovanni Cannata et contributeurs",
     ),
     Component("pyasn1", "0.6.5", "dépendance de ldap3", "BSD-2-Clause", "Ilya Etingof"),
+    Component(
+        "markdown-it-py", "4.4.0", "affichage des guides d'utilisation dans l'aide", "MIT",
+        "ExecutableBookProject ; markdown-it : Vitaly Puzrin, Alex Kocharin",
+    ),
+    Component(
+        "mdurl", "0.1.2", "dépendance de markdown-it-py", "MIT",
+        "Vitaly Puzrin, Alex Kocharin, Taneli Hukkinen ; Joyent, Inc. et contributeurs de node.js",
+    ),
 )
 
 # Composants inclus à l'intérieur des roues ci-dessus ou repris dans le code (THIRD-PARTY-NOTICES.md §3, §6, §7.3

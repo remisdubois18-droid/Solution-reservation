@@ -23,6 +23,10 @@ def guide_url(name):
     return reverse("administration:guide", kwargs={"name": name})
 
 
+def help_url(name):
+    return reverse("staff:guide", kwargs={"name": name})
+
+
 def text_of(response):
     return html.unescape(response.content.decode())
 
@@ -289,18 +293,24 @@ class JournalTests(AdminTestCase):
 
 class GuidesTests(AdminTestCase):
     def test_guides_lisibles_depuis_que_voulez_vous_faire(self):
+        # Chantier 20 (UTI-01) : les tâches du groupe « Aide » mènent aux guides en page lisible (staff/aide.py).
         page = text_of(self.client.get(url("tasks")))
         self.assertIn("Aide", page)
         for name in ("administrateur", "gestionnaire", "professeur", "famille"):
             with self.subTest(guide=name):
-                self.assertIn(guide_url(name), page)
-                response = self.client.get(guide_url(name))
+                self.assertIn(help_url(name), page)
+                response = self.client.get(help_url(name))
                 self.assertEqual(response.status_code, 200)
-                self.assertEqual(response["Content-Type"], "text/plain; charset=utf-8")
-                self.assertTrue(response.content.decode().startswith("# "))
+                self.assertEqual(response["Content-Type"], "text/html; charset=utf-8")
+                self.assertIn('class="guide-body prose"', response.content.decode())
+
+    def test_ancienne_adresse_renvoie_vers_l_aide(self):
+        for name in ("administrateur", "famille"):
+            with self.subTest(guide=name):
+                self.assertRedirects(self.client.get(guide_url(name)), help_url(name))
 
     def test_guide_de_l_administrateur_explique_les_textes_du_site(self):
-        content = self.client.get(guide_url("administrateur")).content.decode()
+        content = text_of(self.client.get(help_url("administrateur")))
         self.assertIn("Textes du site", content)
         self.assertIn("Modifier les textes du site", content)
         self.assertNotIn("resco-manage textes", content)
@@ -308,6 +318,8 @@ class GuidesTests(AdminTestCase):
     def test_guide_inconnu_et_autres_roles(self):
         self.assertEqual(self.client.get("/gestion/administration/guides/..%2Fsettings").status_code, 404)
         self.assertEqual(self.client.get(guide_url("inconnu")).status_code, 404)
-        # Version 1.4.0 : les guides se lisent dès qu'on entre dans l'administration ; pas le professeur.
+        # Le guide de l'administrateur reste réservé à qui entre dans l'administration ; pas le professeur (404,
+        # comme un guide inconnu). Les autres guides lui sont ouverts depuis « Mon compte » → « Aide ».
         professor = login(Client(), make_user(role=Role.PROFESSOR, teacher=make_teacher("Guide")))
-        self.assertEqual(professor.get(guide_url("administrateur")).status_code, 403)
+        self.assertEqual(professor.get(guide_url("administrateur"), follow=True).status_code, 404)
+        self.assertEqual(professor.get(help_url("professeur")).status_code, 200)

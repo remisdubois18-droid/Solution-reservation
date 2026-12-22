@@ -4,6 +4,21 @@
 > complète le [guide du professeur](guide-professeur.md), dont les écrans sont les mêmes : lisez-le d'abord. Ici, les
 > différences et les tâches propres au gestionnaire.
 
+## L'essentiel en une page
+
+- **Les écrans sont ceux du professeur** (connexion, agenda, rendez-vous) : lisez d'abord le guide du professeur.
+- **Vos agendas** sont ceux que l'administrateur vous a confiés (« Tous les agendas » ou « Ces agendas seulement ») :
+  vous ne voyez et ne gérez rien en dehors.
+- **Les coordonnées des familles** sont un droit distinct : « Accès restreint » est normal si vous ne l'avez pas.
+- **Suivre l'activité** : **Agenda** (un professeur ou « Tous les professeurs ») et **Réservations** (période,
+  professeur, statut, recherche d'un élève).
+- **Prendre un rendez-vous pour une famille** : **« Nouveau rendez-vous »**, le professeur, un créneau libre, l'élève.
+- **Absence d'un professeur** : **Disponibilités** du professeur → **« Fermer une période »**, puis prévenir les
+  familles (« Absence d'un professeur : fermer et prévenir les familles »).
+- **Réservations parasites** : **Réservations → « Annulation en masse »** plutôt qu'une annulation une par une.
+- **Administration** : professeurs, comptes (ceux d'administrateur et de DPO en consultation seule), e-mails et
+  réglages. « Consultation seule » : votre profil permet de voir la page, pas de la modifier.
+
 ## Ce qui change par rapport à un professeur
 
 | | Professeur | Gestionnaire |

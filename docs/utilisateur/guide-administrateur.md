@@ -3,10 +3,26 @@
 > Pour le **responsable fonctionnel** de l'application (titulaire du profil Administrateur). Il explique comment mettre
 > le service en route, puis le faire vivre. Aucune compétence technique n'est nécessaire ; les opérations sur le
 > serveur sont l'affaire de la DSI ([guides d'exploitation](../exploitation/installation.md)).
-> La connexion des agents par l'**annuaire de la collectivité** (facultative, mise en service par la DSI) est
-> expliquée au [§2.6](#26-les-comptes-reliés-à-lannuaire-de-la-collectivité-facultatif).
-> Ce guide se lit aussi dans l'administration : **Que voulez-vous faire ?** → **Aide**, avec ceux des gestionnaires,
-> des professeurs et des familles (à leur transmettre).
+> La connexion des agents par l'**annuaire de la collectivité** (facultative, mise en service par la DSI) est <!-- connexion:annuaire -->
+> expliquée au [§2.6](#26-les-comptes-reliés-à-lannuaire-de-la-collectivité-facultatif). <!-- connexion:annuaire -->
+> Ce guide se lit aussi dans l'application : menu **Mon compte** → **Aide** (ou, dans l'administration, **Que
+> voulez-vous faire ?** → **Aide**), avec ceux des gestionnaires, des professeurs et des familles (à leur transmettre).
+
+## L'essentiel en une page
+
+- **Votre rôle** : vous avez tous les droits sur une application qui contient des données de mineurs. Ne partagez
+  jamais votre compte, accordez le strict nécessaire, désactivez sans attendre le compte d'une personne qui part.
+- **Mise en route**, dans cet ordre (§1) : vous connecter et activer la double authentification, faire les réglages du
+  site, relire la liste des instruments, ajouter les professeurs, saisir leurs disponibilités, créer les comptes des
+  agents, placer la réservation sur le site de la ville, faire un essai complet.
+- **Les onglets de l'administration** : **À traiter** (la page d'arrivée : seulement ce qui demande une action),
+  **Que voulez-vous faire ?**, **Professeurs**, **Comptes**, **E-mails**, **Réglages**, **Données et sécurité**.
+- **Les comptes** : un profil par agent (§2.1) ; renvoyer une invitation, débloquer, réinitialiser le mot de passe ou
+  la double authentification depuis la fiche du compte (§2.4). Créez dès le départ un second compte administrateur.
+- **Suivre** : les e-mails envoyés (§3), le journal de sécurité (§4), les réservations parasites (§4 bis).
+- **Données personnelles** : demandes des familles, fiche d'un inscrit, journal des consultations (§7).
+- **Vos tâches régulières** (chaque semaine, chaque mois, chaque trimestre, chaque année) : §8.
+- **Au moindre doute**, prévenez la DSI, le RSSI et le délégué à la protection des données.
 
 ## Votre rôle
 
@@ -236,11 +252,13 @@ commencer par là. Quatre groupes de champs.
   rendez-vous. Si la DSI a mis en service la connexion par l'annuaire ou par le compte Microsoft, choisissez aussi le
   **« Mode de connexion »**, comme pour « Créer un compte » (§2.3 et §2.6) :
   - **Compte local** : le professeur reçoit une **invitation** pour choisir son mot de passe ;
+  <!-- connexion:annuaire -->
   - **Annuaire de la collectivité** : laissez **« Adresse dans l'annuaire »** vide si c'est l'adresse e-mail saisie
     au-dessus. L'application cherche le professeur dans l'annuaire ; le message de confirmation donne le nom de
     l'entrée trouvée (**vérifiez que c'est bien lui**). Il reçoit un **e-mail d'activation** : il y saisit le mot de
     passe de sa session, puis active sa double authentification ;
-  - **Compte Microsoft de la collectivité** : saisissez son « ID d'objet » (§2.7). Il reçoit un e-mail d'activation.
+  <!-- /connexion:annuaire -->
+  - **Compte Microsoft de la collectivité** : saisissez son « ID d'objet » (§2.7). Il reçoit un e-mail d'activation. <!-- connexion:microsoft -->
 
   Sans annuaire ni Microsoft, le compte est un compte local, avec une invitation. **La personne a déjà un compte** (même
   adresse e-mail, par exemple un administrateur qui enseigne aussi) : la page le dit, avec le nom et le profil du
@@ -636,6 +654,7 @@ qui ne serviront plus peuvent être supprimés (§2.4 bis). Notez la date de la 
 Si des comptes sont reliés à l'annuaire de la collectivité, ajoutez à cette revue la **revue des départs** et
 l'**exercice du compte de secours** (§2.6).
 
+<!-- connexion:annuaire -->
 ### 2.6 Les comptes reliés à l'annuaire de la collectivité (facultatif)
 
 Cette partie ne vous concerne que si la DSI a mis en service la connexion par l'annuaire (LDAP / Active Directory).
@@ -904,6 +923,8 @@ Liste complète des motifs : [annuaire-ldap.md, §14](../exploitation/annuaire-l
 
 Autres cas, côté serveur : [annuaire-ldap.md, §15](../exploitation/annuaire-ldap.md#15-dépannage).
 
+<!-- /connexion:annuaire -->
+<!-- connexion:microsoft -->
 ### 2.7 Les comptes reliés au compte Microsoft de la collectivité (facultatif)
 
 Cette partie ne vous concerne que si la DSI a mis en service la connexion par le compte Microsoft (Microsoft
@@ -979,6 +1000,7 @@ lance `resco-manage oidc_check --comptes`, qui liste les comptes Microsoft sans 
 | « Activation avec un autre compte Microsoft » | La personne s'est connectée avec un compte qui n'est pas celui relié (poste partagé, erreur d'ID d'objet). |
 | « Compte relié à un autre compte Microsoft » | Un administrateur a changé l'identifiant relié. |
 
+<!-- /connexion:microsoft -->
 ## 3. Suivre les e-mails
 
 Administration → **E-mails**. Les e-mails attendent leur tour avant de partir : une panne du relais d'envoi **ne fait

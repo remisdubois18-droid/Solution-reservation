@@ -3,6 +3,27 @@
 > Pour les professeurs du conservatoire qui gèrent leur agenda de rendez-vous.
 > Phrases courtes, pas à pas. Si un mot vous échappe, demandez à l'administrateur de l'application.
 
+## L'essentiel en une page
+
+- **Se connecter** : ouvrez **[adresse du site]/gestion/**, saisissez votre e-mail et votre mot de passe, puis le
+  **code à six chiffres** de votre application d'authentification (§2). Téléphone indisponible : « Utiliser un code de
+  secours » (§2.6).
+- **L'agenda** est la page d'accueil : « Semaine » ou « Liste », « Aujourd'hui », **« Nouveau rendez-vous »**,
+  **« Ajouter ou modifier »** et **« Plus d'actions »** (§3).
+- **Un rendez-vous** : cliquez dessus pour l'ouvrir (§4). Pour vos rendez-vous : **« Modifier »**, **« Déplacer »**,
+  **« Annuler le rendez-vous »** (motif obligatoire ; l'annulation est définitive), puis **« Honoré »** ou **« Absent »**
+  une fois le rendez-vous commencé (§5).
+- **Une famille téléphone** : **« Nouveau rendez-vous »**, choisissez le professeur, un créneau libre, puis renseignez
+  l'élève (§6).
+- **Vos disponibilités** : menu **« Disponibilités »** : horaires habituels, créneaux ponctuels et prioritaires,
+  « Fermer une période », durée d'un rendez-vous (§8).
+- **Vos e-mails** : menu **« Mes notifications »** : un e-mail à chaque rendez-vous pris, déplacé ou annulé, un
+  récapitulatif quotidien, ou les deux (§9).
+- **Menu « Mon compte »** (en haut à droite) : codes de secours, changer de téléphone, sessions ouvertes, affichage de
+  l'agenda, et cette aide.
+- **Sécurité** : ne partagez jamais votre mot de passe ni vos codes ; déconnectez-vous en partant ; au moindre doute,
+  prévenez l'administrateur (§11).
+
 ## Ce que vous pouvez faire
 
 - Consulter **votre agenda**, et ceux de vos collègues si l'administrateur vous les a ouverts (en **lecture
@@ -32,11 +53,13 @@ recevez vous dit laquelle :
 | Vous recevez l'e-mail… | Vous avez… | Lisez |
 |---|---|---|
 | « Votre accès à l'espace agents », qui commence par « Un compte a été créé pour vous » | un **compte local** : vous choisissez un mot de passe propre à l'espace agents | §1.1 |
-| « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à l'annuaire de la collectivité » | un **compte de l'annuaire** : vous utilisez le **mot de passe de votre session**, celui qui ouvre votre ordinateur de travail de la collectivité | §1.2 |
-| « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à votre compte Microsoft de la collectivité » | un **compte Microsoft** : vous vous connectez sur la page de Microsoft, comme pour votre messagerie professionnelle | §1.3 |
+| « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à l'annuaire de la collectivité » | un **compte de l'annuaire** : vous utilisez le **mot de passe de votre session**, celui qui ouvre votre ordinateur de travail de la collectivité | §1.2 | <!-- connexion:annuaire -->
+| « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à votre compte Microsoft de la collectivité » | un **compte Microsoft** : vous vous connectez sur la page de Microsoft, comme pour votre messagerie professionnelle | §1.3 | <!-- connexion:microsoft -->
 
+<!-- connexion:annuaire -->
 La plupart des professeurs ont un compte local. Le compte de l'annuaire n'existe que si la DSI a mis ce service en
 route. Il convient aux personnes qui ouvrent souvent une session sur un ordinateur de la collectivité.
+<!-- /connexion:annuaire -->
 
 ### 1.1 Compte local
 
@@ -57,6 +80,7 @@ route. Il convient aux personnes qui ouvrent souvent une session sur un ordinate
    ne seront plus jamais affichés. Le bouton **« Imprimer les codes »** n'imprime que les codes (aucune donnée des
    élèves). Cliquez ensuite sur **« J'ai noté mes codes, continuer »**.
 
+<!-- connexion:annuaire -->
 ### 1.2 Compte de l'annuaire de la collectivité
 
 1. Vous recevez l'e-mail **« Activez votre accès à l'espace agents »**. Ouvrez le lien qu'il contient. Il est valable
@@ -88,6 +112,8 @@ l'annuaire ». Votre application d'authentification reste la même : connectez-v
 connexion habituelle, avec le mot de passe de votre session (§2.2). Si votre double authentification n'était pas encore activée, vous recevez à la
 place l'e-mail d'activation : suivez le §1.2.
 
+<!-- /connexion:annuaire -->
+<!-- connexion:microsoft -->
 ### 1.3 Compte Microsoft de la collectivité
 
 1. Vous recevez l'e-mail **« Activez votre accès à l'espace agents »**. Ouvrez le lien qu'il contient (valable trois
@@ -105,6 +131,7 @@ s'affiche ? Vous vous êtes connecté(e) avec un autre compte (celui d'un collè
 personnel). Cliquez de nouveau sur « Continuer avec Microsoft » et choisissez votre propre compte ; si cela continue,
 prévenez l'administrateur.
 
+<!-- /connexion:microsoft -->
 La double authentification est **obligatoire** pour tous : sans elle, aucun accès. Elle protège les données des élèves,
 même si votre mot de passe était découvert.
 
@@ -151,6 +178,7 @@ sur la page et votre saisie est remise dans le formulaire (vérifiez-la, puis en
   **« M'envoyer le lien d'activation »**.
 - **Changer votre mot de passe** : menu **« Mon compte »** en haut à droite, puis « Modifier mon mot de passe ».
 
+<!-- connexion:annuaire -->
 ### 2.2 Avec un compte de l'annuaire
 
 Il n'y a qu'**une seule page de connexion** pour tous les agents : la page « Connexion au conservatoire ».
@@ -205,6 +233,7 @@ votre session et, dans le champ « Code de double authentification », un de vos
 Demandez à l'administrateur de réinitialiser votre double authentification. Vous recevez aussitôt un e-mail
 d'activation : suivez le §1.2 (mot de passe de votre session, puis nouveau code QR).
 
+<!-- /connexion:annuaire -->
 ### 2.6 Les codes de secours
 
 Les codes de secours vous permettent de vous connecter **sans votre téléphone** (oublié, en panne, perdu). Vous en
@@ -238,6 +267,7 @@ réseau. « Cette session » désigne l'appareil que vous utilisez.
 - **Une session que vous ne reconnaissez pas ?** Fermez-la, changez votre mot de passe (compte local) et prévenez
   l'administrateur.
 
+<!-- connexion:microsoft -->
 ### 2.7 Avec un compte Microsoft : la page « Connexion avec le compte Microsoft »
 
 1. Sur la page de connexion, cliquez sur le lien **« Connexion avec le compte Microsoft »**.
@@ -261,6 +291,7 @@ connectez-vous si besoin avec un code de secours (§2.6), puis prévenez l'admin
 authentification ; vous recevez alors un nouvel e-mail d'activation (§1.3). **Sur un poste partagé**, déconnectez-vous de l'espace agents **et** de votre compte Microsoft
 (messagerie, Teams) avant de partir.
 
+<!-- /connexion:microsoft -->
 ## 3. L'agenda
 
 L'agenda est la page d'accueil. Les heures sont celles de Paris.
@@ -896,9 +927,11 @@ Les chiffres sont limités à vos agendas. **Aucun nom d'élève ni coordonnée*
 ## 11. Bonnes pratiques de sécurité
 
 - Ne partagez jamais votre mot de passe ni vos codes à six chiffres. L'administrateur ne vous les demandera pas.
+<!-- connexion:annuaire -->
 - **Compte de l'annuaire** : le mot de passe de votre session ouvre aussi votre ordinateur de travail, et souvent votre
   messagerie. Ne le saisissez que sur la page de connexion, à l'adresse habituelle de l'espace agents.
   L'espace agents ne l'enregistre jamais. Personne ne vous le demandera par e-mail ni par téléphone.
+<!-- /connexion:annuaire -->
 - Verrouillez votre ordinateur et **déconnectez-vous** en partant. Après une période sans activité, l'espace agents
   vous déconnecte de lui-même.
 - Gardez vos **codes de secours** comme une clé : à part du téléphone, jamais dans un e-mail.
