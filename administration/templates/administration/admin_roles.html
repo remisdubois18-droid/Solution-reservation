@@ -2,7 +2,8 @@
 {% comment %}
 « Profils » (views_roles.roles_page, version 1.2.0 ; version 1.4.0 : en lecture pour qui voit les comptes, actions
 pour l'administrateur seulement) : un tableau, une colonne par profil, une ligne par réglage ; puis
-ce que veut dire chaque choix, et ce qui ne dépend pas d'un profil. Les textes viennent de administration/roles.py
+ce que veut dire chaque choix, et ce qui ne dépend pas d'un profil. Le cadre du tableau porte son propre nom (sa
+légende), distinct de celui de la section : deux régions du même nom ne se distinguent pas au lecteur d'écran. Les textes viennent de administration/roles.py
 (aussi repris dans le guide de l'administrateur). La page décrit les règles ; chaque page de l'application les
 revérifie elle-même.
 {% endcomment %}
@@ -19,9 +20,9 @@ revérifie elle-même.
           <p>Seul un administrateur crée ou modifie un profil.</p>
         {% endif %}
       </div>
-      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="profiles-title">
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="profiles-table-caption">
         <table class="roles-table">
-          <caption class="sr-only">Réglages de chaque profil</caption>
+          <caption class="sr-only" id="profiles-table-caption">Réglages de chaque profil</caption>
           <colgroup><col class="roles-col-action">{% for profile in profiles %}<col class="roles-col-role">{% endfor %}</colgroup>
           <thead>
             <tr>
@@ -43,7 +44,7 @@ revérifie elle-même.
             {% if access.is_admin %}<tr>
               <th scope="row">Actions</th>
               {% for profile in profiles %}
-                <td>
+                <td class="roles-actions">
                   <a href="{% url 'administration:profile_edit' code=profile.code %}">Modifier<span class="sr-only"> le profil {{ profile.name }}</span></a><br>
                   <a href="{% url 'administration:profile_create' %}?depuis={{ profile.code }}">Copier<span class="sr-only"> le profil {{ profile.name }}</span></a>{% if preview_enabled and not profile.is_admin %}<br>
                   <form method="post" action="{% url 'administration:preview_start' %}" class="inline-form">{% csrf_token %}<input type="hidden" name="profil" value="{{ profile.code }}"><input type="hidden" name="next" value="{% url 'administration:roles' %}"><button class="text-button" type="submit">Voir comme<span class="sr-only"> le profil {{ profile.name }}</span></button></form>{% endif %}

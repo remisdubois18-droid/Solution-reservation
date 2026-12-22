@@ -5,17 +5,15 @@ un fond presque blanc (1,05:1). Ce test rend les vraies pages (réservation en l
 mon rendez-vous » du lien personnel) avec un jour mixte choisi, un jour seulement « Déjà réservé » et des jours sans
 créneau, puis les fait mesurer par e2e/calendrier.cjs (Chromium piloté par Playwright, sans serveur) : états normal,
 survolé, choisi, choisi et survolé, focus clavier, après un appui au doigt, sans créneau ; ordinateur, téléphone et
-tablette. Il est ignoré si Node, Playwright ou Chromium manquent (les tests Django n'en dépendent pas).
+tablette. Il est ignoré si Node, Playwright ou Chromium manquent (les tests Django n'en dépendent pas),
+sauf avec RESCO_NAVIGATEUR_REQUIS=1 qui fait alors échouer le test (core/tests/navigateur.py).
 """
 
 import datetime as dt
-import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 from unittest import mock
 
-from django.conf import settings
 from django.test import Client
 from django.urls import reverse
 
@@ -23,10 +21,9 @@ from core import timeutils
 from core.models import AvailabilityException
 from core.services import tokens
 from core.services.booking import StudentInput, create_booking
+from core.tests import navigateur
 from core.tests.factories import make_booking
 from public.tests.helpers import PublicTestCase
-
-SCRIPT = Path(settings.BASE_DIR) / "e2e" / "calendrier.cjs"
 
 
 class CalendarColoursInBrowserTests(PublicTestCase):
@@ -73,21 +70,8 @@ class CalendarColoursInBrowserTests(PublicTestCase):
         return {"1-reservation": public, "2-integree": embed, "3-deplacement": move}
 
     def test_couleurs_rendues_de_chaque_etat_du_jour(self):
-        node = shutil.which("node")
-        if node is None or not SCRIPT.exists():
-            self.skipTest("Node ou le scénario e2e/calendrier.cjs est absent")
-        probe = subprocess.run(  # noqa: S603 (Node du poste, arguments fixes)
-            [node, "-e", "require.resolve('playwright')"], cwd=SCRIPT.parent, capture_output=True, timeout=60
-        )
-        if probe.returncode != 0:
-            self.skipTest("Playwright n'est pas installé")
+        node = navigateur.node_for(self, "calendrier.cjs")
         with tempfile.TemporaryDirectory() as folder:
             for name, response in self.pages().items():
                 (Path(folder) / f"{name}.html").write_bytes(response.content)
-            result = subprocess.run(  # noqa: S603 (idem)
-                [node, str(SCRIPT), folder], cwd=SCRIPT.parent, capture_output=True, text=True, timeout=600
-            )
-        output = result.stdout + result.stderr
-        if result.returncode == 2 and "Executable doesn't exist" in output:
-            self.skipTest("Chromium n'est pas installé pour Playwright")
-        self.assertEqual(result.returncode, 0, output)
+            navigateur.run(self, node, "calendrier.cjs", folder)

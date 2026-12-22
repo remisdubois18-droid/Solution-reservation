@@ -21,6 +21,7 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 > Chantier 17 (audit du 21/12/2026) : fiabilité des règles. **Deux migrations, réversibles** (`core 0039`, contrôles
 > en base, qui s'arrête sans rien modifier si une donnée existante est invalide ; `core 0040`, colonne facultative).
 > Numéros provisoires : renumérotés à la réunion des chantiers.
+## [Non publié]
 
 ### Ajouté
 
@@ -93,6 +94,13 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   sa partie passée reste). Une fermeture déplacée ou redimensionnée dans l'agenda devient celle de son seul professeur.
 - **Jours fériés français pré-remplis** (MET-02) : ceux des 12 prochains mois, calculés sans réseau
   (`core/services/holidays.py`, date de Pâques), à cocher. Pas d'import des vacances scolaires.
+- Audit du 21/12/2026, chantier 18 : `RESCO_NAVIGATEUR_REQUIS=1` fait échouer les six tests Django qui pilotent
+  Chromium (`*_js.py`) quand Node, Playwright, axe-core ou Chromium manquent, au lieu de les ignorer
+  (`core/tests/navigateur.py`, COD-02). Guide développeur : section « Modèle des droits » (profils, calcul des droits,
+  revérifications par page, « Voir comme », tests garants), guide rangé par sujet, notes par version en annexe
+  (`docs/developpeur/notes-par-version.md`) (COD-03). Fiche de correspondance des modules de sécurité avec Activités
+  Seniors et règle « vérifier chaque correctif de sécurité dans les deux dépôts »
+  (`docs/securite/correspondance-activites-seniors.md`) (COD-04).
 
 ### Modifié
 
@@ -185,6 +193,15 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - **Contrôles en base** (MET-05) : durée habituelle d'un professeur entre 5 et 240 minutes, statut d'un rendez-vous
   et d'un e-mail parmi les valeurs permises, jour de la semaine ≤ 6, heure du récapitulatif ≤ 23. Garde-fou dans le
   calcul des créneaux : une durée nulle ne fait plus tourner la boucle sans fin.
+- Page « Profils » : le cadre du tableau a son propre nom (sa légende), distinct de celui de la section, et les
+  actions Modifier, Copier, Voir comme font 24 px de haut au moins (cible au doigt).
+- Liste de la cloche des rappels, jusqu'à 1000 px de large : elle s'ouvre sous l'en-tête, contre son bord droit ; elle
+  ne laisse plus du lien « Rapports » qu'une bande trop étroite pour le doigt.
+- Scénarios de bout en bout à jour de la version 1.4.2 : `e2e/agenda-tablette.cjs` attend « Un professeur » dans
+  « Ajouter ou modifier » pour qui peut en ajouter ; `e2e/csp.cjs` lit l'échelle de l'agenda choisie par l'agent ;
+  axe-core est trouvé comme tout module Node. Les dix scénarios passent en local.
+- Code : `core` n'importe plus aucun autre module (`erasure_queryset` déplacée dans `core/services/erasure.py`,
+  toujours importable depuis `notifications.services`) ; un test le vérifie.
 
 ### Sécurité
 

@@ -72,6 +72,7 @@ from core.services.booking import (
     notify_teachers_of_erasure,
     record_event,
 )
+from core.services.erasure import erasure_queryset  # définie dans core, toujours importable d'ici
 
 logger = logging.getLogger("resco.notifications")
 
@@ -1498,22 +1499,6 @@ def _reinforce_old_anonymizations(report, now):
 
 class ErasureError(Exception):
     """Effacement refusé (rien n'est modifié)."""
-
-
-def erasure_queryset(*, reference=None, email=None):
-    """Rendez-vous visés par un effacement : par référence (un seul) ou par adresse e-mail (toute la famille).
-
-    Seule définition de la sélection : la commande, la page d'aperçu de l'administration et l'exécution
-    l'utilisent toutes (aucune duplication). Les rendez-vous déjà anonymisés ne sont jamais sélectionnés.
-    """
-    queryset = Booking.objects.filter(anonymized_at__isnull=True)
-    if reference:
-        return queryset.filter(reference=reference.strip().upper())
-    # Forme ENREGISTRÉE de l'adresse (minuscules, Unicode normalisé, domaine accentué en ASCII), comme à la réservation
-    # et à la correction par un agent ; la simple mise en minuscules reste acceptée pour une adresse enregistrée
-    # autrement par une ancienne version (audit rgpd-donnees#7 : « jean@café.fr » n'était pas trouvé).
-    lowered = (email or "").strip().lower()
-    return queryset.filter(email__in={blocklist.normalize_email(email), lowered})
 
 
 # E-mail envoyé à la famille quand l'effacement annule ses rendez-vous à venir (option `notify_family`).
