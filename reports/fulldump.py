@@ -592,6 +592,10 @@ NOT_EXPORTED = {
     "core.StaffSession": "sessions ouvertes des agents (appareil, adresse masquée) : ne vivent pas plus que la session",
     "core.RateLimitBucket": "compteurs de limitation de débit : éphémères",
     "core.UsedChallenge": "défis anti-robot déjà utilisés : éphémères",
+    "core.LinkResendRequest": "demandes « Recevoir de nouveau mes liens » en attente (empreinte de l'adresse) : "
+    "supprimées dès leur traitement, dans la minute",
+    "core.LoginFailureAlert": "alertes d'échecs de connexion de l'onglet « À traiter » : des dates seulement, les "
+    "échecs sont au journal de sécurité",
     # Journaux : consultés dans l'administration, purgés après leur durée de conservation.
     "core.SecurityEvent": "journal de sécurité : consultable dans l'administration, purgé après sa durée de "
     "conservation",

@@ -333,11 +333,12 @@
         </section>
       {% endfor %}
     </div>
-    {% comment %} Audit UTI-06 : sur téléphone (640 px au plus), agenda.js déplace ici les boutons d'action (« Nouveau rendez-vous »,
-       « Ajouter ou modifier », « Plus d'actions »), sous la liste des jours ; le premier écran montre les rendez-vous.
-       Le déplacement est réel (ordre de lecture et de tabulation conforme) ; sans script, ils restent en haut. {% endcomment %}
-    <div class="agenda-actions-slot" data-agenda-actions-slot></div>
   </div>
+  {% comment %} Audit UTI-06 : sur téléphone (640 px au plus), agenda.js déplace ici les boutons d'action (« Nouveau rendez-vous »,
+     « Ajouter ou modifier », « Plus d'actions »), sous la liste des jours ; le premier écran montre les rendez-vous.
+     Le déplacement est réel (ordre de lecture et de tabulation conforme) ; sans script, ils restent en haut.
+     Hors du cadre de l'agenda, qui coupe ce qui dépasse : leurs listes ouvertes y étaient invisibles. {% endcomment %}
+  <div class="agenda-actions-slot" data-agenda-actions-slot></div>
   {# Légende et aide sous la grille (audit du 27 novembre 2026) : au-dessus, elles repoussaient la grille sous le bas d'une tablette en paysage. Les mots écrits dans chaque case suffisent à la lire ; la légende les complète. #}
   <div class="agenda-legend" role="group" aria-label="Légende de l'agenda">
     {# Couleurs des professeurs : seulement quand les rendez-vous en ont (pas avec une couleur par statut, choisie par l'agent). #}

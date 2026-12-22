@@ -63,6 +63,8 @@ ajoutée plus tard n'est rangée nulle part, ou si elle manque à ce tableau.
 | `CalendarFeed` | anciens abonnements d'agenda pour Outlook (lien retiré) : sel et empreinte de l'adresse secrète ; la liste `calendar_feeds` reste vide |
 | `StaffSession` | sessions ouvertes des agents (appareil, adresse masquée) : elles ne vivent pas plus que la session |
 | `RateLimitBucket`, `UsedChallenge` | compteurs de limitation de débit et défis anti-robot déjà utilisés : éphémères |
+| `LinkResendRequest` | demandes « Recevoir de nouveau mes liens » en attente (empreinte de l'adresse) : supprimées dès leur traitement |
+| `LoginFailureAlert` | alertes d'échecs de connexion de « À traiter » : des dates seulement |
 | `SecurityEvent` | journal de sécurité : consultable dans l'administration, purgé après sa durée de conservation |
 | `DataAccessLog` | journal des consultations : consultable et exportable (CSV) dans l'administration, purgé après sa durée de conservation |
 | `BulkCancellation` | trace des annulations en masse, purgée avec les journaux : chaque rendez-vous annulé garde son annulation (statut, date, motif) dans `bookings` et `booking_events` |

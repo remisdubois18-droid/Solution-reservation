@@ -2043,7 +2043,7 @@ a.agenda-event.agenda-free-slot:hover {
   display:none;
 }
 .agenda-actions-slot {
-  padding:12px 20px 18px;
+  padding:12px 0 18px;
 }
 .agenda-actions-slot .agenda-actions {
   display:flex;

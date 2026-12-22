@@ -200,8 +200,8 @@ réservation est enregistrée » la rappelle). Sinon, utilisez « Recevoir de no
 ou contactez le conservatoire : on peut vous renvoyer votre lien.
 
 **J'ai perdu mon lien personnel.**
-Ouvrez la page « Recevoir de nouveau mes liens » : le bouton est sur la page « Ouvrez votre lien personnel »
-(adresse `/rendez-vous/` du site), ou directement à l'adresse `/rendez-vous/mes-liens/`. Indiquez l'adresse e-mail
+Ouvrez la page « Recevoir de nouveau mes liens » : le lien est sur la page d'accueil des réservations (« Bon à
+savoir »), sur la page « Ouvrez votre lien personnel » (adresse `/rendez-vous/` du site), ou directement à l'adresse `/rendez-vous/mes-liens/`. Indiquez l'adresse e-mail
 utilisée pour réserver. Si elle correspond à des rendez-vous à venir, vous recevez dans les minutes qui suivent, à
 cette adresse et seulement à celle-ci, un e-mail par rendez-vous avec son lien personnel (au plus un par rendez-vous
 et par jour). Le site affiche toujours le même message, que l'adresse

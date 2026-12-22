@@ -159,7 +159,9 @@ function toolbarFacts() {
     return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
   };
   const bar = document.querySelector('.agenda-toolbar');
-  const named = (text) => [...bar.querySelectorAll('a, button')].find((e) => e.textContent.replace(/\s+/g, ' ').trim() === text);
+  // Téléphone : agenda.js déplace les boutons d'action sous la liste des jours (audit UTI-06).
+  const actions = document.querySelector('[data-agenda-actions-slot]');
+  const named = (text) => [...bar.querySelectorAll('a, button'), ...(actions ? actions.querySelectorAll('a, button') : [])].find((e) => e.textContent.replace(/\s+/g, ' ').trim() === text);
   const grid = document.querySelector('.agenda-scroll');
   const list = document.querySelector('.agenda-day-list');
   return {

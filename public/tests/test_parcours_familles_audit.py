@@ -50,6 +50,7 @@ class BookingFormTests(PublicTestCase):
     def test_uti05_lien_vers_le_renvoi_des_liens(self):
         """La page d'accueil mène à « Recevoir de nouveau mes liens » ; dans la version intégrée, dans un nouvel onglet
         (les pages du lien personnel ne s'affichent pas dans le cadre d'un autre site)."""
+        make_teacher("Bruno Durand")  # avec un seul professeur, l'accueil renvoie droit à ses disponibilités
         address = reverse("personal:resend_links")
         self.assertContains(self.client.get(reverse("public:home")), f'<a href="{address}">Recevoir de nouveau')
         self.assertContains(
