@@ -27,6 +27,9 @@ from django.utils import timezone
 
 from core import timeutils
 
+# Délai propre à l'alerte, plus court que celui de la file (EMAIL_TIMEOUT) : elle tient ainsi dans la durée maximale de
+# resco-alerte@.service (5 minutes), même derrière un relais lent.
+SMTP_TIMEOUT_SECONDS = 20
 # Seules les unités de Rendevo sont acceptées (le nom est recopié dans l'objet du message).
 UNIT_PATTERN = re.compile(r"^resco[a-z0-9-]*\.(?:service|timer)$")
 
@@ -71,7 +74,7 @@ class Command(BaseCommand):
         host = socket.gethostname()
         subject, body = message(unit, host, trial, note)
         # Un message par destinataire : les adresses de l'exploitant, du RSSI et des administrateurs ne se voient pas.
-        connection = get_connection(fail_silently=False)
+        connection = get_connection(fail_silently=False, timeout=SMTP_TIMEOUT_SECONDS)
         sent, errors = 0, []
         try:
             connection.open()

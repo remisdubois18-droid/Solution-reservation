@@ -2,6 +2,7 @@
 professeurs, avec l'aperçu des rendez-vous concernés, sans doublon, et « Rouvrir pour tous »."""
 
 import datetime as dt
+from unittest import mock
 
 from administration.tests.test_availability_helpers import (
     AvailabilityTestCase,
@@ -14,8 +15,8 @@ from administration.tests.test_availability_helpers import (
     url,
 )
 from core import timeutils
-from core.models import AvailabilityException, Booking, OutboundEmail, StaffUser
-from core.services import availability, openings
+from core.models import AvailabilityException, Booking, OutboundEmail, StaffUser, Teacher
+from core.services import availability, openings, school_closure
 from core.tests.factories import make_user
 
 Role = StaffUser.Role
@@ -45,10 +46,35 @@ class SchoolClosureTestCase(AvailabilityTestCase):
         if choice:
             data["choice"] = choice
             data["affected"] = affected if affected is not None else f"{self.b1.pk},{self.b2.pk}"
+            data.setdefault("teachers", ",".join(str(pk) for pk in Teacher.objects.values_list("pk", flat=True)))
         return (client or self.client).post(url("school_add"), data)
 
     def closures(self):
         return AvailabilityException.objects.filter(kind=Kind.CLOSED)
+
+
+class GardeFousTests(SchoolClosureTestCase):
+    def test_professeur_ajoute_depuis_l_apercu_rien_n_est_ferme(self):
+        shown = f"{self.teacher.pk},{self.other.pk}"
+        make_teacher("Nadia Nouvelle")
+        for choice in ("keep", "cancel"):
+            with self.subTest(choice=choice):
+                response = self.post(choice, data={**self.data, "teachers": shown})
+                self.assertContains(response, "Rien n'a été enregistré")
+                self.assertFalse(self.closures().exists())
+        self.assertEqual(Booking.objects.filter(status=Booking.Status.CONFIRMED).count(), 2)
+
+    def test_trop_de_rendez_vous_pour_annuler_ici(self):
+        with mock.patch.object(school_closure, "MAX_CANCELLATIONS", 1):
+            preview = self.post()
+            self.assertContains(preview, "Annulation en masse")
+            self.assertNotContains(preview, 'value="cancel"')
+            self.post("cancel")  # demande fabriquée : refusée aussi
+            self.assertFalse(self.closures().exists())
+            self.assertEqual(Booking.objects.filter(status=Booking.Status.CONFIRMED).count(), 2)
+            self.post("keep")
+        self.assertEqual(self.closures().count(), 2)
+        self.assertEqual(Booking.objects.filter(status=Booking.Status.CONFIRMED).count(), 2)
 
 
 class DroitsTests(SchoolClosureTestCase):
@@ -149,7 +175,9 @@ class JoursFeriesTests(SchoolClosureTestCase):
         form = self.client.get(url("school_holidays")).context["form"]
         (first, first_name), (second, _name) = form.holidays[:2]
         days = [first.isoformat(), second.isoformat()]
-        response = self.client.post(url("school_holidays"), {"days": days, "choice": "keep", "affected": ""})
+        teachers = f"{self.teacher.pk},{self.other.pk}"
+        data = {"days": days, "choice": "keep", "affected": "", "teachers": teachers}
+        response = self.client.post(url("school_holidays"), data)
         self.assertRedirects(response, url("school"), fetch_redirect_response=False)
         closures = self.closures()
         self.assertEqual(closures.count(), 4)  # 2 jours × 2 professeurs

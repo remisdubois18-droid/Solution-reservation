@@ -73,7 +73,7 @@ class NoteDuMenuTests(StaffTestCase):
         self.login(self.admin)
         self.assertEqual(
             menu_note(self.client.get("/gestion/agenda")),
-            "Vous avez tous les droits : agendas, disponibilités et administration.",
+            "Vous gérez tous les agendas et l'administration du site.",
         )
 
     def test_profil_personnalise_en_lecture(self):

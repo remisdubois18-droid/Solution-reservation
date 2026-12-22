@@ -631,12 +631,22 @@ def booking_link(request, pk):
                 messages.error(request, error.message)
                 return redirect(detail_url(booking.pk, next_url))
             log_action(request, "staff_link_revoked", booking.pk, new_link_sent=send_new)
-            if send_new:
+            if send_new and booking.status in Booking.AWAITING_STATUSES:
+                # Réservation pas encore confirmée : le nouveau lien part dans une nouvelle demande de confirmation.
+                messages.success(
+                    request,
+                    "Une nouvelle demande de confirmation, avec un nouveau lien, est envoyée à la famille. L'ancien "
+                    "lien ne fonctionne plus.",
+                )
+            elif send_new:
                 messages.success(
                     request, "Le lien personnel a été remplacé. La famille reçoit un e-mail avec le nouveau lien."
                 )
             else:
-                messages.success(request, "Le lien personnel a été désactivé. L'ancien lien ne fonctionne plus.")
+                messages.success(
+                    request,
+                    "Le lien personnel a été désactivé. L'ancien lien ne fonctionne plus et la famille n'a rien reçu.",
+                )
             return finish(request, booking.pk, next_url)
     else:
         form = LinkForm(initial={"version": booking.version, "nouveau_lien": not link_active})

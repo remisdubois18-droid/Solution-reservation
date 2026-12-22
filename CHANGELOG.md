@@ -96,7 +96,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   professeurs et le choix de les garder ou de les annuler. Réservée aux agents qui gèrent les disponibilités de tous
   les professeurs. Une fermeture ordinaire est créée chez chaque professeur (reliées par `school_closure`), sans
   doublon si un professeur est déjà fermé ; « Rouvrir pour tous » (une fermeture déjà commencée s'arrête maintenant,
-  sa partie passée reste). Une fermeture déplacée ou redimensionnée dans l'agenda devient celle de son seul professeur.
+  sa partie passée reste). Au plus 100 rendez-vous annulés en une fois (au-delà : « Annulation en masse ») ; un
+  professeur ajouté depuis l'aperçu n'est jamais fermé sans que l'agent le voie. Une fermeture déplacée ou redimensionnée dans l'agenda devient celle de son seul professeur.
 - **Jours fériés français pré-remplis** (MET-02) : ceux des 12 prochains mois, calculés sans réseau
   (`core/services/holidays.py`, date de Pâques), à cocher. Pas d'import des vacances scolaires.
 - Audit du 21/12/2026, chantier 18 : `RESCO_NAVIGATEUR_REQUIS=1` fait échouer les six tests Django qui pilotent
@@ -253,7 +254,8 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   sauvegardes de la base (AUT-13).
 - **E-mails en double avec un relais lent** (MET-04) : délai d'attente SMTP porté de 20 à 60 s ; au premier délai
   dépassé, l'envoi s'arrête et la file est suspendue 5 minutes (les messages réservés mais pas encore essayés sont
-  rendus sans compter de tentative) ; plus aucun message n'est commencé après 3 minutes d'envoi, pour tenir dans la
+  rendus sans compter de tentative ; le message en cours, peut-être déjà remis, attend 15 minutes et le dit dans la
+  page « E-mails ») ; plus aucun message n'est commencé après 3 minutes d'envoi, pour tenir dans la
   durée maximale de la tâche (`TimeoutStartSec=15min`) ; un refus définitif du destinataire (codes étendus 5.1.1,
   5.1.2, 5.1.3, 5.1.6, 5.1.10, 5.2.1) met aussitôt le message « en échec » au lieu de 8 essais. Les autres refus 5xx
   (sans code étendu, expéditeur ou relais refusé : souvent un réglage qui toucherait toute la file) restent retentés.

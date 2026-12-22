@@ -1391,9 +1391,10 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
         label="Délai minimal avant un rendez-vous réservé en ligne (heures)",
         min_value=0,
         max_value=720,
+        required=False,
         help_text=(
             "Une famille ne peut pas réserver en ligne un rendez-vous qui commence dans moins de N heures "
-            "(0\u00a0: aucun délai)."
+            "(0 ou laissé vide\u00a0: aucun délai)."
         ),
     )
     max_active_bookings_per_email = forms.IntegerField(
@@ -1827,6 +1828,11 @@ class SiteSettingsForm(AccessibleFormMixin, forms.ModelForm):
     def changes(self):
         """Réglages de ce formulaire modifiés par l'enregistrement : {champ: {"old": …, "new": …}} (après save)."""
         return snapshot_changes(self.before, settings_snapshot(self.instance, self.tracked), self.tracked)
+
+    def clean_booking_min_notice_hours(self):
+        """Champ laissé vide : aucun délai (0), le comportement d'avant ce réglage."""
+        value = self.cleaned_data.get("booking_min_notice_hours")
+        return 0 if value is None else value
 
     def clean_access_log_retention_months(self):
         """Champ laissé vide : la valeur par défaut (12 mois), et non une conservation illimitée."""

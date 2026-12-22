@@ -302,7 +302,7 @@ def rights_note(user, profile):
     from core import permissions  # import local : core.permissions importe les modèles
 
     if permissions.is_admin(user):
-        return "Vous avez tous les droits\u00a0: agendas, disponibilités et administration."
+        return "Vous gérez tous les agendas et l'administration du site."
     level = profile.Level
     own = profile.agendas == profile.Agendas.OWN
     plans = profile.availability == level.WRITE

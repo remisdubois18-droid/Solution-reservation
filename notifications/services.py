@@ -602,8 +602,13 @@ def _send_batch(emails, report, now, deadline=None):
                     raise RuntimeError("Le serveur de messagerie n'a accepté aucun message.")
             except Exception as exc:  # sauf délai dépassé, l'échec d'un message n'arrête pas le lot
                 _close_quietly(smtp)  # la connexion est peut-être cassée : la suivante repartira de zéro
-                _record_failure(email, describe_error(exc), report, now, permanent=is_permanent_refusal(exc))
-                if is_timeout(exc):
+                error = describe_error(exc)
+                if not is_timeout(exc):
+                    _record_failure(email, error, report, now, permanent=is_permanent_refusal(exc))
+                else:
+                    # Le message a peut-être été remis : son nouvel essai attend plus longtemps qu'après une panne.
+                    error = (UNCERTAIN_NOTE + error)[:500]  # last_error : 500 caractères au plus
+                    _record_failure(email, error, report, now, min_delay=UNCERTAIN_RETRY_MINUTES)
                     _release(emails[position + 1 :], now)
                     _pause_queue(now)
                     report.timed_out = True
@@ -679,6 +684,10 @@ def _release(emails, now):
 # Le repère de la pause est une ligne de la table des compteurs de débit (RateLimitBucket : clé SMTP_PAUSE_KEY,
 # window_start = moment du délai dépassé) : partagée entre les exécutions, sans migration, purgée avec les compteurs.
 TIMEOUT_PAUSE = dt.timedelta(minutes=5)
+# Premier nouvel essai du message dont le relais n'a pas répondu à temps : plus tard que la pause, pour laisser au
+# relais le temps de le remettre. L'explication s'affiche dans la page « E-mails » de l'administration.
+UNCERTAIN_RETRY_MINUTES = 15
+UNCERTAIN_NOTE = "Le relais n'a pas répondu à temps : le message a peut-être été remis. "
 SMTP_PAUSE_KEY = "smtp:pause-apres-delai-depasse"
 
 
@@ -692,9 +701,10 @@ def smtp_paused(now=None):
     return RateLimitBucket.objects.filter(key=SMTP_PAUSE_KEY, window_start__gt=since).exists()
 
 
-def _record_failure(email, error, report, now, permanent=False):
+def _record_failure(email, error, report, now, permanent=False, min_delay=0):
     """Enregistre un échec : nouvelle échéance, ou abandon définitif après MAX_ATTEMPTS tentatives ou après un refus
-    définitif du serveur (`permanent` : réponse 5xx propre au message, voir is_permanent_refusal)."""
+    définitif du serveur (`permanent` : réponse 5xx propre au message, voir is_permanent_refusal). `min_delay` : attente
+    minimale, en minutes, avant le nouvel essai."""
     # Un message annulé pendant son envoi (remplacé par un plus récent, annulé par un administrateur) reste annulé :
     # son texte est effacé, il ne doit jamais redevenir « en échec » (donc « à renvoyer »).
     still_pending = OutboundEmail.objects.filter(pk=email.pk, status=OutboundEmail.Status.PENDING)
@@ -710,7 +720,7 @@ def _record_failure(email, error, report, now, permanent=False):
         logger.error("E-mail %s (%s) en échec après %s tentatives.", email.pk, email.kind, email.attempts)
         log_event("email_failed", email_id=email.pk, mail_kind=email.kind, attempts=email.attempts)
         return
-    delay = RETRY_DELAYS_MINUTES[min(email.attempts, len(RETRY_DELAYS_MINUTES)) - 1]
+    delay = max(RETRY_DELAYS_MINUTES[min(email.attempts, len(RETRY_DELAYS_MINUTES)) - 1], min_delay)
     still_pending.update(next_attempt_at=_now(now) + dt.timedelta(minutes=delay), last_error=error)
     report.retry += 1
     logger.warning(

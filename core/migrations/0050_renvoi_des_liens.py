@@ -36,7 +36,7 @@ class Migration(migrations.Migration):
                     ("moved", "Déplacement"),
                     ("cancelled", "Annulation"),
                     ("attendance", "Présence"),
-                    ("link_revoked", "Révocation du lien personnel"),
+                    ("link_revoked", "Désactivation du lien personnel"),
                     ("link_sent", "Envoi d'un nouveau lien personnel"),
                     ("anonymized", "Anonymisation (durée de conservation)"),
                     ("confirmed", "Confirmation par la famille"),

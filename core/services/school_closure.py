@@ -29,6 +29,10 @@ from core.services.booking import cancel_in_period, create_closure
 Kind = AvailabilityException.Kind
 
 DEFAULT_REASON = "Fermeture de l'établissement"
+# Annulations faites ici au plus, en une fois. Au-delà, l'opération (une transaction, un e-mail par rendez-vous)
+# risquerait de dépasser le délai d'une page (30 s) en bloquant les réservations de tous les professeurs : l'agent ferme
+# sans annuler, puis passe par « Annulation en masse » (lots, plafonds horaires, un récapitulatif par professeur).
+MAX_CANCELLATIONS = 100
 
 
 @dataclass(frozen=True)
@@ -40,7 +44,8 @@ class Period:
 
 @dataclass
 class Result:
-    changed: bool = False  # la liste des rendez-vous concernés n'est plus celle que l'agent a vue : rien d'enregistré
+    # Les rendez-vous concernés ou les professeurs ne sont plus ceux que l'agent a vus : rien d'enregistré.
+    changed: bool = False
     affected: list = field(default_factory=list)
     created: int = 0  # fermetures ajoutées
     already_closed: int = 0  # professeurs déjà fermés sur la période (rien d'ajouté)
@@ -83,15 +88,20 @@ def _group_of(period):
     return existing or uuid.uuid4()
 
 
-def close_school(periods, *, actor, cancel_bookings, shown_ids=None, now=None):
+def close_school(periods, *, actor, cancel_bookings, shown_ids=None, shown_teacher_ids=None, now=None):
     """Ferme toutes les périodes pour tous les professeurs. Avec `cancel_bookings`, `shown_ids` est l'ensemble des
-    rendez-vous montrés à l'agent : s'il a changé, rien n'est enregistré (Result.changed)."""
+    rendez-vous montrés à l'agent : s'il a changé, ou s'il dépasse MAX_CANCELLATIONS, rien n'est enregistré
+    (Result.changed). `shown_teacher_ids` : professeurs existants à l'aperçu ; un professeur ajouté depuis n'est jamais
+    fermé d'office, l'agent revoit l'aperçu."""
     now = now or timeutils.now()
     result = Result()
     with transaction.atomic():
         teacher_ids = list(Teacher.objects.select_for_update().order_by("pk").values_list("pk", flat=True))
         result.affected = affected_bookings(periods, now)
-        if cancel_bookings and {booking.pk for booking in result.affected} != set(shown_ids or ()):
+        other_teachers = shown_teacher_ids is not None and set(teacher_ids) != set(shown_teacher_ids)
+        other_bookings = cancel_bookings and {booking.pk for booking in result.affected} != set(shown_ids or ())
+        too_many = cancel_bookings and len(result.affected) > MAX_CANCELLATIONS
+        if other_teachers or other_bookings or too_many:
             result.changed = True
             return result
         for period in periods:

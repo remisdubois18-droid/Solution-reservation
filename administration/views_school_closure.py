@@ -104,6 +104,7 @@ def preview_page(request, form, periods, form_url, affected, changed=False):
         }
         for booking in affected
     ]
+    teacher_ids = list(Teacher.objects.order_by("pk").values_list("pk", flat=True))
     return page(
         request,
         "administration/availability_school_preview.html",
@@ -112,9 +113,12 @@ def preview_page(request, form, periods, form_url, affected, changed=False):
         periods=[
             {"period": describe_period(period.starts_at, period.ends_at), "reason": period.reason} for period in periods
         ],
-        teachers=Teacher.objects.count(),
+        teachers=len(teacher_ids),
+        teacher_ids=",".join(str(pk) for pk in teacher_ids),
         rows=rows,
         count=len(rows),
+        too_many=len(rows) > school_closure.MAX_CANCELLATIONS,
+        max_cancellations=school_closure.MAX_CANCELLATIONS,
         affected_ids=",".join(str(booking.pk) for booking in affected),
         hidden_values=form.hidden_values(),
         changed=changed,
@@ -136,6 +140,7 @@ def preview_or_confirm(request, form, periods, form_url, form_page):
             actor=Actor.staff(request.user),
             cancel_bookings=cancel,
             shown_ids=parse_ids(request.POST.get("affected")),
+            shown_teacher_ids=parse_ids(request.POST.get("teachers")),
         )
     except BookingError as error:
         # La transaction est annulée : ni fermeture, ni annulation, ni e-mail.

@@ -1128,7 +1128,7 @@ class BookingEvent(models.Model):
         MOVED = "moved", "Déplacement"
         CANCELLED = "cancelled", "Annulation"
         ATTENDANCE = "attendance", "Présence"
-        LINK_REVOKED = "link_revoked", "Révocation du lien personnel"
+        LINK_REVOKED = "link_revoked", "Désactivation du lien personnel"
         LINK_SENT = "link_sent", "Envoi d'un nouveau lien personnel"
         ANONYMIZED = "anonymized", "Anonymisation (durée de conservation)"
         # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py).

@@ -1,5 +1,8 @@
 """Présence (staff:booking_attendance) et lien personnel (staff:booking_link)."""
 
+import datetime as dt
+
+from core import timeutils
 from core.models import Booking, BookingEvent, OutboundEmail, PersonalLink
 from core.services import tokens
 from core.services.booking import Actor, set_attendance
@@ -185,3 +188,17 @@ class LinkTests(ActionTestCase):
         self.assertEqual(self.client.get(self.url("staff:booking_link", bruno_booking.pk)).status_code, 404)
         self.assertEqual(self.post("staff:booking_link", bruno_booking).status_code, 404)
         self.assertIsNotNone(tokens.resolve(token))
+
+    def test_reservation_en_attente_le_message_parle_de_la_demande_de_confirmation(self):
+        pending = self.future_booking(
+            self.alice, weeks_ahead=2, status=Booking.Status.PENDING, confirm_by=timeutils.now() + dt.timedelta(days=1)
+        )
+        tokens.issue_link(pending)
+        response = self.post("staff:booking_link", pending, nouveau_lien="on")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("nouvelle demande de confirmation", self.messages_of(response)[0])
+
+    def test_lien_desactive_sans_envoi_le_message_dit_que_la_famille_n_a_rien_recu(self):
+        response = self.post("staff:booking_link", self.b, nouveau_lien="")
+        self.assertIn("la famille n'a rien reçu", self.messages_of(response)[0])
+        self.assertFalse(OutboundEmail.objects.filter(booking=self.b).exists())

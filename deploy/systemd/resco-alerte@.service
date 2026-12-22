@@ -30,7 +30,7 @@ Environment="RES_OPTIONS=timeout:1 attempts:2"
 Environment=PGCONNECT_TIMEOUT=5
 # --skip-checks : l'alerte doit partir même si un réglage facultatif (annuaire…) est incomplet.
 ExecStart=/opt/resco/current/venv/bin/python manage.py unit_failure_alert --skip-checks %i
-# Le relais SMTP est borné à 20 secondes par échange (EMAIL_TIMEOUT), un message par destinataire : 5 minutes laissent
+# Le relais SMTP est borné à 20 secondes par échange (unit_failure_alert), un message par destinataire : 5 minutes laissent
 # la place à plusieurs destinataires derrière un relais lent.
 TimeoutStartSec=5min
 SyslogIdentifier=resco-alerte

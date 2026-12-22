@@ -301,6 +301,8 @@
     function place() {
       list.style.left = '';
       list.style.right = '';
+      list.style.top = '';
+      list.style.bottom = '';
       list.style.maxHeight = '';
       var width = list.offsetWidth;
       var screenWidth = document.documentElement.clientWidth;
@@ -311,6 +313,18 @@
       // Sans arrondi : avec des boutons de largeur fractionnaire, un arrondi décalait la liste d'un demi-pixel par
       // rapport au bord droit du bouton et de la barre.
       list.style.left = (left - holder.getBoundingClientRect().left) + 'px';
+      // Boutons placés sous la liste des jours (téléphone), souvent en bas de page : le menu s'ouvre au-dessus du
+      // bouton quand la place manque en dessous et qu'il y en a plus au-dessus.
+      if (holder.closest('.agenda-actions-slot')) {
+        var below = Math.floor(window.innerHeight - list.getBoundingClientRect().top - MARGIN);
+        var above = Math.floor(toggle.getBoundingClientRect().top - 6 - MARGIN);
+        if (below < list.scrollHeight && above > below) {
+          list.style.top = 'auto';
+          list.style.bottom = 'calc(100% + 6px)';
+          if (above >= MIN_HEIGHT && above < list.scrollHeight) list.style.maxHeight = above + 'px';
+          return;
+        }
+      }
       var room = Math.floor(window.innerHeight - list.getBoundingClientRect().top - MARGIN);
       if (room >= MIN_HEIGHT && room < list.scrollHeight) list.style.maxHeight = room + 'px';
     }

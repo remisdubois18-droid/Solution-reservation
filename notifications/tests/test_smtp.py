@@ -100,6 +100,8 @@ class RealSmtpTests(NotificationTestCase):
         first.refresh_from_db()
         self.assertEqual((first.status, first.attempts), (OutboundEmail.Status.PENDING, 1))
         self.assertIn("timed out", first.last_error)
+        self.assertIn("a peut-être été remis", first.last_error)
+        self.assertGreater(first.next_attempt_at, timeutils.now() + dt.timedelta(minutes=14))
         for email in others:
             email.refresh_from_db()
             self.assertEqual((email.status, email.attempts), (OutboundEmail.Status.PENDING, 0))
@@ -117,7 +119,10 @@ class RealSmtpTests(NotificationTestCase):
         # Le relais redevient rapide : après la pause, les messages rendus partent.
         with SmtpStub() as server, smtp_settings(server.port):
             report = services.send_pending_emails(now=timeutils.now() + dt.timedelta(minutes=6))
-        self.assertEqual(report.sent, 5)
+        self.assertEqual(report.sent, 4)  # sauf le premier, peut-être déjà remis : il attend 15 minutes
+        with SmtpStub() as server, smtp_settings(server.port):
+            report = services.send_pending_emails(now=timeutils.now() + dt.timedelta(minutes=16))
+        self.assertEqual(report.sent, 1)
         for email in others:
             email.refresh_from_db()
             self.assertEqual((email.status, email.attempts), (OutboundEmail.Status.SENT, 1))

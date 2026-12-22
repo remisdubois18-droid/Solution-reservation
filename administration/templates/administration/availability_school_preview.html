@@ -8,7 +8,7 @@ coordonnée des familles n'est affichée : seulement l'élève, le professeur, l
   <a class="back-link" href="{{ back_url }}">{% icon "left" %} Retour aux fermetures de l'établissement</a>
 
   {% if changed %}
-    <div class="inline-warning" role="alert">{% icon "info" %} La liste des rendez-vous concernés a changé depuis l'écran précédent (une famille a réservé, déplacé ou annulé entre-temps). Rien n'a été enregistré&nbsp;: vérifiez la liste à jour ci-dessous avant de confirmer.</div>
+    <div class="inline-warning" role="alert">{% icon "info" %} La liste des rendez-vous concernés ou des professeurs a changé depuis l'écran précédent (une famille a réservé, déplacé ou annulé, ou un professeur a été ajouté ou retiré entre-temps). Rien n'a été enregistré&nbsp;: vérifiez la liste à jour ci-dessous avant de confirmer.</div>
   {% endif %}
 
   <section class="panel panel-padded" aria-labelledby="recap-title">
@@ -49,16 +49,23 @@ coordonnée des familles n'est affichée : seulement l'élève, le professeur, l
       {% csrf_token %}
       {% for name, value in hidden_values %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
       <input type="hidden" name="affected" value="{{ affected_ids }}">
+      <input type="hidden" name="teachers" value="{{ teacher_ids }}">
       {% if rows %}
         <div class="choice-list">
           <div class="choice-card">
             <p>Les rendez-vous restent en place et les familles ne sont pas prévenues. Seuls les nouveaux créneaux disparaissent&nbsp;: à vous d'organiser la suite avec les familles.</p>
             <button class="button secondary" type="submit" name="choice" value="keep">Fermer sans toucher aux rendez-vous existants</button>
           </div>
+          {% if too_many %}
+          <div class="choice-card">
+            <p>Plus de {{ max_cancellations }}&nbsp;rendez-vous&nbsp;: ils ne peuvent pas être annulés depuis cette page. Fermez sans toucher aux rendez-vous, puis annulez-les avec Réservations → «&nbsp;Annulation en masse&nbsp;», qui prévient les familles et envoie un récapitulatif à chaque professeur.</p>
+          </div>
+          {% else %}
           <div class="choice-card">
             <p>{% if count == 1 %}Ce rendez-vous est annulé{% else %}Ces {{ count }}&nbsp;rendez-vous sont annulés{% endif %} et chaque famille reçoit un e-mail d'annulation avec un lien pour choisir un autre créneau. Le motif de la fermeture figure dans l'e-mail (sans motif saisi&nbsp;: «&nbsp;Fermeture de l'établissement&nbsp;»). Cette annulation ne peut pas être défaite.</p>
             <button class="button danger" type="submit" name="choice" value="cancel">{% if count == 1 %}Fermer ET annuler ce rendez-vous en prévenant la famille par e-mail{% else %}Fermer ET annuler ces {{ count }}&nbsp;rendez-vous en prévenant les familles par e-mail{% endif %}</button>
           </div>
+          {% endif %}
         </div>
       {% else %}
         <div class="button-row">
@@ -67,7 +74,7 @@ coordonnée des familles n'est affichée : seulement l'élève, le professeur, l
       {% endif %}
       <div class="button-row preview-back">
         <button class="button secondary" type="submit" name="choice" value="edit">Modifier</button>
-        <a class="button secondary" href="{{ back_url }}">Annuler, ne rien enregistrer</a>
+        <a class="button secondary" href="{{ back_url }}">Revenir sans enregistrer</a>
       </div>
     </form>
   </section>
