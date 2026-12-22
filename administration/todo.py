@@ -12,7 +12,10 @@ faire ? ». Ne figure ici que ce que l'application sait déjà calculer, et rien
 - invitations en attente dont le lien n'est plus valable (PASSWORD_RESET_TIMEOUT, 3 jours) : « Renvoyer
   l'invitation » (la vue user_invite demande le code récent si besoin, et applique la limite d'envois) ;
 - professeurs en « Réservation ouverte » sans aucun horaire (views_availability.schedule_annotations) ;
-- adresses de notification de professeurs hors des domaines autorisés.
+- adresses de notification de professeurs hors des domaines autorisés ;
+- échecs de connexion inhabituels sur 24 heures (constat d'audit EXP-10, core/login_alerts.py), pour les seuls
+  administrateurs (comme le journal de sécurité) : nombre d'échecs, de comptes visés et d'adresses IP ; la ligne reste
+  jusqu'à ce qu'un administrateur la marque comme vue (bouton « Marquer comme vu »).
 
 Le nombre de l'onglet (`todo_count`) compte ces points : un par sorte pour le contact, les e-mails et les domaines,
 un par compte, par professeur et par demande d'une famille. Les boutons d'action postent vers les vues habituelles
@@ -25,12 +28,14 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.db.models.functions import Coalesce
 from django.urls import reverse
+from django.utils.http import urlencode
 
+from administration.forms_admin import LOGIN_FAILURES_CHOICE
 from administration.views_accounts import account_actions, locked_filter
 from administration.views_availability import schedule_annotations
 from administration.views_mail import LATE_MINUTES, failed_mails, late_mails  # noqa: F401 (règle partagée)
 from administration.views_settings import teachers_with_refused_address
-from core import permissions, timeutils
+from core import login_alerts, permissions, timeutils
 from core.francais import de
 from core.models import OutboundEmail, SiteSettings, StaffUser, Teacher
 from core.services import family_requests
@@ -122,7 +127,7 @@ def _managed(request, accounts):
 
 
 def todo_count(request):
-    """Nombre de points à traiter (onglet « À traiter ») : huit requêtes courtes au plus, aucune coordonnée."""
+    """Nombre de points à traiter (onglet « À traiter ») : neuf requêtes courtes au plus, aucune coordonnée."""
     now = timeutils.now()
     access = _access(request)
     count = 0
@@ -142,6 +147,8 @@ def todo_count(request):
     if access["teachers_admin_write"]:
         count += teachers_without_schedule(now, request.user).count()
         count += int(bool(_refused_in_perimeter(request)))
+    if access["is_admin"]:
+        count += int(login_alerts.open_alert() is not None)
     return count
 
 
@@ -163,10 +170,13 @@ def _more_line(kind, hidden, singular, plural, url, label):
 
 
 def todo_items(request):
-    """Les lignes de la page « À traiter », dans l'ordre : ce qui bloque les familles d'abord."""
+    """Les lignes de la page « À traiter », dans l'ordre : une attaque possible, puis ce qui bloque les familles."""
     now = timeutils.now()
     access = _access(request)
     items = []
+    alert = login_alerts.open_alert() if access["is_admin"] else None
+    if alert is not None:
+        items.append(login_alert_item(alert, now))
     if access["settings_admin_write"] and not _site(request).has_contact:
         # Même avertissement que la page « Établissement et contact » et le contrôle resco.W201 (core/checks.py).
         items.append(
@@ -365,3 +375,32 @@ def todo_items(request):
             )
         )
     return items
+
+
+def login_alert_item(alert, now):
+    """Ligne « échecs de connexion inhabituels » (constat d'audit EXP-10) : des nombres, aucun nom ni adresse."""
+    numbers = login_alerts.summary(alert, now)
+    start = timeutils.to_local(alert.window_start)
+    since = f"le {timeutils.format_day(start.date())} à {timeutils.format_time(alert.window_start)}"
+    text = (
+        f"Échecs de connexion inhabituels\u00a0: {_plural(numbers['failures'], 'échec', 'échecs')} depuis {since} "
+        f"(seuil\u00a0: {login_alerts.threshold()} en 24\u00a0heures), visant "
+        f"{_plural(numbers['accounts'], 'compte', 'comptes')}, depuis "
+        f"{_plural(numbers['addresses'], 'adresse IP', 'adresses IP')}"
+    )
+    if numbers["unknown"]:
+        text += f", dont {_plural(numbers['unknown'], 'essai', 'essais')} avec une adresse e-mail inconnue"
+    text += ". Vérifiez le journal de sécurité, puis marquez cette alerte comme vue."
+    journal = reverse("administration:security") + "?" + urlencode(
+        {"kind": LOGIN_FAILURES_CHOICE, "du": start.date().isoformat()}
+    )
+    return TodoItem(
+        kind="login_alert",
+        text=text,
+        action_label="Marquer comme vu",
+        url=reverse("administration:login_alert_seen", kwargs={"pk": alert.pk}),
+        post=True,
+        sr_suffix=" l'alerte d'échecs de connexion",
+        link_url=journal,
+        link_label="Voir les échecs dans le journal de sécurité",
+    )

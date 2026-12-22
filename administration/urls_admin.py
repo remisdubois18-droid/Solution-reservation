@@ -109,6 +109,9 @@ urlpatterns = [
     ),
     # Journal de sécurité
     path("securite", views.security_log, name="security"),
+    path("securite/export", views.security_log_export, name="security_export"),
+    # Alerte « échecs de connexion inhabituels » de « À traiter » (constat d'audit EXP-10) : « Marquer comme vu »
+    path("securite/alertes/<int:pk>/vue", views.login_alert_seen, name="login_alert_seen"),
     # Données personnelles (RGPD) : effacement, extrait, reçus ; journal des consultations (views_rgpd.py)
     path("donnees-personnelles", views_rgpd.privacy_home, name="rgpd"),
     path("donnees-personnelles/effacer", views_rgpd.privacy_erase, name="rgpd_erase"),

@@ -49,6 +49,7 @@ from core.models import (
     BulkCancellation,
     FamilyRequest,
     Instrument,
+    LoginFailureAlert,
     OutboundEmail,
     PersonalLink,
     PersonalSlot,
@@ -1567,6 +1568,9 @@ def _delete_old_logs(report, now, site):
     report.security_events = SecurityEvent.objects.filter(
         at__lt=months_before(now, site.log_retention_months)
     ).delete()[0]
+    # Alertes « échecs de connexion inhabituels » déjà vues (constat EXP-10) : gardées aussi longtemps que le journal de
+    # sécurité qui en garde la trace (aucune donnée personnelle, seulement des dates).
+    LoginFailureAlert.objects.filter(seen_at__lt=months_before(now, site.log_retention_months)).delete()
     # Annulations en masse (EF-23) : leurs critères peuvent citer une adresse e-mail ; on les garde aussi
     # longtemps que le journal de sécurité, qui en garde la trace.
     BulkCancellation.objects.filter(created_at__lt=months_before(now, site.log_retention_months)).delete()

@@ -1019,7 +1019,18 @@ jamais perdre une réservation**, les messages partent dès que le service est r
 
 Administration → **Données et sécurité** → **Journal de sécurité**. Il liste, du plus récent au plus ancien, les connexions et leurs échecs,
 les changements de droits, les créations de comptes, les téléchargements d'export, etc. : date et heure, événement,
-compte concerné, adresse IP, détails. Filtrez par type d'événement.
+compte concerné, adresse IP, détails, 200 événements par page. Filtrez par type d'événement (dont « Tous les échecs
+de connexion (hors pannes) », les mêmes que ceux de l'alerte ci-dessous), par compte (les événements qui le concernent et ceux qu'il a faits), par adresse IP et par période.
+**Exporter ces événements (CSV)** télécharge les événements filtrés (au plus 50 000 : filtrez sur une période plus
+courte au besoin). Le fichier contient des données personnelles (adresses IP, noms et adresses e-mail des agents,
+numéros de rendez-vous) : ne le transmettez qu'aux personnes chargées de l'enquête et supprimez-le quand il ne sert
+plus. Chaque export est noté dans le journal (« Export du journal de sécurité »).
+
+**Échecs de connexion inhabituels.** Quand les échecs de connexion dépassent un seuil sur 24 heures (20 par défaut,
+réglé par la DSI), une ligne apparaît dans **À traiter** : nombre d'échecs, de comptes visés et d'adresses IP. Elle
+reste affichée jusqu'à ce que vous cliquiez sur **Marquer comme vu**, après avoir regardé les échecs dans le journal
+(lien de la ligne). L'agent qui se connecte voit lui aussi, en haut de la page, le nombre de tentatives qui ont échoué
+sur son compte depuis sa dernière connexion : s'il ne les reconnaît pas, il vous prévient.
 
 À consulter **une fois par semaine** et à chaque doute. Signaux à prendre au sérieux : nombreux échecs de connexion
 sur un compte ou depuis une même adresse, connexion à une heure inhabituelle, compte créé ou droits modifiés sans

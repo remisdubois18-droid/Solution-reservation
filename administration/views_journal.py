@@ -5,28 +5,40 @@ Les libellés (EVENT_LABELS, DETAIL_LABELS, FIELD_LABELS…) servent aussi à l'
 """
 
 
-from django.views.decorators.http import require_safe
+from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
+from django.utils.http import urlencode
+from django.views.decorators.http import require_POST, require_safe
 
 from administration.common import (
     NBSP,
     SECURITY_LOG_SIZE,
     Source,
+    log,
     page,
+    return_url,
 )
 from administration.decorators import administrator_required
 from administration.forms_admin import (
+    LOGIN_FAILURES_CHOICE,
     SecurityFilterForm,
     security_kinds,
 )
 from administration.views_mail import MAIL_KIND_LABELS
-from core import timeutils
+from core import login_alerts, security, timeutils
 from core.models import (
     Booking,
+    LoginFailureAlert,
     SecurityEvent,
+    SiteSettings,
     StaffUser,
     deleted_account_label,
 )
 from core.services import priority
+from reports import csvutil
 
 # ---------------------------------------------------------------------------
 # Journal de sécurité
@@ -130,6 +142,9 @@ EVENT_LABELS = {
     "privacy_access_extract": "Extrait des données d'une personne (droit d'accès)",
     "privacy_mfa_failed": "Code refusé avant une opération sensible (données personnelles, export, droits, comptes)",
     "access_log_exported": "Export du journal des consultations",
+    # Enquête après incident (constat d'audit EXP-10) : export du journal de sécurité, alerte d'échecs de connexion.
+    "security_log_exported": "Export du journal de sécurité",
+    "login_alert_seen": "Alerte « échecs de connexion inhabituels » marquée comme vue",
     "privacy_erasure_conflict": "Effacement refusé (situation changée depuis l'aperçu)",
     "privacy_family_request_handled": "Demande d'une famille marquée comme traitée",
     # Sécurité des comptes : codes de secours, inactivité, appareil reconnu, clé TOTP
@@ -267,6 +282,20 @@ EVENT_DETAIL_LABELS = {
         "changed_meanwhile": "Rendez-vous changés pendant l'opération (laissés tels quels)",
         "other_links_revoked": "Rendez-vous passés ou annulés : lien révoqué sans envoi",
         "failed": "Rendez-vous en échec",
+    },
+    "security_log_exported": {
+        "kind": "Type d'événement",
+        "account": "Compte",
+        "ip": "Adresse IP",
+        "from_day": "Du",
+        "to_day": "Au",
+    },
+    "login_alert_seen": {
+        "window_start": "Échecs comptés depuis",
+        "failures": "Échecs de connexion",
+        "accounts": "Comptes visés",
+        "addresses": "Adresses IP",
+        "unknown": "Essais sur des adresses inconnues",
     },
     # « Retirer de la réservation » / « Remettre dans la réservation » (nom 11) ; « Retirer du formulaire » (nom 13).
     "admin_teacher_activation": {"active": "Réservation ouverte"},
@@ -819,24 +848,58 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
     return lines
 
 
-@administrator_required  # version 1.4.2 : pas pour le DPO (choix du propriétaire)
-@require_safe
-def security_log(request):
-    choices = sorted(((kind, event_label(kind)) for kind in security_kinds()), key=lambda choice: choice[1].lower())
-    form = SecurityFilterForm(request.GET, kind_choices=choices)
-    kind = form.cleaned_data["kind"] if form.is_valid() else ""
-    events = SecurityEvent.objects.select_related("user")
-    if kind:
-        events = events.filter(kind=kind)
-    events = list(events.order_by("-at", "-pk")[:SECURITY_LOG_SIZE])
+def kind_choices():
+    """Types d'événements présents dans le journal, par ordre alphabétique de leur libellé."""
+    return sorted(((kind, event_label(kind)) for kind in security_kinds()), key=lambda choice: choice[1].lower())
 
-    # Les noms des agents cités dans « by » (un seul accès à la base pour toute la page).
+
+def filtered_events(form):
+    """Événements retenus par les filtres (du plus récent au plus ancien) ; aucun si les filtres sont invalides."""
+    events = SecurityEvent.objects.select_related("user")
+    if not form.is_valid():
+        return events.none()
+    data = form.cleaned_data
+    if data["kind"] == LOGIN_FAILURES_CHOICE:
+        # Les mêmes échecs que ceux de l'alerte de « À traiter » (sans les pannes : core.login_alerts.SYSTEM_REASONS).
+        events = events.filter(pk__in=login_alerts.failures().values("pk"))
+    elif data["kind"]:
+        events = events.filter(kind=data["kind"])
+    deleted = form.deleted_account()
+    if deleted:
+        # Compte supprimé : ses événements, sous le nom et l'adresse recopiés à la suppression, et ce qu'il a fait sur
+        # d'autres comptes (auteur recopié dans by_name : seul le nom est gardé, un homonyme supprimé s'y mêlerait).
+        events = events.filter(
+            Q(user__isnull=True, user_name=deleted[0], user_email=deleted[1]) | Q(by_name=deleted[0])
+        )
+    elif data["compte"]:
+        pk = int(data["compte"])
+        events = events.filter(Q(user_id=pk) | Q(detail__by=pk))
+    if data["ip"]:
+        events = events.filter(ip=data["ip"])
+    if data["du"]:
+        events = events.filter(at__gte=timeutils.day_bounds(data["du"])[0])
+    if data["au"]:
+        events = events.filter(at__lt=timeutils.day_bounds(data["au"])[1])
+    return events.order_by("-at", "-pk")
+
+
+def agent_names_for(events):
+    """Noms des agents cités dans « by » (un seul accès à la base pour toute la liste)."""
     author_ids = {
         event.detail["by"]
         for event in events
         if isinstance(event.detail, dict) and isinstance(event.detail.get("by"), int)
     }
-    agent_names = dict(StaffUser.objects.filter(pk__in=author_ids).values_list("pk", "full_name"))
+    return dict(StaffUser.objects.filter(pk__in=author_ids).values_list("pk", "full_name"))
+
+
+@administrator_required  # version 1.4.2 : pas pour le DPO (choix du propriétaire)
+@require_safe
+def security_log(request):
+    form = SecurityFilterForm(request.GET, kind_choices=kind_choices())
+    page_obj = Paginator(filtered_events(form), SECURITY_LOG_SIZE).get_page(request.GET.get("page"))
+    events = list(page_obj)
+    agent_names = agent_names_for(events)
     rows = [
         {
             "event": event,
@@ -845,14 +908,106 @@ def security_log(request):
         }
         for event in events
     ]
+    params = request.GET.copy()
+    params.pop("page", None)
     return page(
         request,
         "administration/admin_security.html",
         "security",
         "Journal de sécurité",
-        f"Les {SECURITY_LOG_SIZE} derniers événements\u00a0: connexions, échecs, changements de droits et d'accès.",
+        "Connexions, échecs, changements de droits et d'accès, du plus récent au plus ancien.",
         filter_form=form,
         rows=rows,
+        page_obj=page_obj,
+        query=params.urlencode(),
+        filters=[(name, value) for name, value in params.items() if value],
         limit=SECURITY_LOG_SIZE,
-        filtered=bool(kind),
+        filtered=any(value for value in params.values()),
+        export_max=SECURITY_EXPORT_MAX_ROWS,
+        retention_months=SiteSettings.load().log_retention_months,
     )
+
+
+SECURITY_EXPORT_HEADER = ["Date et heure", "Événement", "Compte concerné", "E-mail du compte", "Adresse IP", "Détails"]
+# Au-delà, l'export est refusé : choisir une période plus courte (même limite que le journal des consultations).
+SECURITY_EXPORT_MAX_ROWS = 50_000
+# Au plus 10 exports par heure et par administrateur : le fichier contient des adresses IP et des noms d'agents.
+SECURITY_EXPORTS_PER_HOUR = 10
+
+
+@administrator_required  # comme la page : pas pour le DPO (chantier séparé)
+@require_POST
+def security_log_export(request):
+    """Export CSV du journal de sécurité, avec les filtres de la page (enquête après incident, constat EXP-10).
+
+    Le fichier contient des données personnelles (adresses IP des agents et des familles, noms et adresses e-mail des
+    agents, numéros de rendez-vous) : réservé aux administrateurs, en POST avec jeton CSRF (un lien ne peut rien
+    télécharger), borné en lignes et en nombre d'exports, jamais mis en cache, et noté dans le journal de sécurité
+    (« security_log_exported », avec les filtres et le nombre de lignes) comme l'export du journal des consultations.
+    Les cellules qui ressembleraient à une formule de tableur sont neutralisées (reports/csvutil.py)."""
+    form = SecurityFilterForm(request.POST, kind_choices=kind_choices())
+    back = reverse("administration:security")
+    if not form.is_valid():
+        messages.error(request, "Filtres invalides : corrigez-les sur la page avant d'exporter.")
+        return redirect(back)
+    query = {name: request.POST[name] for name in form.fields if request.POST.get(name)}
+    if query:
+        back = f"{back}?{urlencode(query)}"  # retour à la page, avec les mêmes filtres
+    # Limite avant le comptage : des demandes répétées ne relancent pas sans fin un comptage du journal entier.
+    if not security.allow(f"security-export:{request.user.pk}", SECURITY_EXPORTS_PER_HOUR, 3600):
+        messages.error(request, "Trop d'exports en peu de temps. Patientez avant de réessayer.")
+        return redirect(back)
+    events = filtered_events(form)
+    total = events.count()
+    if total > SECURITY_EXPORT_MAX_ROWS:
+        limit = f"{SECURITY_EXPORT_MAX_ROWS:,}".replace(",", NBSP)
+        messages.error(request, f"Plus de {limit}\u00a0événements\u00a0: choisissez une période plus courte.")
+        return redirect(back)
+    data = form.cleaned_data
+    # Compte filtré : son nom seulement (le détail est recopié dans le journal du système, envoyé au collecteur).
+    deleted = form.deleted_account()
+    if deleted:
+        account = deleted_account_label(deleted[0])
+    elif data["compte"]:
+        account = StaffUser.objects.filter(pk=int(data["compte"])).values_list("full_name", flat=True).first() or ""
+    else:
+        account = ""
+    filters = {
+        "kind": form.choice_label("kind"),
+        "account": account,
+        "ip": data["ip"] or "",
+        "from_day": data["du"].strftime("%d/%m/%Y") if data["du"] else "",
+        "to_day": data["au"].strftime("%d/%m/%Y") if data["au"] else "",
+    }
+    # Journal d'abord : même si la fabrication du fichier échouait, la demande reste tracée.
+    log(request, "security_log_exported", rows=total, **{key: value for key, value in filters.items() if value})
+    agent_names = dict(StaffUser.objects.values_list("pk", "full_name"))
+    rows = (
+        [
+            event.at,
+            event_label(event.kind),
+            event.account_label,
+            event.account_email,
+            event.ip or "",
+            " | ".join(detail_lines(event.detail, agent_names, event.kind, event.by_name)),
+        ]
+        for event in events.iterator(chunk_size=2000)
+    )
+    name = csvutil.file_name("rendevo-journal-securite", timeutils.local_today().isoformat())
+    return csvutil.csv_response(SECURITY_EXPORT_HEADER, rows, name)
+
+
+@administrator_required
+@require_POST
+def login_alert_seen(request, pk):
+    """« Marquer comme vu » l'alerte « échecs de connexion inhabituels » de l'onglet « À traiter » (constat EXP-10).
+
+    Le journal de sécurité garde qui l'a vue, quand, et les nombres affichés à ce moment-là."""
+    alert = get_object_or_404(LoginFailureAlert, pk=pk)
+    now = timeutils.now()
+    numbers = login_alerts.summary(alert, now)
+    if login_alerts.mark_seen(alert, now):
+        since = f"{timeutils.to_local(alert.window_start):%d/%m/%Y %H:%M}"
+        log(request, "login_alert_seen", window_start=since, **numbers)
+        messages.success(request, "Alerte marquée comme vue.")
+    return redirect(return_url(request, reverse("administration:home")))

@@ -1,19 +1,28 @@
 {% extends "administration/admin_base.html" %}
+{% comment %}
+Journal de sécurité (administration/views_journal.py). Filtres de l'enquête après incident (constat d'audit EXP-10) :
+type d'événement, compte, adresse IP, période ; export CSV des événements filtrés (POST avec jeton CSRF, noté dans ce
+journal).
+{% endcomment %}
+{% block title %}{% if filter_form.errors %}Erreur&nbsp;: {% endif %}{{ page_title }} · Administration{% endblock %}
 {% block admin_content %}
-  <form class="filter-bar" method="get" role="search" aria-label="Filtrer le journal">
-    <div class="field">
-      <label for="{{ filter_form.kind.id_for_label }}">{{ filter_form.kind.label }}</label>
-      {{ filter_form.kind }}
-    </div>
+  <form class="filter-bar" method="get" role="search" aria-label="Filtrer le journal" novalidate>
+    {% include "administration/admin_errors.html" with form=filter_form %}
+    {% include "administration/admin_field.html" with field=filter_form.kind %}
+    {% include "administration/admin_field.html" with field=filter_form.compte %}
+    {% include "administration/admin_field.html" with field=filter_form.ip %}
+    {% include "administration/admin_field.html" with field=filter_form.du %}
+    {% include "administration/admin_field.html" with field=filter_form.au %}
     <button class="button" type="submit">Filtrer</button>
-    {% if filtered %}<a class="button secondary" href="{% url 'administration:security' %}">Effacer le filtre</a>{% endif %}
+    {% if filtered %}<a class="button secondary" href="{% url 'administration:security' %}">Effacer les filtres</a>{% endif %}
   </form>
+  <p class="field-help">Le journal est conservé {{ retention_months }}&nbsp;mois (durée réglable dans <a href="{% url 'administration:data_settings' subject='conservation' %}">Conservation des données</a>).</p>
 
   {% if rows %}
     <section class="panel table-panel">
       <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau du journal de sécurité">
         <table>
-          <caption class="sr-only">Derniers événements de sécurité, du plus récent au plus ancien</caption>
+          <caption class="sr-only">Événements de sécurité, du plus récent au plus ancien</caption>
           <thead>
             <tr>
               <th scope="col">Date et heure</th>
@@ -36,12 +45,19 @@
           </tbody>
         </table>
       </div>
-      <div class="table-footer"><span>{{ rows|length }} événement{{ rows|length|pluralize }} affiché{{ rows|length|pluralize }} (au plus {{ limit }}).</span></div>
+      <div class="table-footer"><span>{{ page_obj.paginator.count }} événement{{ page_obj.paginator.count|pluralize }} ({{ limit }} par page).</span></div>
     </section>
+    {% include "administration/admin_pager.html" %}
+    <form method="post" action="{% url 'administration:security_export' %}" class="button-row">
+      {% csrf_token %}
+      {% for name, value in filters %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      <button class="button secondary" type="submit">{% icon "download" %} Exporter ces événements (CSV)</button>
+    </form>
+    <p class="field-help">Le fichier contient des données personnelles (adresses IP, noms et adresses e-mail des agents, numéros de rendez-vous)&nbsp;: ne le transmettez qu'aux personnes chargées de l'enquête, gardez-le à l'abri et supprimez-le quand il ne sert plus. Chaque export est noté dans ce journal. Au plus {{ export_max }}&nbsp;événements par fichier&nbsp;: filtrez sur une période plus courte au besoin.</p>
   {% else %}
     <div class="panel empty-state">
       <h3>Aucun événement</h3>
-      <p>{% if filtered %}Aucun événement de ce type n'a été enregistré.{% else %}Le journal est vide pour le moment.{% endif %}</p>
+      <p>{% if filtered %}Aucun événement ne correspond à ces filtres.{% else %}Le journal est vide pour le moment.{% endif %}</p>
     </div>
   {% endif %}
 {% endblock %}

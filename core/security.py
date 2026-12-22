@@ -6,7 +6,7 @@ import ipaddress
 import logging
 
 from django.conf import settings
-from django.db import connection, models
+from django.db import connection, models, transaction
 from django.utils import timezone
 
 logger = logging.getLogger("resco.security")
@@ -37,6 +37,15 @@ def _normalize(ip):
             return str(ip.ipv4_mapped)
         return str(ipaddress.ip_network(f"{ip}/64", strict=False).network_address)
     return str(ip)
+
+
+def normalize_ip(value):
+    """Adresse telle que le journal l'enregistre (IPv6 : préfixe /64), pour la retrouver dans le journal. "" si la
+    valeur n'est pas une adresse IP."""
+    try:
+        return _normalize(ipaddress.ip_address(str(value).strip()))
+    except ValueError:
+        return ""
 
 
 def client_ip(request):
@@ -161,6 +170,17 @@ def log_event(kind, request=None, user=None, **detail):
     from core import security_alerts
 
     security_alerts.consider(event)
+    from core import login_alerts  # import ici : login_alerts importe core.models
+
+    if kind in login_alerts.FAILURE_KINDS and preview is None:
+        # Échecs de connexion inhabituels : alerte de l'onglet « À traiter » (constat d'audit EXP-10). Le journal compte
+        # plus que l'alerte : une erreur ici ne doit jamais faire échouer la page de connexion (point de sauvegarde,
+        # pour ne pas gâcher la transaction de l'appelant).
+        try:
+            with transaction.atomic():
+                login_alerts.check()
+        except Exception:
+            logger.exception("Contrôle des échecs de connexion inhabituels impossible.")
 
 
 # Clés du détail d'un événement qui portent un numéro de rendez-vous : « booking » (le rendez-vous concerné),
