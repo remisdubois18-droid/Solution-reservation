@@ -59,7 +59,7 @@ Avant d'ouvrir le service au public, faites ces huit étapes **dans cet ordre**.
 La DSI crée votre compte. Allez sur **[adresse du site]/gestion/**, saisissez votre e-mail et votre mot de passe,
 puis **activez la double authentification** : installez une application d'authentification sur votre téléphone
 (par exemple FreeOTP ou Aegis), scannez le code QR affiché, saisissez le code à six chiffres. Le compte créé par la
-DSI sur le serveur permet cette première activation avec le seul mot de passe pendant 7 jours ; au-delà, la page vous
+DSI sur le serveur permet cette première activation avec le seul mot de passe pendant 24 heures ; au-delà, la page vous
 envoie un lien d'activation par e-mail. La page suivante affiche **vos 10 codes de secours**, une seule fois :
 imprimez-les (bouton « Imprimer les codes » : l'impression ne contient que les codes) ou recopiez-les, et rangez-les à
 part de votre téléphone (pour un administrateur, idéalement au coffre convenu avec la DSI). Chacun vous connecte une fois sans
@@ -404,7 +404,7 @@ le profil DPO (aucun compte ne l'a au départ) :
 | **Administrateur** | Tous les droits, y compris ce qui n'est qu'à lui : profils, comptes d'administrateur et de DPO, textes du site, sécurité des connexions, « Voir comme », export complet. |
 | **Gestionnaire** | Tous les agendas (rendez-vous, disponibilités, rapports), les professeurs (ajouter, modifier, retirer, supprimer), les comptes des agents (créer, modifier, désactiver, supprimer, aider) et les réglages du site, e-mails et adresses bloquées. Il voit les comptes d'administrateur et de DPO sans pouvoir y toucher, ne touche pas à son propre compte et ne donne jamais un profil qui a plus de droits que le sien. Ni textes du site, ni profils, ni données personnelles. |
 | **Professeur** | Modifie son agenda ; consulte ceux de ses collègues, tous ou ceux choisis dans son compte, et peut y réserver un créneau libre. |
-| **Lecteur** | Consulte tout en lecture (agendas, statistiques, fiches des professeurs) et peut réserver un créneau libre. |
+| **Lecteur** | Consulte tout en lecture (agendas, statistiques, fiches des professeurs) et peut réserver un créneau libre. Pour une consultation seule (accueil, contrôle interne, remplaçant), créez un profil en Lecture avec « Saisir un rendez-vous sur un créneau libre » sur Non. |
 | **DPO** | Délégué à la protection des données : demandes des familles (copie, effacement), fiche d'un inscrit, anonymisation, conservation des données, informations aux familles, journal des consultations. Ni agenda, ni réservations, ni rapports, ni journal de sécurité ; toutes les coordonnées. Seul un administrateur crée ou modifie un compte DPO. |
 
 Vous pouvez renommer ces profils, changer leurs réglages ou en créer d'autres (par exemple « Accueil » : rendez-vous
@@ -453,7 +453,7 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 **Rendez-vous des familles**
 
 - Aucun accès : Ni agenda, ni liste des rendez-vous, ni disponibilités : la personne ne travaille que dans l'administration (par exemple le DPO).
-- Lecture : Voir les rendez-vous (agenda, liste, fiche) et réserver un créneau libre, comme le ferait une famille.
+- Lecture : Voir les rendez-vous (agenda, liste, fiche), et réserver un créneau libre comme le ferait une famille si « Saisir un rendez-vous sur un créneau libre » est sur Oui.
 - Modification : En plus : modifier, déplacer, annuler un rendez-vous et noter la présence.
 
 **Disponibilités**
@@ -470,6 +470,11 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 - Oui : Annulation en masse, sur les agendas où il modifie les rendez-vous.
 - Non : Les rendez-vous s'annulent un par un.
+
+**Saisir un rendez-vous sur un créneau libre**
+
+- Oui : Bouton « Nouveau rendez-vous » sur les agendas qu'il voit. Toujours Oui avec les rendez-vous en Modification.
+- Non : Consultation seule (accueil, contrôle interne, remplaçant) : ni bouton, ni saisie. Toujours Non sans accès aux rendez-vous.
 
 **Coordonnées des familles**
 
@@ -564,7 +569,7 @@ compte ?** (seulement les actions utiles dans son état, chacune avec sa situati
 | Besoin | Bouton |
 |---|---|
 | La personne n'a pas reçu son invitation, ou son lien n'est plus valable (compte local, de l'annuaire ou Microsoft) | **Renvoyer l'invitation** (le nouveau lien remplace l'ancien, qui cesse de fonctionner) |
-| L'adresse e-mail du compte était fausse | Corrigez-la dans « Identité et droits », puis **« Enregistrer les modifications »**. Les liens envoyés à l'ancienne adresse cessent de fonctionner, et une activation commencée avec l'un d'eux s'arrête. Si la personne n'a pas fini son activation, le message affiché dit sur quel bouton cliquer pour lui envoyer un lien à la nouvelle adresse |
+| L'adresse e-mail du compte était fausse | Corrigez-la dans « Identité et droits », puis **« Enregistrer les modifications »**. Les liens envoyés à l'ancienne adresse cessent de fonctionner, et une activation commencée avec l'un d'eux s'arrête. Si la personne n'a pas fini son activation, le message affiché dit sur quel bouton cliquer pour lui envoyer un lien à la nouvelle adresse. L'**ancienne adresse reçoit un avis** (date, auteur, nouvelle adresse masquée). Si un lien de mot de passe, d'invitation ou d'activation part vers ce compte, ou si sa double authentification est réinitialisée, dans les 24 heures qui suivent un changement d'adresse fait par une autre personne que son titulaire, **les administrateurs reçoivent une alerte** par e-mail |
 | L'invitation est partie à une mauvaise adresse, ou l'e-mail a été transféré | **Annuler l'invitation** (ou, pour le lien du téléphone, **Annuler le lien d'activation du téléphone**) : le lien déjà envoyé ne fonctionne plus, et une activation commencée avec ce lien s'arrête (le téléphone ne peut plus être enregistré) ; vous pourrez en renvoyer un à tout moment. Si la personne qui a reçu l'e-mail par erreur a déjà fini l'activation (la fiche indique un téléphone enregistré), corrigez l'adresse si besoin, puis cliquez sur **Réinitialiser la double authentification** : ses sessions sont fermées et un nouveau lien part à l'adresse du compte |
 | Compte local : la personne a choisi son mot de passe mais n'a pas enregistré son téléphone (ou n'a pas reçu l'e-mail après une réinitialisation) | **Envoyer le lien d'activation du téléphone** (situation « Téléphone pas encore enregistré ») : elle y saisit son mot de passe, puis scanne le code QR. Elle peut aussi le demander elle-même : après son mot de passe, la page propose « M'envoyer le lien d'activation » |
 | Mot de passe oublié | **Réinitialiser le mot de passe** (vous ne voyez jamais le mot de passe ; la personne reçoit un lien pour en choisir un nouveau). Comptes locaux seulement : le mot de passe d'un compte de l'annuaire se règle avec la DSI |

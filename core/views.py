@@ -15,7 +15,7 @@ from django.views.decorators.http import require_GET, require_safe
 
 from core import antirobot, retention, security, security_alerts, teacher_colors
 from core import third_party as third_party_list
-from core.models import OutboundEmail, SecurityEvent
+from core.models import OutboundEmail, SecurityEvent, StaffUser
 
 
 @never_cache
@@ -51,6 +51,20 @@ def health(request):
     # Alertes de sécurité des 15 dernières minutes (core/security_alerts.py), envoyées ou plafonnées. Information pour
     # la supervision de la DSI : ne change pas « status » (le site fonctionne).
     checks["security_alerts_15min"] = security_alerts.recent_count(15)
+    # Adresses IP qui ont atteint la limite des échecs de connexion ou de code (accounts/ip_limits.py, constat d'audit
+    # AUT-03) dans les 15 dernières minutes : information, sans changer « status » (le site fonctionne ; c'est peut-être
+    # une attaque, ou un relais mal déclaré qui fait paraître tous les visiteurs venir de la même adresse).
+    checks["ip_limit_reached_15min"] = (
+        SecurityEvent.objects.filter(kind="ip_limit_reached", at__gte=timezone.now() - dt.timedelta(minutes=15))
+        .values("ip")
+        .distinct()
+        .count()
+    )
+    # Comptes préparés sur le serveur (createadmin, resetmfa --mot-de-passe-suffit) pour lesquels le mot de passe seul
+    # suffit encore à enregistrer un téléphone (constat d'audit AUT-10) : information, sans changer « status ».
+    checks["password_only_enrollment_open"] = StaffUser.objects.filter(
+        is_active=True, auth_source=StaffUser.AuthSource.LOCAL, password_enrollment_until__gt=timezone.now()
+    ).count()
     if settings.RESCO_LDAP_URI:
         # Ne change PAS « status » : une panne de l'annuaire ne doit pas déclencher l'alerte « site en panne »
         # (les comptes locaux et le site public fonctionnent toujours). Clé absente si la fonction est désactivée.

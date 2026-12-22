@@ -347,9 +347,8 @@ def free_slot_rows(
                     starts_at=slot.starts_at,
                     ends_at=slot.ends_at,
                     reason=slot.priority_reason if slot.priority else "",
-                    create_url=prioritaires.create_url(teacher.pk, day, slot, agenda_url)
-                    if can_manage or can_book
-                    else "",
+                    # Saisie d'un rendez-vous : selon le profil (constat d'audit DRO-03, consultation seule).
+                    create_url=prioritaires.create_url(teacher.pk, day, slot, agenda_url) if can_book else "",
                     actions_url=actions_url(teacher.pk, day, agenda_url, moment=slot.starts_at) if can_manage else "",
                     show_teacher=show_teacher,
                     **opening_look(openings, teacher.pk, slot.starts_at),

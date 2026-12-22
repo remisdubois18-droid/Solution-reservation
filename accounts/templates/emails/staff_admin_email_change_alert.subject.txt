@@ -1,0 +1,1 @@
+Alerte : adresse changée puis lien envoyé pour le compte de {{ account.full_name }} · {{ site.organization_name }}

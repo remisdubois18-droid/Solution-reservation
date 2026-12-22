@@ -66,7 +66,7 @@ createdb -h localhost -U postgres resco
 
 En mode développement (`RESCO_ENV=dev`), les e-mails ne partent pas : ils sont écrits dans `var/mail/`. Sans
 `RESCO_ENV`, l'application se croit en production (choix volontaire, du côté sûr) et refuse de démarrer sans clé
-secrète. La double authentification se configure à la première connexion (code QR), dans les 7 jours qui suivent
+secrète. La double authentification se configure à la première connexion (code QR), dans les 24 heures qui suivent
 `createadmin` ; au-delà, le lien d'activation envoyé par la page de connexion arrive dans `var/mail/`.
 
 **Tests** (une base de test est créée et détruite automatiquement) :

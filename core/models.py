@@ -217,6 +217,13 @@ class Profile(models.Model):
     )
     reports = models.CharField("statistiques", max_length=8, choices=Level.choices, default=Level.READ)
     bulk_cancel = models.BooleanField("annuler plusieurs rendez-vous en une fois", default=False)
+    # Constat d'audit DRO-03 : saisir un rendez-vous sur un créneau libre (staff.actions.booking_create). Cochée par
+    # défaut, comme le comportement d'avant (tout agent qui consulte un agenda pouvait y saisir un rendez-vous) ;
+    # décochée, le profil ne fait que consulter (accueil, contrôle interne, remplaçant). Forcée par normalize : vraie en
+    # Modification, fausse sans accès aux rendez-vous ; seul un profil en Lecture la choisit.
+    can_book = models.BooleanField(
+        "saisir un rendez-vous sur un créneau libre", default=True, db_default=True
+    )
     agendas = models.CharField(
         "agendas qu'il modifie", max_length=8, choices=Agendas.choices, default=Agendas.SEEN
     )
@@ -266,6 +273,7 @@ class Profile(models.Model):
         if self.is_admin:
             self.bookings = self.availability = self.reports = self.Level.WRITE
             self.bulk_cancel = True
+            self.can_book = True
             self.agendas = self.Agendas.SEEN
             for field in ADMIN_ELEMENTS:
                 setattr(self, field, self.Level.WRITE)
@@ -278,6 +286,10 @@ class Profile(models.Model):
                 self.availability = self.Level.READ  # qui voit l'agenda voit ses créneaux : Lecture au minimum
             if self.bookings != self.Level.WRITE:
                 self.bulk_cancel = False  # annuler en masse, c'est modifier des rendez-vous
+            if self.bookings == self.Level.WRITE:
+                self.can_book = True  # qui modifie les rendez-vous en saisit
+            elif self.bookings == self.Level.NONE:
+                self.can_book = False  # sans accès aux rendez-vous, aucune saisie
 
     @property
     def derived_role(self):
@@ -357,7 +369,9 @@ class Profile(models.Model):
 ADMIN_ELEMENTS = ("teachers_admin", "accounts_admin", "settings_admin", "privacy_admin")
 
 # Réglages de droits d'un profil (hors nom, description et coordonnées).
-PROFILE_RIGHTS = ("is_admin", "bookings", "availability", "reports", "bulk_cancel", "agendas", *ADMIN_ELEMENTS)
+PROFILE_RIGHTS = (
+    "is_admin", "bookings", "availability", "reports", "bulk_cancel", "can_book", "agendas", *ADMIN_ELEMENTS
+)
 
 # Les profils de départ. Version 1.2.0 : exactement les droits des quatre rôles des versions 1.1.0 et antérieures
 # (administration/roles.py de la version 1.1.0). Version 1.4.0 (choix du propriétaire, 18/12/2026) : cinq profils,
@@ -379,6 +393,7 @@ DEFAULT_PROFILES = {
         "availability": "write",
         "reports": "write",
         "bulk_cancel": True,
+        "can_book": True,
         "agendas": "seen",
         "teachers_admin": "write",
         "accounts_admin": "write",
@@ -397,6 +412,7 @@ DEFAULT_PROFILES = {
         "availability": "write",
         "reports": "write",
         "bulk_cancel": True,
+        "can_book": True,
         "agendas": "seen",
         "teachers_admin": "write",
         "accounts_admin": "write",
@@ -412,6 +428,7 @@ DEFAULT_PROFILES = {
         "availability": "write",
         "reports": "read",
         "bulk_cancel": False,
+        "can_book": True,
         "agendas": "own",
         "teachers_admin": "none",
         "accounts_admin": "none",
@@ -427,6 +444,7 @@ DEFAULT_PROFILES = {
         "availability": "read",
         "reports": "read",
         "bulk_cancel": False,
+        "can_book": True,  # constat d'audit DRO-03 : cochée pour garder le fonctionnement d'avant
         "agendas": "seen",
         "teachers_admin": "read",
         "accounts_admin": "none",
@@ -453,6 +471,7 @@ DPO_PROFILE = {
     "availability": "none",
     "reports": "none",
     "bulk_cancel": False,
+    "can_book": False,
     "agendas": "seen",
     "teachers_admin": "none",
     "accounts_admin": "none",

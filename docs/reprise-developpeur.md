@@ -1550,8 +1550,10 @@ Référence : [mesures.md, §3.1](securite/mesures.md). Points à connaître ava
   `_pre_mfa_user`.
 - **Enregistrer un téléphone exige la boîte e-mail, même pour un compte local**
   (`accounts.authentication.may_enroll_phone`, appelée par `mfa_setup`) : le mot de passe seul ne suffit pas, sauf
-  pendant `StaffUser.password_enrollment_until` (compte préparé sur le serveur : `createadmin`, 7 jours ;
-  `resetmfa --mot-de-passe-suffit`, 3 jours ; constantes `FIRST_ADMIN_ENROLLMENT_DAYS`, `RESET_ENROLLMENT_DAYS`).
+  pendant `StaffUser.password_enrollment_until` (compte préparé sur le serveur : `createadmin` et
+  `resetmfa --mot-de-passe-suffit`, 24 heures ; constantes `FIRST_ADMIN_ENROLLMENT_HOURS`, `RESET_ENROLLMENT_HOURS` ;
+  période fermée par la première connexion complète, `close_password_enrollment` ; ouverture inscrite au journal,
+  `password_enrollment_opened`, et comptée par `/sante`, `password_only_enrollment_open`).
   Sinon `mfa_setup` affiche la page qui envoie le lien (`_activation_by_email`, 3 envois par heure) ; le lien mène à
   `accounts:mfa_activation` (`/gestion/invitation/<uid>/<jeton>/telephone/` : mot de passe, puis code QR),
   envoyé par `services.send_mfa_activation` (e-mail `staff_mfa_activation`). L'étape du code QR dure

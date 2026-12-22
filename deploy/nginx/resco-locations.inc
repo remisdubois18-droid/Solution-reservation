@@ -171,7 +171,7 @@ location = /sante {
 # Activation d'un compte de l'annuaire ou Microsoft, retour de Microsoft (code d'autorisation) : pages de connexion.
 location ~ ^/gestion/connexion-(annuaire/activation/|oidc/activation/|oidc/retour) {
     limit_req zone=resco_global     burst=60 nodelay;
-    limit_req zone=resco_connexion  burst=5  nodelay;
+    limit_req zone=resco_connexion  burst=20 nodelay;
     error_log /var/log/nginx/resco-error.log crit;
     # Les pages servies à une adresse à jeton (formulaires de réinitialisation, d'activation, page « lien non
     # valable ») ne transmettent que l'origine du site comme « referrer » : la page suivante ne reçoit plus le jeton,
@@ -222,11 +222,12 @@ location ~ ^/calendrier/ {
 }
 
 # --- Pages sensibles : limitation de débit renforcée sur les envois de formulaires (POST) ---------------
-# Connexion des agents, double authentification, mot de passe oublié : 10 envois par minute et par adresse
-# (rafale de 5). La limite fine (par compte, par fenêtre de 10 minutes) est faite par l'application.
+# Connexion des agents, double authentification, mot de passe oublié : 30 envois par minute et par adresse
+# (rafale de 20). La limite fine (échecs par adresse, par compte et par appareil, fenêtre de 10 minutes) est faite par
+# l'application.
 location ~ ^/gestion/(connexion|double-authentification|mot-de-passe-oublie) {
     limit_req zone=resco_global     burst=60 nodelay;
-    limit_req zone=resco_connexion  burst=5  nodelay;
+    limit_req zone=resco_connexion  burst=20 nodelay;
     proxy_pass http://resco_app;
 }
 

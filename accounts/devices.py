@@ -25,7 +25,8 @@ pas la session. Un seul compte par navigateur (le dernier connecté).
 
 Ce que le cookie ne change PAS : le mot de passe et la double authentification restent exigés à chaque
 connexion ; le budget de mots de passe de l'annuaire (ldap_failures, accounts.authentication.check_ldap_password)
-s'applique à tous, appareil reconnu ou non ; le compteur par adresse IP aussi.
+s'applique à tous, appareil reconnu ou non. Le compteur par adresse IP, lui, ne compte pas les essais d'un appareil
+reconnu pour le compte saisi (accounts/ip_limits.py, constat d'audit AUT-03).
 """
 
 import secrets

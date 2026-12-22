@@ -193,7 +193,21 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
     {"NAME": "accounts.validators.CharacterClassesValidator"},
+    # Listes française et de mots de passe divulgués (hors ligne), mots du site, suites de clavier, nom et adresse de
+    # l'agent contenus dans le mot de passe (constat d'audit AUT-02, accounts/validators.py).
+    {"NAME": "accounts.validators.WeakPasswordValidator"},
 ]
+# Mots interdits en plus dans les mots de passe des agents (accounts/validators.py) : noms propres au site que les
+# réglages ne contiennent pas (quartier, salle, sigle…), séparés par des virgules. Vide par défaut.
+RESCO_PASSWORD_FORBIDDEN_WORDS = env_list("RESCO_PASSWORD_FORBIDDEN_WORDS", "")
+# Adresse e-mail d'un compte d'agent changée par un tiers (constat d'audit DRO-02, accounts/services.py) :
+# - RESCO_EMAIL_CHANGE_ALERT_HOURS : pendant ce nombre d'heures après le changement, tout lien de mot de passe,
+#   d'invitation ou d'activation du téléphone envoyé à ce compte, et toute réinitialisation de sa double
+#   authentification, sont signalés aux administrateurs (journal et e-mail). 0 : pas d'alerte ;
+# - RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS : pendant ce nombre d'heures, ces envois sont refusés à tout autre qu'un
+#   administrateur (et « Mot de passe oublié » n'envoie rien). 0 (par défaut) : pas de blocage, fonctionnement inchangé.
+RESCO_EMAIL_CHANGE_ALERT_HOURS = int(env("RESCO_EMAIL_CHANGE_ALERT_HOURS", "24"))
+RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS = int(env("RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS", "0"))
 
 LANGUAGE_CODE = "fr-fr"
 TIME_ZONE = "Europe/Paris"
@@ -251,6 +265,13 @@ CSRF_FAILURE_VIEW = "core.views.csrf_failure"
 if IS_PRODUCTION_LIKE:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    # Préfixe « __Host- » (constat d'audit AUT-11, ASVS 3.4.4) : le navigateur n'accepte ces cookies que posés par ce
+    # site même, en HTTPS, sur le chemin « / » et sans attribut Domain. Un autre sous-domaine de la collectivité ne peut
+    # donc pas imposer une session ou un jeton de formulaire du même nom (HSTS ne couvre pas les sous-domaines). Les
+    # conditions sont remplies : Secure ci-dessus, chemin « / » et aucun domaine (réglages par défaut de Django). En
+    # développement et en test (HTTP), les noms restent sans préfixe, que le navigateur refuserait sans HTTPS.
+    SESSION_COOKIE_NAME = "__Host-resco_session"
+    CSRF_COOKIE_NAME = "__Host-resco_csrf"
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = env_bool("RESCO_SSL_REDIRECT", True)
     SECURE_HSTS_SECONDS = int(env("RESCO_HSTS_SECONDS", "31536000"))

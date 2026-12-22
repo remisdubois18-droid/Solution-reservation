@@ -55,6 +55,10 @@ EVENT_LABELS = {
     "account_locked": "Compte bloqué (trop d'essais)",
     "account_unlocked": "Compte débloqué",
     "rate_limited": "Limite de débit atteinte",
+    "password_enrollment_opened": "Période «\u00a0mot de passe seul\u00a0» ouverte par une commande du serveur",
+    "email_change_then_reset": "Adresse e-mail changée par un tiers, puis lien ou réinitialisation (alerte)",
+    "links_blocked_after_email_change": "Lien refusé peu après un changement d'adresse fait par un tiers",
+    "ip_limit_reached": "Adresse IP\u00a0: limite des échecs de connexion atteinte",
     "admin_created": "Premier administrateur créé",
     "public_booking_created": "Réservation en ligne",
     "personal_move": "Rendez-vous déplacé par la famille",
@@ -221,6 +225,8 @@ EVENT_LABELS = {
 # Libellés propres à un événement, quand la même clé n'a pas le même sens ailleurs (« bookings » vaut « rendez-vous
 # anonymisés » pour la purge, « rendez-vous » pour un effacement à la demande).
 EVENT_DETAIL_LABELS = {
+    # Adresse IP qui atteint la limite des échecs de connexion (accounts/ip_limits.py, constat d'audit AUT-03).
+    "ip_limit_reached": {"limit": "Limite des échecs", "window": "Fenêtre (secondes)"},
     # Déplacement fait avec la case « Prévenir la famille » décochée (valeur « non »).
     "staff_booking_moved": {
         "family_notified": "Famille prévenue par e-mail",
@@ -302,6 +308,11 @@ NESTED_LABELS = {
 
 DETAIL_LABELS = {
     "by": "Par",
+    # Chantier 9 (constats d'audit AUT-10 et DRO-02).
+    "hours": "Durée (heures)",
+    "until": "Jusqu'au",
+    "email_changed_at": "Adresse changée le",
+    "email_changed_by": "Adresse changée par (numéro du compte)",
     "changes": "Changements",
     "path": "Adresse demandée",
     "profile": "Profil",
@@ -776,7 +787,7 @@ def detail_lines(detail, agent_names, kind="", by_name=""):
         elif key == "source" and value == "import":
             # Domaines bloqués par l'import d'un fichier (liste de blocage).
             lines.append(f"Origine{NBSP}: import d'un fichier")
-        elif key == "source" and value in ("createadmin", "contact"):
+        elif key == "source" and value in ("createadmin", "contact", "resetmfa", "serveur"):
             # Premier administrateur créé, coordonnées du conservatoire enregistrées (assistant d'installation) : en
             # ligne de commande sur le serveur.
             lines.append(f"Origine{NBSP}: commande lancée sur le serveur")

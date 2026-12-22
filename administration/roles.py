@@ -38,8 +38,8 @@ ELEMENTS = (
             (
                 "read",
                 "Lecture",
-                "Voir les rendez-vous (agenda, liste, fiche) et réserver un créneau libre, comme le ferait une "
-                "famille.",
+                "Voir les rendez-vous (agenda, liste, fiche), et réserver un créneau libre comme le ferait une "
+                "famille si «\u00a0Saisir un rendez-vous sur un créneau libre\u00a0» est sur Oui.",
             ),
             (
                 "write",
@@ -80,6 +80,24 @@ ELEMENTS = (
         (
             (True, "Oui", "Annulation en masse, sur les agendas où il modifie les rendez-vous."),
             (False, "Non", "Les rendez-vous s'annulent un par un."),
+        ),
+    ),
+    Element(
+        "can_book",
+        "Saisir un rendez-vous sur un créneau libre",
+        (
+            (
+                True,
+                "Oui",
+                "Bouton «\u00a0Nouveau rendez-vous\u00a0» sur les agendas qu'il voit. Toujours Oui avec les "
+                "rendez-vous en Modification.",
+            ),
+            (
+                False,
+                "Non",
+                "Consultation seule (accueil, contrôle interne, remplaçant)\u00a0: ni bouton, ni saisie. Toujours Non "
+                "sans accès aux rendez-vous.",
+            ),
         ),
     ),
     Element(

@@ -16,7 +16,7 @@ from django.test import override_settings
 from django.urls import reverse
 
 from accounts import totp, views_security
-from accounts.authentication import FIRST_ADMIN_ENROLLMENT_DAYS, SESSION_SECRET, open_password_enrollment
+from accounts.authentication import FIRST_ADMIN_ENROLLMENT_HOURS, SESSION_SECRET, open_password_enrollment
 from accounts.tests.helpers import FIXED_TIME, AccountsTestCase, clock_at, code_for, make_invited_user
 from core import session_serializer, totp_key
 from core.session_serializer import PENDING_SECRET_CONTEXT, PHONE_SECRET_CONTEXT, SessionSerializer
@@ -37,7 +37,7 @@ class PendingSecretInSessionTests(AccountsTestCase):
         self.invited = make_invited_user()
         self.invited.set_password("Mot-de-passe-de-test-1")
         self.invited.save(update_fields=["password"])
-        open_password_enrollment(self.invited, FIRST_ADMIN_ENROLLMENT_DAYS)  # compte préparé sur le serveur
+        open_password_enrollment(self.invited, FIRST_ADMIN_ENROLLMENT_HOURS)  # compte préparé sur le serveur
         self.client.post(reverse("accounts:login"), {"email": self.invited.email, "password": "Mot-de-passe-de-test-1"})
 
     def stored_session(self):

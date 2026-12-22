@@ -10,7 +10,7 @@ from django.urls import reverse
 from accounts import totp, views
 from accounts.authentication import (
     ENROLLMENT_SECONDS,
-    FIRST_ADMIN_ENROLLMENT_DAYS,
+    FIRST_ADMIN_ENROLLMENT_HOURS,
     PRE_MFA_SECONDS,
     open_password_enrollment,
 )
@@ -258,7 +258,7 @@ class SetupTests(AccountsTestCase):
     def setUp(self):
         super().setUp()
         self.user = make_agent(with_mfa=False)
-        open_password_enrollment(self.user, FIRST_ADMIN_ENROLLMENT_DAYS)
+        open_password_enrollment(self.user, FIRST_ADMIN_ENROLLMENT_HOURS)
         self.post_password()
 
     def secret(self):
@@ -347,7 +347,7 @@ class SetupTests(AccountsTestCase):
         first = self.secret()
         # Poste partagé : un autre agent qui se connecte dans ce navigateur n'hérite jamais de ce secret.
         other = make_agent(with_mfa=False)
-        open_password_enrollment(other, FIRST_ADMIN_ENROLLMENT_DAYS)
+        open_password_enrollment(other, FIRST_ADMIN_ENROLLMENT_HOURS)
         self.post_password(email=other.email)
         self.client.get(reverse("accounts:mfa_setup"))
         self.assertNotEqual(self.secret(), first)

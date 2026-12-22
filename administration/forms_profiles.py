@@ -33,7 +33,7 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
     class Meta:
         model = Profile
         fields = ["name", "description", "is_admin", "bookings", "availability", "agendas", "bulk_cancel",
-                  "contacts_scope", "reports", *ADMIN_ELEMENTS]
+                  "can_book", "contacts_scope", "reports", *ADMIN_ELEMENTS]
         labels = {
             "name": "Nom du profil",
             "description": "Pour qui\u00a0? (une phrase)",
@@ -42,6 +42,7 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
             "availability": ELEMENTS_BY_FIELD["availability"].title,
             "agendas": ELEMENTS_BY_FIELD["agendas"].title,
             "bulk_cancel": ELEMENTS_BY_FIELD["bulk_cancel"].title,
+            "can_book": ELEMENTS_BY_FIELD["can_book"].title,
             "contacts_scope": ELEMENTS_BY_FIELD["contacts_scope"].title,
             "reports": ELEMENTS_BY_FIELD["reports"].title,
             **{field: ELEMENTS_BY_FIELD[field].title for field in ADMIN_ELEMENTS},
@@ -51,6 +52,7 @@ class ProfileForm(AccessibleFormMixin, forms.ModelForm):
             "description": "Affichée dans la liste des profils et dans la fiche d'un compte.",
             "is_admin": ELEMENTS_BY_FIELD["is_admin"].meanings[0][2],
             "bulk_cancel": ELEMENTS_BY_FIELD["bulk_cancel"].meanings[0][2],
+            "can_book": ELEMENTS_BY_FIELD["can_book"].meanings[0][2],
         }
         widgets = {
             "bookings": forms.RadioSelect,

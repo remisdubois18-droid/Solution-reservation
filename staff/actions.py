@@ -18,7 +18,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from core import access_log, security, timeutils
+from core import access_log, permissions, security, timeutils
 from core.models import Booking, PersonalLink, SiteSettings
 from core.permissions import can_edit_contacts
 from core.services import availability, categories, personal, priority, tokens
@@ -696,6 +696,17 @@ def booking_create(request):
     sur un créneau personnel, choisir sa catégorie et sa couleur. Ensuite, le déplacer, le modifier ou l'annuler reste
     aussi réservé à qui gère l'agenda.
     """
+    if not permissions.can_book(request.user):
+        # Constat d'audit DRO-03 : profil en consultation seule (case « saisir un rendez-vous » décochée), en GET
+        # comme en POST.
+        security.log_event("staff_action_refused", request, user=request.user, action="create")
+        return message_page(
+            request,
+            403,
+            "Saisie non autorisée",
+            "Votre profil permet de consulter les agendas, pas d'y enregistrer un rendez-vous.",
+            nav_section="bookings",
+        )
     snapshot = permissions_of(request)
     teachers = [t for t in visible_teachers(request) if t.active]
     managed = [t for t in teachers if t.pk in snapshot.managed]

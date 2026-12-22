@@ -164,6 +164,7 @@ class EditTests(AdminTestCase):
         profile = Profile.objects.get(code="reader")
         data = {field: getattr(profile, field) for field in ("name", "description", "bookings", "availability",
                                                               "agendas", "contacts_scope", "reports")}
+        data["can_book"] = "on"  # case cochée du Lecteur (constat d'audit DRO-03), envoyée par le vrai formulaire
         response = self.client.post(url("profile_edit", code="reader"), data)
         self.assertIn("Rien n'a changé.", messages_of(response))
         self.assertFalse(SecurityEvent.objects.filter(kind="admin_profile_changed").exists())
