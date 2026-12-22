@@ -3,8 +3,12 @@
 # Test de scripts/copie_hors_serveur.sh (« resco-copie-hors-serveur ») : copie des clés et des sauvegardes hors du
 # serveur, chiffrée. Rien n'est installé ; la sauvegarde de la base est remplacée par un faux backup.sh (aucune base).
 #
-# Vérifié : deux fichiers chiffrés séparés (clés / sauvegarde), illisibles sans la phrase de passe, lisibles seulement
-# par le compte choisi ; ouverture avec la bonne phrase (contenu identique, empreinte vérifiée), refus avec une autre ;
+# Vérifié : deux fichiers chiffrés séparés (clés / sauvegarde), chacun avec SA phrase de passe (deux phrases
+# différentes exigées), illisibles sans elle, lisibles seulement par le compte choisi ; ouverture avec la bonne phrase
+# (contenu identique, empreinte vérifiée), refus avec une autre, y compris la phrase de l'autre fichier ; chiffrement
+# avec contrôle d'intégrité (gpg) : un fichier modifié ou tronqué est refusé sans rien laisser ; les copies de l'ancien
+# format (openssl, sans contrôle d'intégrité) s'ouvrent encore ; consignes de rangement (second site de la
+# collectivité, à valider par le délégué à la protection des données ; pas de domicile) ;
 # « --fait » retire les fichiers du serveur et note la date ; état à jour ou en retard ; copie assurée par la DSI.
 # Sécurité (§4) : le compte choisi (joué par « nobody ») ne peut rien faire écrire à root hors du dossier de dépôt,
 # ni lui faire changer le propriétaire ou les droits d'un fichier ou d'un dossier de root, en posant des liens
@@ -13,7 +17,8 @@
 # Réglages hérités du dossier personnel (bit setgid, ACL par défaut) : le dossier de dépôt reçoit quand même le groupe
 # du compte et les droits 0750, et la copie se fait.
 #
-# Prérequis : bash, coreutils, util-linux (setpriv), openssl, tar, être root, comptes « nobody » et « daemon » ;
+# Prérequis : bash, coreutils, util-linux (setpriv), gpg, openssl (ancien format), tar, être root, comptes « nobody »
+# et « daemon » ;
 # setfacl (paquet acl) ou python3 pour le cas de l'ACL par défaut.
 # Usage :  sudo scripts/tests/test_copie_hors_serveur.sh
 # =============================================================================
@@ -46,12 +51,19 @@ chmod 755 "$WORK/scripts/"*.sh
 printf 'RESCO_SECRET_KEY=cle-secrete-tres-reconnaissable\nRESCO_TOTP_KEY=cle-totp-reconnaissable\n' >"$WORK/etc/resco.env"
 printf 'ligne de confiance\n' >"$WORK/etc/signataires-autorises"
 
-PHRASE="Phrase d'été très longue, avec « guillemets »"
+PHRASE_CLES="Phrase d'été très longue, avec « guillemets »"
+PHRASE_BASE="Une autre phrase, pour la sauvegarde seulement"
+# PHRASE_UTILISEE : phrase donnée à --ouvrir (par défaut celle des clés).
+# SANS_TERMINAL=1 : lancé hors de tout terminal (setsid), pour qu'aucune phrase ne puisse être demandée à l'écran.
 copie() {
+    local prefixe=()
+    if [[ -n "${SANS_TERMINAL:-}" ]]; then prefixe=(setsid -w); fi
     OUT="$(RESCO_ETC="$WORK/etc" RESCO_BACKUP_DIR="$WORK/backups" RESCO_USER=root RESCO_COPIE_DESTINATION="$WORK/home" \
-        RESCO_COPIE_PHRASE="${PHRASE_UTILISEE-$PHRASE}" "$WORK/scripts/copie_hors_serveur.sh" "$@" 2>&1)"
+        RESCO_COPIE_PHRASE_CLES="${CLES_UTILISEE-$PHRASE_CLES}" RESCO_COPIE_PHRASE_BASE="${BASE_UTILISEE-$PHRASE_BASE}" \
+        RESCO_COPIE_PHRASE="${PHRASE_UTILISEE-$PHRASE_CLES}" "${prefixe[@]}" "$WORK/scripts/copie_hors_serveur.sh" "$@" 2>&1)"
     RC=$?
 }
+rien_d_ouvert() { ! compgen -G "/root/rendevo-copie-ouverte-*" >/dev/null; }
 
 echo "== 1. Préparation des deux fichiers chiffrés"
 copie --pour root
@@ -63,17 +75,22 @@ SAUV="$(find "$DIR" -name 'rendevo-sauvegarde-*.chiffre' 2>/dev/null | head -n 1
     ok "lisibles par le seul compte choisi (0400 ; dossier de root, 0750)" || fail "droits : $(stat -c '%a %U' "$CLES") $(stat -c '%a %U' "$DIR")"
 ! grep -aq 'reconnaissable' "$CLES" "$SAUV" && ok "contenu chiffré (aucune clé lisible en clair)" || fail "clé lisible en clair"
 [[ "$OUT" == *"clé USB n° 1"*"clé USB n° 2"*"--fait"* ]] && ok "consignes : deux clés USB, puis --fait" || fail "consignes : $OUT"
+[[ "$OUT" == *"second site de la collectivité"*"délégué à la protection des données"* && "$OUT" != *"domicile"* ]] &&
+    ok "rangement : un second site de la collectivité, à faire valider par le DPO (pas de domicile)" || fail "rangement : $OUT"
+[[ "$OUT" == *"personne différente"* ]] && ok "consignes : chaque phrase gardée par une personne différente" || fail "phrases : $OUT"
+[[ "$(head -c 8 "$CLES")" != "Salted__" && "$(head -c 8 "$SAUV")" != "Salted__" ]] &&
+    ok "nouveau format (gpg), pas l'ancien chiffrement sans contrôle d'intégrité" || fail "format openssl encore utilisé"
 [[ -n "$(ls "$WORK/backups"/resco-*-manuelle.dump 2>/dev/null)" ]] && ok "sauvegarde faite à l'instant" || fail "pas de sauvegarde"
 
 echo "== 2. Ouverture (reconstruction du serveur)"
-copie --ouvrir "$CLES"
+PHRASE_UTILISEE="$PHRASE_CLES" copie --ouvrir "$CLES"
 OUVERT="$(sed -n 's/^Copie ouverte dans \(.*\) :$/\1/p' <<<"$OUT")"
 [[ "$RC" -eq 0 && -n "$OUVERT" ]] && cmp -s "$OUVERT/${WORK#/}/etc/resco.env" "$WORK/etc/resco.env" &&
     ok "bonne phrase : clés retrouvées à l'identique" || fail "ouverture des clés : $RC $OUT"
 [[ "$OUT" == *"AVANT de lancer l'assistant"* ]] && ok "consigne de remise en place affichée" || fail "consigne : $OUT"
 grep -qE '^ +install -d -m 0750 /etc/resco && cp -a ' <<<"$OUT" && ok "commande de remise en place seule sur sa ligne" || fail "ligne des clés : $OUT"
 rm -rf -- "$OUVERT"
-copie --ouvrir "$SAUV"
+PHRASE_UTILISEE="$PHRASE_BASE" copie --ouvrir "$SAUV"
 OUVERT="$(sed -n 's/^Copie ouverte dans \(.*\) :$/\1/p' <<<"$OUT")"
 [[ "$RC" -eq 0 && "$OUT" == *"Empreinte de la sauvegarde conforme"*"resco-restore --remplacer"* ]] &&
     ok "sauvegarde retrouvée, empreinte vérifiée, commande de restauration donnée" || fail "ouverture de la sauvegarde : $OUT"
@@ -85,8 +102,62 @@ DUMP="${LIGNE#resco-restore --remplacer }"
 ! grep -qE '[^ ].*resco-restore --remplacer' <<<"$OUT" && ok "aucune phrase devant la commande sur la même ligne" || fail "phrase devant la commande : $OUT"
 rm -rf -- "$OUVERT"
 PHRASE_UTILISEE="Une autre phrase de passe" copie --ouvrir "$CLES"
-[[ "$RC" -ne 0 && "$OUT" == *"phrase de passe différente"* ]] && ! compgen -G "/root/rendevo-copie-ouverte-*" >/dev/null &&
+[[ "$RC" -ne 0 && "$OUT" == *"phrase de passe différente"* ]] && rien_d_ouvert &&
     ok "autre phrase : refus clair, rien n'est laissé" || fail "mauvaise phrase : $RC $OUT"
+# Deux phrases : celle de la sauvegarde n'ouvre pas les clés, celle des clés n'ouvre pas la sauvegarde.
+PHRASE_UTILISEE="$PHRASE_BASE" copie --ouvrir "$CLES"
+R1=$RC
+PHRASE_UTILISEE="$PHRASE_CLES" copie --ouvrir "$SAUV"
+[[ "$R1" -ne 0 && "$RC" -ne 0 ]] && rien_d_ouvert &&
+    ok "deux phrases distinctes : chacune n'ouvre que son fichier" || fail "une phrase ouvre les deux fichiers : $R1 $RC $OUT"
+
+echo "== 2 bis. Contrôle d'intégrité"
+# Un octet modifié au milieu de la copie de la sauvegarde, puis une copie tronquée : refus, rien d'extrait.
+cp "$SAUV" "$WORK/modifiee.chiffre"
+TAILLE="$(stat -c %s "$WORK/modifiee.chiffre")"
+OCTET="$(dd if="$WORK/modifiee.chiffre" bs=1 skip=$((TAILLE / 2)) count=1 2>/dev/null | od -An -tu1 | tr -d ' ')"
+printf '%b' "\\$(printf '%03o' $(((OCTET + 1) % 256)))" | dd of="$WORK/modifiee.chiffre" bs=1 seek=$((TAILLE / 2)) conv=notrunc 2>/dev/null
+! cmp -s "$SAUV" "$WORK/modifiee.chiffre" || fail "l'octet n'a pas été modifié"
+PHRASE_UTILISEE="$PHRASE_BASE" copie --ouvrir "$WORK/modifiee.chiffre"
+[[ "$RC" -ne 0 && "$OUT" == *"modifié"* ]] && rien_d_ouvert &&
+    ok "copie modifiée (un octet) : refusée, rien n'est extrait" || fail "copie modifiée acceptée : $RC $OUT"
+# Copie remplacée par un message OpenPGP NON chiffré (gpg --store), que gpg --decrypt sort sans erreur quelle que soit
+# la phrase : refus, rien d'extrait ; idem s'il est mis devant une vraie copie chiffrée.
+GNUPG_ESSAI="$(mktemp -d)"
+tar -C / -cf "$WORK/piege.tar" "${WORK#/}/etc"
+gpg --homedir "$GNUPG_ESSAI" --batch --quiet --store --output "$WORK/rendevo-cles-piege.chiffre" "$WORK/piege.tar"
+PHRASE_UTILISEE="n'importe quelle phrase" copie --ouvrir "$WORK/rendevo-cles-piege.chiffre"
+[[ "$RC" -ne 0 && "$OUT" == *"pas une copie chiffrée intacte"* ]] && rien_d_ouvert &&
+    ok "copie remplacée par un fichier non chiffré (gpg --store) : refusée, rien n'est extrait" || fail "fichier non chiffré accepté : $RC $OUT"
+cat "$WORK/rendevo-cles-piege.chiffre" "$CLES" >"$WORK/rendevo-cles-piege2.chiffre"
+PHRASE_UTILISEE="$PHRASE_CLES" copie --ouvrir "$WORK/rendevo-cles-piege2.chiffre"
+[[ "$RC" -ne 0 ]] && rien_d_ouvert && ok "fichier non chiffré mis devant une vraie copie : refusé" || fail "fichier non chiffré devant une copie accepté : $RC $OUT"
+rm -rf -- "$GNUPG_ESSAI"
+head -c $((TAILLE * 3 / 4)) "$SAUV" >"$WORK/tronquee.chiffre"
+PHRASE_UTILISEE="$PHRASE_BASE" copie --ouvrir "$WORK/tronquee.chiffre"
+[[ "$RC" -ne 0 ]] && rien_d_ouvert && ok "copie tronquée : refusée, rien n'est extrait" || fail "copie tronquée acceptée : $RC $OUT"
+
+echo "== 2 ter. Phrases de passe de la préparation"
+rm -rf -- "$WORK/home/rendevo-a-copier"
+BASE_UTILISEE="$PHRASE_CLES" copie --pour root
+[[ "$RC" -ne 0 && "$OUT" == *"identiques"* && ! -e "$WORK/home/rendevo-a-copier" ]] &&
+    ok "même phrase pour les clés et la sauvegarde : refus, rien n'est préparé" || fail "phrases identiques acceptées : $RC $OUT"
+CLES_UTILISEE="courte" copie --pour root
+[[ "$RC" -ne 0 && "$OUT" == *"trop courte"* && ! -e "$WORK/home/rendevo-a-copier" ]] &&
+    ok "phrase trop courte : refus, rien n'est préparé" || fail "phrase courte acceptée : $RC $OUT"
+SANS_TERMINAL=1 CLES_UTILISEE="" BASE_UTILISEE="" copie --pour root </dev/null
+[[ "$RC" -ne 0 && "$OUT" == *"RESCO_COPIE_PHRASE_CLES"* && ! -e "$WORK/home/rendevo-a-copier" ]] &&
+    ok "seule l'ancienne variable RESCO_COPIE_PHRASE : refus qui nomme les deux nouvelles" || fail "ancienne variable : $RC $OUT"
+
+echo "== 2 quater. Copie de l'ancien format (openssl, avant gpg)"
+mkdir -p "$WORK/ancien"
+tar -C / -cf - "${WORK#/}/etc" |
+    openssl enc -e -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -salt -pass fd:3 -out "$WORK/ancien/rendevo-cles-ancien.chiffre" 3<<<"$PHRASE_CLES"
+PHRASE_UTILISEE="$PHRASE_CLES" copie --ouvrir "$WORK/ancien/rendevo-cles-ancien.chiffre"
+OUVERT="$(sed -n 's/^Copie ouverte dans \(.*\) :$/\1/p' <<<"$OUT")"
+[[ "$RC" -eq 0 && "$OUT" == *"ancien format"* && -n "$OUVERT" ]] && cmp -s "$OUVERT/${WORK#/}/etc/resco.env" "$WORK/etc/resco.env" &&
+    ok "ancienne copie : ouverte, avec un avertissement (pas de contrôle d'intégrité)" || fail "ancienne copie : $RC $OUT"
+[[ -n "$OUVERT" ]] && rm -rf -- "$OUVERT"
 
 echo "== 3. Copie faite, état"
 copie --etat
@@ -120,7 +191,8 @@ mkdir -m 755 "$WORK/dossier-de-root"
 comme_nobody() { setpriv --reuid "$NOBODY_UID" --regid "$NOBODY_GID" --clear-groups -- "$@"; }
 copie_nobody() {
     OUT="$(RESCO_ETC="$WORK/etc" RESCO_BACKUP_DIR="$WORK/backups" RESCO_USER=root RESCO_COPIE_DESTINATION="$HOME_N" \
-        RESCO_COPIE_PHRASE="$PHRASE" "$WORK/scripts/copie_hors_serveur.sh" --pour nobody 2>&1)"
+        RESCO_COPIE_PHRASE_CLES="$PHRASE_CLES" RESCO_COPIE_PHRASE_BASE="$PHRASE_BASE" \
+        "$WORK/scripts/copie_hors_serveur.sh" --pour nobody 2>&1)"
     RC=$?
 }
 intacts() {

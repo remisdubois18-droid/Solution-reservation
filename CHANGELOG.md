@@ -50,6 +50,18 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 - `/sante` : clés d'information `ip_limit_reached_15min` (adresses qui ont atteint la limite des échecs de connexion)
   et `password_only_enrollment_open` (comptes pour lesquels le mot de passe seul suffit encore à enregistrer un
   téléphone). Elles ne changent pas `status`.
+- Commande `reissue_links` (`resco-manage reissue_links`, audit AUT-04) : après une fuite de `resco.env` avec la
+  base, révoque le lien de chaque rendez-vous à venir et envoie le nouveau à la famille (e-mail « nouveau lien », ou
+  nouvelle demande de confirmation pour une réservation en attente), comme « Révoquer le lien » sur la fiche ;
+  `--essai` compte sans rien modifier ni envoyer ; `--revoquer-les-autres` révoque aussi, sans envoi, les liens encore
+  actifs des autres rendez-vous (passés, annulés, échéance de confirmation passée) ; `--depuis` reprend une opération
+  interrompue sans envoyer de second lien. Chaque rendez-vous est revérifié sous son verrou : un lien révoqué par un
+  agent, avant ou pendant l'opération, reste révoqué. Événement `personal_links_reissued` au journal de sécurité
+  (comptes seulement).
+- Réglage `RESCO_SECRET_KEY_FALLBACKS` (vide par défaut, comportement inchangé) : anciennes clés secrètes acceptées
+  pour vérifier, le temps d'un changement de clé par prudence. Jamais la clé qui a fuité. Une session d'agent encore
+  acceptée par Django grâce à une ancienne clé reste comptée dans la limite de sessions simultanées et visible dans
+  « Mes sessions » (`accounts/sessions.py`).
 
 ### Modifié
 
@@ -65,6 +77,18 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   pages vérifiées s'affichent en listes (une ligne saisie = un élément). Le champ « Résultats de l'audit » ne porte
   plus la liste des contenus non accessibles, qui a son champ. Aide du plan d'action : s'il est publié sur la page
   du schéma, indiquer la même adresse.
+
+### Corrigé
+
+- Documentation de `RESCO_LINK_KEY` (`configuration.md`, `reprise-developpeur.md`, `mesures.md`, audit AUT-05) : la
+  changer ne coupe pas les liens déjà envoyés (un lien est reconnu par l'empreinte gardée en base) ; elle casse les
+  liens des e-mails suivants tant qu'ils ne sont pas réémis. Pour couper un lien : « Révoquer le lien », ou
+  réémettre (`tokens.issue_link`, commande `reissue_links`).
+- Changer `RESCO_SECRET_KEY` ne casse pas les liens des futurs e-mails quand `RESCO_LINK_KEY` est renseignée (toute
+  installation par `install.sh`) : fiche d'incident, `configuration.md` et commentaires d'`install.sh` corrigés
+  (AUT-12).
+- `installation.md` §11 et `sauvegarde-restauration.md` §4 : `/etc/resco` va vers un stockage distinct de celui des
+  sauvegardes de la base (AUT-13).
 
 ### Sécurité
 
@@ -124,6 +148,20 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   adresse masquée) ; alerte aux administrateurs (e-mail et journal, `email_change_then_reset`) si un lien de mot de
   passe, d'invitation ou d'activation part, ou si la double authentification est réinitialisée, dans les 24 heures ;
   blocage facultatif de ces envois pour tout autre qu'un administrateur.
+- **Fiche d'incident** (`docs/exploitation/incident.md`, §6.3) : la ligne « Fuite de la clé secrète » dit d'abord que
+  cette clé suffit à elle seule à lire les réservations en ligne et à détourner l'adresse d'une réservation non
+  confirmée (page « merci » de la version intégrée) : la changer tout de suite, examiner les événements
+  `public_email_corrected`, ne jamais la mettre dans `RESCO_SECRET_KEY_FALLBACKS` ; liste complète des effets du
+  changement (AUT-06). Nouvelle ligne « Fuite de `/etc/resco/resco.env` » : changer `RESCO_LINK_KEY`, puis révoquer
+  et réémettre les liens (`reissue_links`) ; changer la clé sans révoquer ne coupe aucun lien déjà calculé (AUT-04).
+- **Copies hors du serveur** (`resco-copie-hors-serveur`, audit AUT-13 et EXP-12) : deux phrases de passe
+  différentes, l'une pour les clés, l'autre pour la sauvegarde de la base, à garder par deux personnes différentes
+  (deux phrases identiques sont refusées) ; chiffrement avec contrôle d'intégrité (`gpg`, AES-256 : un fichier modifié,
+  tronqué ou remplacé par un fichier non chiffré est refusé à l'ouverture, rien n'est extrait ; la ligne d'état de
+  gpg est vérifiée). Les phrases ne passent plus dans l'environnement de la sauvegarde lancée sous le compte `resco`. Les copies de l'ancien format (openssl) s'ouvrent encore,
+  avec un avertissement. Rangement proposé : coffre de la mairie et un second site de la collectivité, à faire valider
+  par le délégué à la protection des données (au lieu du domicile du responsable). Pour un script :
+  `RESCO_COPIE_PHRASE_CLES` et `RESCO_COPIE_PHRASE_BASE` (`RESCO_COPIE_PHRASE` ne sert plus qu'à `--ouvrir`).
 
 ### Mise à jour
 
@@ -137,6 +175,9 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
   `0040_profil_saisie_rendez_vous` (colonne `can_book` des profils, ajoutée si absente et gardée au retour arrière, comme en 0037).
 - Nouvelles empreintes des modèles nginx `resco-http.inc` et `resco-locations.inc` dans
   `deploy/nginx/modeles-livres.sha256`.
+- Paquet Debian `gpg` ajouté à ceux qu'installent `install.sh` et l'assistant (chiffrement des copies hors du
+  serveur). Sur un serveur déjà installé qui utilise `resco-copie-hors-serveur` : `apt-get install gpg` (la commande
+  le dit si `gpg` manque). Aucune migration.
 
 ## [1.4.2] - 2026-12-18
 
