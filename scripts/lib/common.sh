@@ -168,7 +168,7 @@ adresses_alertes() {
     [[ -n "$liste" && "$liste" != *, && "$liste" != ,* ]] || return 1
     IFS=, read -r -a adresses <<<"$liste"
     for adresse in "${adresses[@]}"; do
-        [[ "$adresse" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || return 1
+        [[ "$adresse" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ && "$adresse" != *..* ]] || return 1
     done
     printf '%s' "$liste"
 }

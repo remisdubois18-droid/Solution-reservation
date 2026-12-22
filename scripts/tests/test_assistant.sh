@@ -862,7 +862,7 @@ systeme
 echo "== 15. Adresse des alertes (pannes et sécurité) : une seule question, jamais une valeur écrite sans réponse"
 # alertes <réponses tapées> [code préalable] : question à l'écran puis enregistrement ; VUES = les deux réglages écrits.
 alertes() {
-    OUT="$(printf '%b' "$1" | RESCO_ENV_FILE="$WORK/alertes.env" RESCO_USER=root bash -c \
+    OUT="$(printf '%b' "$1" | WORK_INSTALLE="$WORK/installe" RESCO_ENV_FILE="$WORK/alertes.env" RESCO_USER=root bash -c \
         '. "$1/deploy/assistant.sh"; INTERACTIF=1; eval "$2"; demander_adresse_alertes; recopier_supplements; enregistrer_alertes' _ "$REPO" "${2:-:}" 2>&1)"
     VUES="$(grep -E '^RESCO_(OPS|SECURITY)_ALERT_EMAILS=' "$WORK/alertes.env" | tr -d '"'"'" | sort | paste -sd'|')"
 }
@@ -885,6 +885,15 @@ env_alertes; alertes '\n' 'SUPPLEMENTS=(RESCO_OPS_ALERT_EMAILS=gardee@ville.fr R
 deux "gardee@ville.fr" && ok "adresse gardée à la désinstallation : proposée" || fail "gardée : [$VUES] $OUT"
 env_alertes; alertes 'neuve@ville.fr\n' 'SUPPLEMENTS=(RESCO_OPS_ALERT_EMAILS=gardee@ville.fr RESCO_SECURITY_ALERT_EMAILS=gardee@ville.fr)'
 deux "neuve@ville.fr" && ok "la réponse tapée l'emporte sur l'adresse gardée" || fail "réponse contre gardée : [$VUES] $OUT"
+mkdir -p "$WORK/installe/current"
+env_alertes RESCO_OPS_ALERT_EMAILS= RESCO_SECURITY_ALERT_EMAILS=; alertes '\n' 'RESCO_PREFIX="$WORK_INSTALLE"'
+deux "" && [[ "$OUT" != *"dsiinfra"* ]] && ok "relance après « aucun » : Entrée garde « aucun »" || fail "aucun gardé : [$VUES] $OUT"
+env_alertes; alertes '\n' 'RESCO_PREFIX="$WORK_INSTALLE"'
+deux "dsiinfra@mairie-montlucon.fr" && ok "serveur installé avant la 1.5.0 : l'adresse est proposée" || fail "avant 1.5.0 : [$VUES] $OUT"
+env_alertes; alertes 'a..b@ville..fr\naucun\n'
+[[ "$OUT" == *"Réponse invalide"* ]] && deux "" && ok "deux points de suite : refusé" || fail "points : [$VUES] $OUT"
+env_alertes; alertes '' 'INTERACTIF=0; REP[ALERTES_EMAIL]=aucun'
+deux "" && ok "fichier de réponses, « aucun » : accepté" || fail "aucun dans le fichier : [$VUES] $OUT"
 env_alertes; alertes '' 'INTERACTIF=0'
 [[ -z "$VUES" ]] && ok "fichier de réponses sans adresse : rien n'est écrit" || fail "sans réponse : [$VUES] $OUT"
 env_alertes; alertes '' 'INTERACTIF=0; REP[ALERTES_EMAIL]="a@ville.fr"'

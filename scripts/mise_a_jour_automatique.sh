@@ -159,8 +159,9 @@ TOOL="$WORK/resco-$VERSION/scripts/mise_a_jour.sh"
 [[ -f "$TOOL" ]] || stop "Le kit ne contient pas l'outil de mise à jour (scripts/mise_a_jour.sh)."
 
 # Adresse des alertes (scripts/lib/common.sh) : posée ici, car l'outil est lancé sans écran ; deploy/upgrade.sh du kit
-# lit la réponse et l'enregistre après la sauvegarde. Jamais posée si la version est déjà en service.
-if [[ "$PARTIE" == "application" && -t 0 && "$(cat "$RESCO_PREFIX/current/VERSION" 2>/dev/null)" != "$VERSION" ]] &&
+# lit la réponse et l'enregistre après la sauvegarde. Jamais posée si la version est déjà en service, ni si
+# la question ne se verrait pas (messages envoyés dans un fichier).
+if [[ "$PARTIE" == "application" && -t 0 && -t 2 && "$(cat "$RESCO_PREFIX/current/VERSION" 2>/dev/null)" != "$VERSION" ]] &&
     bash -c '. "$1"; alertes_jamais_reglees' _ "$WORK/resco-$VERSION/scripts/lib/common.sh"; then
     RESCO_ALERTES_REPONSE="$(bash -c '. "$1"; demander_alertes' _ "$WORK/resco-$VERSION/scripts/lib/common.sh")" ||
         stop "Mise à jour abandonnée à la question."

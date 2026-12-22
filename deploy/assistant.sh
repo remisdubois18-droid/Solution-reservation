@@ -158,7 +158,7 @@ SMTP_MOT_DE_PASSE=
 # Adresse qui recevra un e-mail d'essai à la fin de l'installation (la vôtre). Vide = pas d'essai.
 EMAIL_TEST=
 # Adresse e-mail prévenue des pannes (site, envoi des e-mails, sauvegarde…) et des alertes de sécurité, en plus des
-# administrateurs du site ; plusieurs : séparées par des virgules. Vide = rien de changé (supervision.md, §4.2).
+# administrateurs du site ; plusieurs : séparées par des virgules. Vide = rien de changé ; aucun = pas d'adresse (supervision.md, §4.2).
 ALERTES_EMAIL=
 
 # Connexion des agents avec le mot de passe de l'annuaire de la collectivité (LDAP / Active Directory), FACULTATIVE
@@ -509,7 +509,7 @@ v_email_facultatif() { vide_ou valide_email "$1"; }
 # Téléphone du conservatoire : mêmes règles que la page des réglages (au moins un chiffre).
 valide_telephone() { [[ "$1" =~ ^[0-9+().[:space:]-]{6,40}$ && "$1" =~ [0-9] ]]; }
 v_telephone_facultatif() { vide_ou valide_telephone "$1"; }
-v_alertes() { [[ -z "$1" ]] || adresses_alertes "$1" >/dev/null; }
+v_alertes() { [[ -z "$1" || "${1,,}" == "aucun" ]] || adresses_alertes "$1" >/dev/null; }
 v_hote_facultatif() { vide_ou valide_hote "$1"; }
 # valide_signalement : adresse e-mail, ou adresse https:// (formulaire de signalement de la collectivité).
 valide_signalement() {
@@ -794,7 +794,11 @@ demander_adresse_alertes() {
             log_info "Adresses des alertes déjà réglées séparément (pannes : $pannes ; sécurité : $securite) : gardées."
             return 0
         fi
-        proposee="${pannes:-${securite:-$ALERTES_EMAIL_PROPOSEE}}"
+        proposee="${pannes:-$securite}"
+        # Rendevo déjà installé et réglages vides : « aucun » a été répondu, Entrée le garde.
+        if [[ -z "$proposee" ]] && { [[ ! -e "$RESCO_PREFIX/current" ]] || alertes_jamais_reglees; }; then
+            proposee="$ALERTES_EMAIL_PROPOSEE"
+        fi
     fi
     demander ALERTES_EMAIL "$QUESTION_ALERTES" "$proposee" v_alertes
 }
@@ -804,7 +808,7 @@ demander_adresse_alertes() {
 enregistrer_alertes() {
     [[ -v "REP[ALERTES_EMAIL]" ]] || return 0
     if [[ -z "${REP[ALERTES_EMAIL]}" && "$INTERACTIF" != "1" ]]; then return 0; fi
-    if [[ -z "${REP[ALERTES_EMAIL]}" ]]; then
+    if [[ -z "${REP[ALERTES_EMAIL]}" || "${REP[ALERTES_EMAIL],,}" == "aucun" ]]; then
         ecrire_alertes ""
         log_info "Alertes (pannes et sécurité) : administrateurs du site seulement."
     else
