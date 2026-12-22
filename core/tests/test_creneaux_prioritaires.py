@@ -318,8 +318,9 @@ class CreateTests(PriorityBase, TestCase):
         _anonymize_booking(booking, PurgeReport(), timeutils.now(), 12)
         booking.refresh_from_db()
         self.assertEqual(booking.priority_answer, "")
-        event = booking.events.get(action="created")
-        self.assertNotEqual(event.changes.get("priority_answer"), "no")
+        # Audit RGP-06 : l'historique est réduit à la ligne « anonymisé » ; aucune ne garde la réponse.
+        for event in booking.events.all():
+            self.assertNotEqual(event.changes.get("priority_answer"), "no")
 
 
 class ClaimTests(PriorityBase, TestCase):

@@ -110,7 +110,7 @@ def find_session_link(request):
         .filter(pk=link_id, revoked_at__isnull=True, booking__anonymized_at__isnull=True)
         .first()
     )
-    if link is None:
+    if link is None or tokens.link_expired(link.booking):
         del request.session[SESSION_KEY]
         return None, "revoked"
     return link, ""
@@ -216,7 +216,8 @@ def open_link(request, token):
         return too_many_attempts(request)
 
     link = tokens.resolve(token)
-    if link is None or link.booking.anonymized_at is not None:
+    # Audit RGP-15 : lien expiré (SiteSettings.personal_link_days après la fin du rendez-vous) : même réponse.
+    if link is None or link.booking.anonymized_at is not None or tokens.link_expired(link.booking):
         if not security.allow(f"personal-invalid:{request.client_ip}", INVALID_LIMIT, RATE_WINDOW_SECONDS):
             return too_many_attempts(request)
         # On ne journalise jamais le jeton reçu, même invalide.

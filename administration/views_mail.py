@@ -97,7 +97,7 @@ MAIL_KIND_LABELS = {
     "family_confirm_request": "Demande de confirmation (famille)",
     "family_email_changed": "Adresse corrigée par la famille (avis à l'ancienne adresse)",
     "teacher_erasure_cancelled": "Annulation après effacement des données (professeur)",
-    "staff_family_request": "Demande d'une famille sur ses données (administrateurs)",
+    "staff_family_request": "Demande d'une famille sur ses données (DPO et administrateurs)",
     "staff_security_alert": "Alerte de sécurité (administrateurs et adresse de sécurité)",
 }
 

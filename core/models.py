@@ -1022,13 +1022,16 @@ class Booking(models.Model):
             # Une demande prioritaire à confirmer (« claim ») n'occupe pas le créneau : elle est laissée de côté,
             # comme un rendez-vous annulé. Elle ne devient un rendez-vous qu'après l'annulation de celui qu'elle
             # remplace, dans la même transaction (core/services/priority.py).
+            # Un rendez-vous anonymisé est aussi laissé de côté (audit RGP-06) : son début est ramené au premier jour
+            # du mois (notifications.services._blur_booking), il n'occupe plus aucun créneau réel. Il est toujours
+            # passé ou annulé (l'effacement annule d'abord les rendez-vous à venir).
             ExclusionConstraint(
                 name="booking_no_overlap",
                 expressions=[
                     ("teacher", RangeOperators.EQUAL),
                     (TsTzRange("starts_at", "ends_at", RangeBoundary()), RangeOperators.OVERLAPS),
                 ],
-                condition=~Q(status__in=["cancelled", "claim"]),
+                condition=~Q(status__in=["cancelled", "claim"]) & Q(anonymized_at__isnull=True),
             ),
         ]
         verbose_name = "rendez-vous"
@@ -1346,6 +1349,18 @@ class SiteSettings(models.Model):
         "conservation du journal des consultations (mois)",
         default=12,
         validators=[MinValueValidator(1), MaxValueValidator(60)],
+    )
+    # Lien personnel (audit RGP-15) : nombre de jours, après la fin du rendez-vous, pendant lesquels le lien envoyé à
+    # la famille s'ouvre encore (core.services.tokens.link_expired). Vide : jusqu'à l'anonymisation du rendez-vous,
+    # comme avant ce réglage. La valeur est une durée de conservation : à fixer avec le délégué à la protection des
+    # données.
+    personal_link_days = models.PositiveSmallIntegerField(
+        "validité du lien personnel après le rendez-vous (jours)",
+        null=True,
+        blank=True,
+        default=None,
+        db_default=None,
+        validators=[MinValueValidator(1), MaxValueValidator(3660)],
     )
     # Liste de blocage (EF-24) : une ADRESSE bloquée est retirée automatiquement après cette durée (purge de nuit) ;
     # les domaines restent jusqu'à leur retrait par un administrateur (audit rgpd-donnees#5).
@@ -2049,12 +2064,17 @@ class PrivacyRequest(models.Model):
         ordering = ["-created_at", "-id"]
         verbose_name = "demande RGPD traitée"
 
+    # Reçu d'un effacement fait sur le serveur par la commande erase_personal_data (audit RGP-12) : aucun compte.
+    COMMAND_LABEL = "Commande erase_personal_data (serveur)"
+
     @property
     def created_by_label(self):
         """Qui l'a traitée : le nom noté à l'enregistrement, suivi de « (compte supprimé) » si le compte n'existe plus.
         Le reçu, gardé sans limite de durée, ne garde pas l'adresse e-mail d'un compte supprimé."""
         if self.created_by is not None:
             return self.created_by_name or self.created_by.full_name or self.created_by.email
+        if self.created_by_name == self.COMMAND_LABEL:
+            return self.COMMAND_LABEL
         return deleted_account_label(self.created_by_name)
 
 
@@ -2069,7 +2089,9 @@ class FamilyRequest(models.Model):
 
     Les précisions sont un texte libre de la famille : elles sont effacées dès que la demande est traitée. La demande
     elle-même est supprimée quand le rendez-vous est anonymisé (notifications.services._anonymize_booking) : le reçu
-    de l'extrait ou de l'effacement (PrivacyRequest) reste la preuve du traitement.
+    de l'extrait ou de l'effacement (PrivacyRequest) reste la preuve du traitement. La purge de nuit n'anonymise pas
+    un rendez-vous dont une demande attend encore (audit RGP-08, notifications.services.held_for_requests) : elle le
+    reprend après le traitement ; seul un effacement à la demande la supprime avant.
     """
 
     class Kind(models.TextChoices):

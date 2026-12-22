@@ -110,7 +110,11 @@ def agenda(request):
 
     start, _ = timeutils.day_bounds(monday)
     _, end = timeutils.day_bounds(monday + dt.timedelta(days=6))
-    bookings = Booking.objects.filter(starts_at__gte=start, starts_at__lt=end, teacher_id__in=snapshot.visible)
+    # Un rendez-vous anonymisé n'a plus de date réelle (début ramené au premier jour du mois, audit RGP-06) : il
+    # n'est plus dessiné dans la grille. Il reste compté dans les statistiques.
+    bookings = Booking.objects.filter(
+        starts_at__gte=start, starts_at__lt=end, teacher_id__in=snapshot.visible, anonymized_at__isnull=True
+    )
     if teacher_id:
         bookings = bookings.filter(teacher_id=teacher_id)
     if not show_cancelled:

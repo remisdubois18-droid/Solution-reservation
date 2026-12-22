@@ -125,6 +125,8 @@ EVENT_LABELS = {
     "staff_bulk_cancel_failed": "Annulation en masse interrompue",
     # Données personnelles (RGPD) : administration/views_rgpd.py et commande erase_personal_data
     "erase_personal_data": "Effacement de données personnelles à la demande",
+    # Droits d'un compte changés par une migration (core/journal_droits.py, audit RGP-09)
+    "rights_migration": "Droits d'un compte modifiés par une mise à jour",
     "privacy_access_extract": "Extrait des données d'une personne (droit d'accès)",
     "privacy_mfa_failed": "Code refusé avant une opération sensible (données personnelles, export, droits, comptes)",
     "access_log_exported": "Export du journal des consultations",
@@ -241,7 +243,7 @@ EVENT_DETAIL_LABELS = {
     },
     "purge_data": {
         "bookings": "Rendez-vous anonymisés",
-        "events": "Lignes d'historique effacées",
+        "events": "Lignes d'historique réduites ou effacées",
         "links": "Liens personnels supprimés",
         "family_emails": "E-mails aux familles supprimés",
         "security_events": "Entrées du journal de sécurité supprimées",
@@ -251,6 +253,9 @@ EVENT_DETAIL_LABELS = {
         "access_logs": "Entrées du journal des consultations supprimées",
         "blocked_addresses": "Adresses débloquées",
         "personal_slots": "Créneaux personnels de l'agenda supprimés",
+        "exceptions": "Fermetures et créneaux ponctuels supprimés",
+        "held_for_requests": "Rendez-vous gardés (demande de la famille en attente)",
+        "reinforced": "Anciennes anonymisations reprises (référence, dates, historique)",
     },
     "mail_queue_neutralized": {"count": "E-mails annulés"},
     "personal_links_reissued": {
@@ -341,6 +346,8 @@ DETAIL_LABELS = {
     "mail_kind": "Type d'e-mail",
     "direction": "Sens",
     "reason": "Raison",
+    "migration": "Mise à jour",
+    "account": "Compte n°",
     "scope": "Zone",
     "booking": "Rendez-vous n°",
     "all_teachers": "Tous les agendas",
@@ -641,6 +648,7 @@ FIELD_LABELS = {
     "family_cutoff_hours": "Délai limite famille (heures)",
     "reminder_hours": "Rappel (heures)",
     "retention_months": "Conservation des données (mois)",
+    "personal_link_days": "Validité du lien personnel après le rendez-vous (jours)",
     "log_retention_months": "Conservation des journaux (mois)",
     "access_log_retention_months": "Conservation du journal des consultations (mois)",
     "privacy_notice": "Mentions RGPD",

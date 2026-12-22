@@ -293,6 +293,8 @@ SETTINGS_FIELDS = [
     "priority_replace_hours",
     # Responsable du traitement, nommé sur la page « Confidentialité ».
     "controller_name",
+    # Validité du lien personnel après le rendez-vous (audit RGP-15 ; vide : jusqu'à l'anonymisation).
+    "personal_link_days",
     "updated_at",
     # Ancien lien avec Outlook (abonnement d'agenda, invitations, nom de l'élève) : toujours false (RETIRED_SETTINGS).
     "outlook_feed_enabled",

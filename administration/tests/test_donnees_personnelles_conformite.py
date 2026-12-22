@@ -230,7 +230,7 @@ class EffacementAdresseCorrigeeTests(RgpdTestCase):
 
     def test_commande_d_effacement_par_adresse(self):
         Booking.objects.filter(pk=self.past.pk).update(email="jean@xn--caf-dma.fr")
-        call_command("erase_personal_data", email="JEAN@café.fr", verbosity=0)
+        call_command("erase_personal_data", email="JEAN@café.fr", dossier="DEM-1", verbosity=0)
         self.assertTrue(self.anonymized(self.past))
         self.assertFalse(self.anonymized(self.future))
 

@@ -14,6 +14,59 @@ rubrique adaptée (Ajouté, Modifié, Corrigé, Sécurité, Supprimé, Obsolète
 
 ## [Non publié]
 
+> Chantier 14 de l'audit du 21/12/2026 (données personnelles, part technique). **Deux migrations, réversibles**
+> (`core 0039`, `core 0040` ; numéros à reprendre à la réunion des chantiers).
+
+### Sécurité
+
+- **Anonymisation** (RGP-06) : un rendez-vous anonymisé ne garde plus sa référence (remplacée par une valeur
+  aléatoire qui commence par « 0 »), ni son heure (début ramené au premier jour du mois, durée gardée ; annulation et
+  confirmation au mois ; création, modification et anonymisation au jour), ni son historique (réduit à la ligne
+  « anonymisé », plus la dernière annulation et l'expiration, sans nom ni valeur, pour les rapports). Le jour de
+  l'anonymisation est lui aussi ramené au mois (il redonnait le jour du rendez-vous). Le lien « remplacé par un élève
+  prioritaire » est rompu dans les deux sens et la référence d'origine effacée de l'historique de l'autre rendez-vous ;
+  la clé anti-double envoi, les rappels d'agenda des agents, et le numéro du rendez-vous et l'adresse IP des actions
+  de la famille au journal de sécurité sont effacés. Effacement d'un rendez-vous à venir : la référence change tout
+  de suite, les dates restent exactes 24 h pour que le récapitulatif du professeur dise l'annulation. Les rendez-vous
+  anonymisés par une version antérieure sont repris une fois par la purge de nuit. Le reçu et la commande gardent la
+  référence d'origine.
+- **Demandes des familles** (RGP-10) : l'alerte part à tout compte actif qui peut les traiter (« Données
+  personnelles » en Modification et toutes les coordonnées : le DPO, plus seulement les administrateurs).
+
+### Corrigé
+
+- **Demande en attente** (RGP-08) : la purge de nuit n'anonymise plus un rendez-vous dont une demande de la famille
+  attend d'être traitée (elle la supprimait sans réponse), ni les autres rendez-vous de la même adresse (la demande
+  vise toute la fiche) ; elle les reprend après le traitement. « À traiter » le signale.
+- **Mention sous le formulaire de réservation** (RGP-11) : elle nomme le responsable du traitement réglé
+  (« Montluçon Communauté » au départ), plus le nom de l'établissement.
+- **Commande `erase_personal_data`** (RGP-12) : `--dossier` obligatoire ; elle crée le même reçu que la page de
+  l'administration et affiche les références d'origine à garder pour refaire l'effacement après une restauration.
+
+### Modifié
+
+- **Fermetures et créneaux ponctuels** (RGP-13) : supprimés par la purge de nuit quand ils sont terminés depuis la
+  durée de conservation des données personnelles (comme les créneaux personnels). Le taux de remplissage d'une
+  période plus ancienne n'en tient plus compte. L'aide du motif dit : « N'indiquez pas la raison d'une absence
+  (santé, vie privée). »
+- **Lien personnel** (RGP-15) : nouveau réglage « Validité du lien personnel après le rendez-vous (jours) »
+  (Réglages → Conservation des données). Vide par défaut : le lien vaut jusqu'à l'anonymisation, comme avant.
+- La grille de l'agenda et la page d'une journée ne dessinent plus les rendez-vous anonymisés (ils n'ont plus de
+  date réelle) ; les rapports les comptent toujours, au mois : un rapport par jour ou par semaine sur une période
+  anonymisée les met tous au 1er du mois.
+- Pour les développeurs (RGP-09) : `core.journal_droits.RightsJournal` inscrit au journal de sécurité chaque compte
+  dont une migration change les droits (`rights_migration`), à employer dans toute future migration de droits
+  (`docs/reprise-developpeur.md`, §4).
+
+### Mise à jour
+
+- `core 0039` : la contrainte « jamais deux rendez-vous qui se chevauchent » laisse de côté les rendez-vous
+  anonymisés. Réversible : au retour arrière, la base garde la nouvelle contrainte (l'ancienne ne pourrait plus être
+  posée sur des rendez-vous anonymisés superposés), qui protège tout autant l'ancien code.
+- `core 0040` : ajout du réglage `personal_link_days` (vide). Réversible.
+- La première purge de nuit après la mise à jour reprend tous les rendez-vous déjà anonymisés (une transaction par
+  rendez-vous) : elle peut durer plus longtemps que d'habitude.
+
 ### Ajouté
 
 - Dossier de projet en Word, selon la charte DSI, dans `docs/projet/` : conception fonctionnelle, architecture

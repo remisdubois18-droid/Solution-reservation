@@ -20,6 +20,7 @@ Principes communs
 """
 
 import calendar
+import copy
 import datetime as dt
 import hashlib
 import logging
@@ -39,6 +40,9 @@ from django.db.models import F, Max, Q
 from core import access_log, timeutils
 from core.instruments import has_label
 from core.models import (
+    AgendaReminder,
+    AgendaReminderState,
+    AvailabilityException,
     BlockedEmail,
     Booking,
     BookingEvent,
@@ -55,8 +59,9 @@ from core.models import (
     StaffSession,
     Teacher,
     UsedChallenge,
+    new_reference,
 )
-from core.security import log_event
+from core.security import FAMILY_BOOKING_KEYS, log_event
 from core.services import blocklist, mail, priority, tokens
 from core.services.booking import (
     Actor,
@@ -877,6 +882,18 @@ SAFE_CHANGE_KEYS = frozenset(
     {"teacher", "starts_at", "ends_at", "avant", "après", "conservation_mois"}
 )
 
+# Référence d'un rendez-vous anonymisé (audit RGP-06) : remplacée par une valeur aléatoire qui commence par ce
+# chiffre, absent des références ordinaires (core.models.new_reference n'emploie ni 0 ni O). Elle ne peut donc ni
+# reprendre une référence connue de la famille (e-mails, reçus du DPO, journal des consultations), ni être donnée
+# plus tard à un nouveau rendez-vous. Elle sert aussi de marque : un rendez-vous anonymisé dont la référence ne
+# commence pas ainsi l'a été par une version antérieure à cette règle, et la purge de nuit le reprend
+# (_reinforce_old_anonymizations).
+ANONYMIZED_REFERENCE_PREFIX = "0"
+# Référence d'un rendez-vous effacé à la demande alors qu'il était à venir : dates gardées le temps que le professeur
+# en soit informé par son récapitulatif (_blur_booking, `defer_dates`). « 1 » est aussi absent des références
+# ordinaires.
+DEFERRED_REFERENCE_PREFIX = "1"
+
 
 UNKNOWN_VALUE = "Non précisé"
 # Texte d'un message parti (défini dans core.services.mail, nom gardé ici pour les appels existants).
@@ -896,6 +913,9 @@ class PurgeReport:
     access_logs: int = 0  # entrées du journal des consultations supprimées (core/access_log.py)
     blocked_addresses: int = 0  # adresses de la liste de blocage retirées après leur durée de conservation
     personal_slots: int = 0  # créneaux personnels de l'agenda supprimés (terminés depuis la durée de conservation)
+    exceptions: int = 0  # fermetures et créneaux ponctuels supprimés (terminés depuis la durée de conservation)
+    held_for_requests: int = 0  # rendez-vous à anonymiser gardés : une demande de la famille attend (audit RGP-08)
+    reinforced: int = 0  # rendez-vous anonymisés par une version antérieure, repris selon la règle actuelle (RGP-06)
     references: list = field(default_factory=list)  # références des rendez-vous anonymisés (option --verbose)
     # Effacement à la demande seulement (erase_personal_data) :
     cancelled: int = 0  # rendez-vous à venir annulés avant l'anonymisation
@@ -920,6 +940,9 @@ class PurgeReport:
             "access_logs": self.access_logs,
             "blocked_addresses": self.blocked_addresses,
             "personal_slots": self.personal_slots,
+            "exceptions": self.exceptions,
+            "held_for_requests": self.held_for_requests,
+            "reinforced": self.reinforced,
         }
 
 
@@ -1017,7 +1040,10 @@ def purge_old_data(*, dry_run=False, now=None):
         with dry_run_guard(dry_run):
             _anonymize_old_bookings(report, now, site.retention_months)
             _anonymize_unconfirmed_bookings(report, now, site.retention_months)
+            report.held_for_requests = held_for_requests(now, site).count()
+            _reinforce_old_anonymizations(report, now)
             _delete_old_personal_slots(report, now, site.retention_months)
+            _delete_old_exceptions(report, now, site.retention_months)
             _delete_old_logs(report, now, site)
         if not dry_run:
             # Sessions expirées : identifiants de session, secrets d'activation de double authentification abandonnés.
@@ -1029,18 +1055,62 @@ def purge_old_data(*, dry_run=False, now=None):
     return report
 
 
-def _anonymize_old_bookings(report, now, retention_months):
-    cutoff = months_before(now, retention_months)
-    ids = list(
-        Booking.objects.filter(anonymized_at__isnull=True, ends_at__lt=cutoff)
-        .order_by("ends_at", "pk")
-        .values_list("pk", flat=True)
+def _pending_families():
+    """Adresses des familles qui ont une demande (FamilyRequest) encore en attente. La demande vise toute la fiche
+    (les rendez-vous de la même adresse, core/services/family_requests.py) : tous ses rendez-vous sont gardés."""
+    return FamilyRequest.objects.filter(handled_at__isnull=True, booking__anonymized_at__isnull=True).values(
+        "booking__email"
     )
-    for booking_id in ids:
-        # Une transaction par rendez-vous : une erreur sur l'un n'empêche pas d'avoir traité les précédents.
+
+
+def _due_old_bookings(now, retention_months):
+    """Rendez-vous que la durée de conservation fait anonymiser (terminés depuis plus de `retention_months` mois)."""
+    return Booking.objects.filter(anonymized_at__isnull=True, ends_at__lt=months_before(now, retention_months))
+
+
+def _due_unconfirmed_bookings(now):
+    """Réservations jamais confirmées et annulées depuis plus de UNCONFIRMED_RETENTION_DAYS jours (voir ce délai)."""
+    return Booking.objects.filter(
+        anonymized_at__isnull=True,
+        status=Booking.Status.CANCELLED,
+        confirm_by__isnull=False,
+        confirmed_at__isnull=True,
+        cancelled_at__lt=now - dt.timedelta(days=UNCONFIRMED_RETENTION_DAYS),
+    )
+
+
+def held_for_requests(now=None, site=None):
+    """Rendez-vous dont la durée de conservation est passée, mais que la purge de nuit n'anonymise pas encore parce
+    qu'une demande de la famille (copie, correction, effacement) attend d'être traitée : celui du lien d'où elle est
+    partie et tous ceux de la même fiche (même adresse e-mail).
+
+    Audit RGP-08 : l'anonymisation supprimait la demande avec le rendez-vous, sans réponse ni trace, alors qu'elle
+    vise toute la fiche de la famille. Le rendez-vous est anonymisé à la première purge qui suit le traitement de la
+    demande (« Marquer comme traitée », extrait, effacement). La page « À traiter » le signale (administration/todo.py).
+    """
+    now = _now(now)
+    site = site or SiteSettings.load()
+    due = _due_old_bookings(now, site.retention_months) | _due_unconfirmed_bookings(now)
+    return due.filter(email__in=_pending_families())
+
+
+def _anonymize_old_bookings(report, now, retention_months):
+    due = _due_old_bookings(now, retention_months).exclude(email__in=_pending_families())
+    # Par identifiant, pas par date : l'ordre des lignes « anonymisé » ne redit pas l'ordre des rendez-vous.
+    _anonymize_due(due.order_by("pk"), report, now, retention_months)
+
+
+def _anonymize_due(due, report, now, retention_months):
+    """Anonymise un à un les rendez-vous de `due`, chacun dans sa transaction (une erreur sur l'un n'empêche pas
+    d'avoir traité les précédents). Un rendez-vous déjà anonymisé entre-temps, ou qui a reçu une demande de la
+    famille depuis la sélection (le verrou du rendez-vous est celui que prend core.services.family_requests.submit),
+    est laissé de côté."""
+    for booking_id in list(due.values_list("pk", flat=True)):
         with transaction.atomic():
             booking = Booking.objects.select_for_update().filter(pk=booking_id, anonymized_at__isnull=True).first()
             if booking is None:  # déjà anonymisé par une exécution concurrente
+                continue
+            if _pending_families().filter(booking__email=booking.email).exists():
                 continue
             _anonymize_booking(booking, report, now, retention_months)
 
@@ -1055,28 +1125,28 @@ def _delete_old_personal_slots(report, now, retention_months):
     report.personal_slots = PersonalSlot.objects.filter(ends_at__lt=months_before(now, retention_months)).delete()[0]
 
 
+def _delete_old_exceptions(report, now, retention_months):
+    """Fermetures et créneaux ponctuels (ou prioritaires) terminés depuis plus de `retention_months` mois : supprimés
+    (audit RGP-13).
+
+    Même durée que les créneaux personnels : leur motif est un texte libre d'un agent (« Absence de M. X »), et une
+    fermeture dit à elle seule quand un professeur était absent. Conséquence : le taux de remplissage d'une période
+    plus ancienne que cette durée ne tient plus compte de ses fermetures ni de ses ouvertures ponctuelles
+    (reports.queries.occupancy_rows). Les rappels d'agenda qui les visaient disparaissent avec elles (CASCADE).
+    """
+    cutoff = months_before(now, retention_months)
+    deleted = AvailabilityException.objects.filter(ends_at__lt=cutoff).delete()[1]
+    report.exceptions = deleted.get(AvailabilityException._meta.label, 0)
+
+
 def _anonymize_unconfirmed_bookings(report, now, retention_months):
     """Réservations jamais confirmées et annulées depuis plus de UNCONFIRMED_RETENTION_DAYS jours (voir ce délai)."""
-    ids = list(
-        Booking.objects.filter(
-            anonymized_at__isnull=True,
-            status=Booking.Status.CANCELLED,
-            confirm_by__isnull=False,
-            confirmed_at__isnull=True,
-            cancelled_at__lt=now - dt.timedelta(days=UNCONFIRMED_RETENTION_DAYS),
-        )
-        .order_by("cancelled_at", "pk")
-        .values_list("pk", flat=True)
-    )
-    for booking_id in ids:
-        with transaction.atomic():
-            booking = Booking.objects.select_for_update().filter(pk=booking_id, anonymized_at__isnull=True).first()
-            if booking is None:
-                continue
-            _anonymize_booking(booking, report, now, retention_months)
+    due = _due_unconfirmed_bookings(now).exclude(email__in=_pending_families())
+    _anonymize_due(due.order_by("pk"), report, now, retention_months)
 
 
-def _anonymize_booking(booking, report, now, retention_months):
+def _anonymize_booking(booking, report, now, retention_months, defer_dates=False):
+    """Efface les données de la famille sur ce rendez-vous (voir _blur_booking pour `defer_dates`)."""
     booking.student_last_name = ANONYMIZED_NAME
     booking.student_first_name = ANONYMIZED_NAME
     booking.email = f"anonyme-{booking.pk}@{ANONYMIZED_DOMAIN}"
@@ -1126,23 +1196,193 @@ def _anonymize_booking(booking, report, now, retention_months):
         body_text=mail.CANCELLED_BODY
     )
 
-    changed = []
-    for event in BookingEvent.objects.filter(booking=booking):
-        cleaned = redact_changes(event.changes)
-        if cleaned != event.changes:
-            event.changes = cleaned
-            changed.append(event)
-    BookingEvent.objects.bulk_update(changed, ["changes"])
-    report.events += len(changed)
-
+    # Référence d'origine : c'est elle que le reçu du DPO garde (refaire l'effacement après une restauration) et que
+    # la commande affiche. Le rendez-vous anonymisé en reçoit une autre (_blur_booking).
+    report.references.append(booking.reference)
+    _blur_booking(booking, report, timeutils.to_local(now), defer_dates=defer_dates)
     record_event(
         booking,
         Actor.system("Purge automatique"),
         BookingEvent.Action.ANONYMIZED,
         {"conservation_mois": retention_months},
     )
+    if not defer_dates:
+        BookingEvent.objects.filter(booking=booking, action=BookingEvent.Action.ANONYMIZED).update(
+            at=_month_start(now)
+        )
     report.bookings += 1
-    report.references.append(booking.reference)
+
+
+def _month_start(moment):
+    """Premier jour du mois de `moment` à 0 h (heure de Paris) ; None reste None."""
+    if moment is None:
+        return None
+    local = timeutils.to_local(moment)
+    return timeutils.aware(local.date().replace(day=1), dt.time(0, 0))
+
+
+def _day_start(moment):
+    """Début du jour de `moment` (heure de Paris) ; None reste None."""
+    if moment is None:
+        return None
+    return timeutils.aware(timeutils.to_local(moment).date(), dt.time(0, 0))
+
+
+def anonymized_reference(prefix=ANONYMIZED_REFERENCE_PREFIX):
+    """Nouvelle référence d'un rendez-vous anonymisé : aléatoire, jamais celle d'un autre (voir son préfixe)."""
+    while True:
+        value = prefix + new_reference()
+        if not Booking.objects.filter(reference=value).exists():
+            return value
+
+
+# Lignes d'historique gardées, réduites à leur type et à l'auteur (famille, agent ou système, jamais son nom), datées
+# du mois : les rapports en ont besoin (annulations par auteur : reports.queries.cancellations_by_teacher ;
+# réservations non confirmées à temps : reports.confirmations). Toutes les autres sont supprimées.
+KEPT_EVENT_ACTIONS = (BookingEvent.Action.CANCELLED, BookingEvent.Action.EXPIRED)
+
+
+def _blur_booking(booking, report, anonymized_on, defer_dates=False):
+    """Rend le rendez-vous anonymisé impossible à relier à la famille (audit RGP-06).
+
+    Avant cette règle, il gardait sa référence (connue de la famille, du professeur, des reçus du DPO et du journal
+    des consultations), l'heure exacte, la date de création à la seconde et tout son historique horodaté : retrouver
+    la référence ou l'heure dans une boîte e-mail suffisait à remettre un nom sur la ligne « anonyme ». Désormais :
+    - la référence est remplacée par une valeur aléatoire (ANONYMIZED_REFERENCE_PREFIX) ;
+    - le début est ramené au premier jour du mois à 0 h (la durée est gardée) ; l'annulation, la confirmation et
+      son échéance, la dernière modification et l'anonymisation, au premier jour de leur mois ; la création, au jour ;
+    - l'historique est réduit à une ligne « anonymisé », plus, s'il y en a, la dernière annulation et l'expiration
+      faute de confirmation, sans nom ni valeur (voir KEPT_EVENT_ACTIONS) ;
+    - le lien « remplacé par un élève prioritaire » est rompu dans les deux sens, et la référence d'origine est
+      effacée de l'historique d'un autre rendez-vous qui la cite (« remplacé_par », « remplace ») ;
+    - la clé anti-double envoi, les rappels d'agenda des agents et, au journal de sécurité, le numéro du rendez-vous
+      et l'adresse IP des actions de la famille sont effacés.
+    Restent le professeur, l'instrument (s'il est dans la liste officielle), le statut, la durée, l'origine et le
+    mois : ce qu'il faut aux statistiques. `anonymized_on` : instant de l'anonymisation (ramené au mois).
+
+    `defer_dates` (effacement à la demande d'un rendez-vous à venir, dont le professeur attendait l'élève) : la
+    référence et les liens sont effacés tout de suite, mais les dates et l'historique (valeurs personnelles effacées)
+    restent exacts jusqu'à ce que le récapitulatif quotidien du professeur ait pu dire l'annulation, à la bonne date
+    (_recent_changes, DIGEST_WINDOW). La référence prend alors le préfixe DEFERRED_REFERENCE_PREFIX, et la purge de
+    nuit finit le travail passé ce délai (_reinforce_old_anonymizations).
+    """
+    old_reference = booking.reference
+    unlink = {
+        "reference": anonymized_reference(DEFERRED_REFERENCE_PREFIX if defer_dates else ANONYMIZED_REFERENCE_PREFIX),
+        "replaced_by": None,
+        # Clé anti-double envoi : « staff-<compte>-<jeton> » dirait quel agent a saisi le rendez-vous.
+        "idempotency_key": None,
+    }
+    duration = booking.ends_at.astimezone(dt.timezone.utc) - booking.starts_at.astimezone(dt.timezone.utc)
+    starts_at = _month_start(booking.starts_at)
+    fields = unlink if defer_dates else {
+        **unlink,
+        "starts_at": starts_at,
+        "ends_at": starts_at + duration,
+        "cancelled_at": _month_start(booking.cancelled_at),
+        "confirm_by": _month_start(booking.confirm_by),
+        "confirmed_at": _month_start(booking.confirmed_at),
+        "created_at": _day_start(booking.created_at),
+        # Au mois, et non au jour : la purge de nuit anonymise un rendez-vous le lendemain de son échéance, le jour
+        # de l'anonymisation redonnerait donc le jour du rendez-vous (fin + durée de conservation).
+        "updated_at": _month_start(anonymized_on),
+        "anonymized_at": _month_start(anonymized_on),
+    }
+    # update() plutôt que save() : created_at et updated_at sont remplis automatiquement par save().
+    Booking.objects.filter(pk=booking.pk).update(**fields)
+    for name, value in fields.items():
+        setattr(booking, name, value)
+    Booking.objects.filter(replaced_by=booking).update(replaced_by=None)
+    # Un rendez-vous remplacé par celui-ci garde dans son historique la référence d'origine (« remplacé_par ») :
+    # elle est effacée, sinon elle relierait les deux familles et redonnerait l'heure exacte.
+    # Même chose pour « remplace » dans l'historique du rendez-vous prioritaire qui a pris la place de celui-ci.
+    citing = []
+    for key in (priority.REPLACED_BY_KEY, priority.REPLACES_KEY):
+        for event in BookingEvent.objects.filter(changes__contains={key: old_reference}).exclude(booking=booking):
+            event.changes = {**event.changes, key: ERASED}
+            citing.append(event)
+    BookingEvent.objects.bulk_update(citing, ["changes"])
+    # Rappels d'agenda des agents : leur clé porte l'heure exacte du début (core.services.categories, DueReminder.key).
+    AgendaReminder.objects.filter(booking=booking).delete()
+    AgendaReminderState.objects.filter(key__startswith=f"booking-{booking.pk}-").delete()
+    # Journal de sécurité, actions de la famille (réservation, déplacement, annulation par lien) : le numéro du
+    # rendez-vous et l'adresse IP sont retirés, sinon l'heure exacte de l'action relie encore la ligne à la famille.
+    # Les actions des agents gardent leur détail (trace de sécurité, purgée avec le journal).
+    for event in SecurityEvent.without_agent().filter(
+        Q(detail__booking=booking.pk) | Q(detail__previous=booking.pk) | Q(detail__replaced=booking.pk)
+    ):
+        event.detail = {key: value for key, value in event.detail.items() if key not in FAMILY_BOOKING_KEYS}
+        event.ip = None
+        event.save(update_fields=["detail", "ip"])
+
+    if defer_dates:  # valeurs personnelles de l'historique effacées ; le reste attend la purge de nuit
+        changed = []
+        for event in BookingEvent.objects.filter(booking=booking):
+            cleaned = redact_changes(event.changes)
+            if cleaned != event.changes:
+                event.changes = cleaned
+                changed.append(event)
+        BookingEvent.objects.bulk_update(changed, ["changes"])
+        report.events += len(changed)
+        return
+
+    events = list(BookingEvent.objects.filter(booking=booking).order_by("-at", "-id"))
+    kept = {}
+    for event in events:  # du plus récent au plus ancien : la dernière annulation compte (rapport des annulations)
+        if event.action in KEPT_EVENT_ACTIONS and event.action not in kept:
+            kept[event.action] = event
+    # Toutes supprimées, et les lignes gardées recréées : leur numéro, attribué dans l'ordre des écritures, situerait
+    # sinon l'heure de l'annulation parmi celles des rendez-vous voisins.
+    BookingEvent.objects.filter(booking=booking).delete()
+    BookingEvent.objects.bulk_create(
+        BookingEvent(booking=booking, at=_month_start(event.at), actor_type=event.actor_type, action=event.action)
+        for event in kept.values()
+    )
+    report.events += len(events)
+
+
+def _reinforce_old_anonymizations(report, now):
+    """Rendez-vous anonymisés par une version antérieure à l'audit RGP-06 (référence d'origine, heure exacte,
+    historique complet), ou effacés à la demande depuis plus de DIGEST_WINDOW avec `defer_dates` : la purge de nuit
+    leur applique la règle complète (_blur_booking), une seule fois.
+
+    Leur ligne « anonymisé » est recréée (datée du mois de l'anonymisation d'origine), les autres lignes réduites.
+    """
+    ids = list(
+        Booking.objects.filter(anonymized_at__isnull=False)
+        .exclude(reference__startswith=ANONYMIZED_REFERENCE_PREFIX)
+        # Effacement à la demande encore récent : le récapitulatif du professeur peut encore le dire (_blur_booking).
+        .exclude(reference__startswith=DEFERRED_REFERENCE_PREFIX, anonymized_at__gt=now - DIGEST_WINDOW)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+    for booking_id in ids:
+        with transaction.atomic():
+            booking = (
+                Booking.objects.select_for_update()
+                .filter(pk=booking_id, anonymized_at__isnull=False)
+                .exclude(reference__startswith=ANONYMIZED_REFERENCE_PREFIX)
+                .first()
+            )
+            if booking is None:
+                continue
+            anonymized = (
+                BookingEvent.objects.filter(booking=booking, action=BookingEvent.Action.ANONYMIZED)
+                .order_by("at", "id")
+                .first()
+            )
+            changes = anonymized.changes if anonymized is not None else {}
+            # Instant de l'anonymisation d'origine (ramené au mois), pas celui de cette reprise.
+            _blur_booking(booking, report, booking.anonymized_at)
+            BookingEvent.objects.create(
+                booking=booking,
+                at=_month_start(booking.anonymized_at),
+                actor_type=BookingEvent.ActorType.SYSTEM,
+                actor_label="Purge automatique",
+                action=BookingEvent.Action.ANONYMIZED,
+                changes={key: value for key, value in changes.items() if key == "conservation_mois"},
+            )
+            report.reinforced += 1
 
 
 class ErasureError(Exception):
@@ -1235,6 +1475,7 @@ def erase_personal_data(
             raise ErasureError("Une réservation vient d'être faite pour cette demande : relancez l'effacement.")
         notices = {}  # adresse → rendez-vous annulés (option notify_family)
         for_teachers = []  # rendez-vous confirmés annulés : leur professeur est prévenu (sans nom d'élève)
+        deferred = set()  # rendez-vous dont les dates restent exactes jusqu'au récapitulatif (_blur_booking)
         for booking_id in ids:
             booking = Booking.objects.select_for_update(of=("self",)).select_related("teacher").get(pk=booking_id)
             if booking.anonymized_at is not None:  # anonymisé entre la sélection et le verrou (purge, autre agent)
@@ -1251,8 +1492,11 @@ def erase_personal_data(
                 if notify_family and booking.email and not unverified:
                     notices.setdefault(booking.email, []).append(_notice_line(booking))
                 if not unverified and booking.starts_at > now:
-                    for_teachers.append(booking)
-            _anonymize_booking(booking, report, now, site.retention_months)
+                    # Copie : l'anonymisation ci-dessous ramène le début au premier jour du mois (_blur_booking) ;
+                    # l'e-mail au professeur doit annoncer la vraie date.
+                    for_teachers.append(copy.copy(booking))
+                    deferred.add(booking.pk)
+            _anonymize_booking(booking, report, now, site.retention_months, defer_dates=booking.pk in deferred)
         if not report.bookings:
             raise ErasureError("Aucun rendez-vous à effacer pour cette demande (déjà anonymisé ou inconnu).")
         # Journal de sécurité : l'adresse IP de la FAMILLE (réservation, déplacement, annulation par lien) est
