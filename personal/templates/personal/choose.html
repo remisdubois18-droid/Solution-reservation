@@ -25,7 +25,7 @@ puis le créneau choisi avec la question d'un créneau prioritaire. Les liens po
           <h2 id="chosen-title">{{ chosen.starts_at|local_day|capfirst_fr }}, de {{ chosen.start_label }} à {{ chosen.end_label }}</h2>
         </div>
       </div>
-      <form method="post" action="{% url 'personal:choose' %}">
+      <form method="post" action="{% url 'personal:choose' %}" novalidate>
         {% csrf_token %}
         <input type="hidden" name="creneau" value="{{ chosen.iso }}">
         <input type="hidden" name="reference" value="{{ reference }}">
@@ -82,7 +82,7 @@ puis le créneau choisi avec la question d'un créneau prioritaire. Les liens po
     </ul>
     {% include "public/_day_legend.html" %}
 
-    <form class="move-date-row date-search" method="get" action="{% url 'personal:choose' %}#creneaux">
+    <form class="move-date-row date-search" method="get" action="{% url 'personal:choose' %}#creneaux" novalidate>
       <input type="hidden" name="ref" value="{{ reference }}">
       <div class="field">
         <label for="id_jour">Aller à une date</label>

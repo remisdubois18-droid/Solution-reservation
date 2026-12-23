@@ -3,7 +3,7 @@
 # Rendevo — mise à jour vers une nouvelle version, avec retour automatique en cas d'échec.
 #
 # À lancer en root, depuis le dossier de la NOUVELLE archive décompressée :
-#     tar xzf resco-1.4.2.tar.gz && cd resco-1.4.2
+#     tar xzf resco-1.5.1.tar.gz && cd resco-1.5.1
 #     ./deploy/upgrade.sh
 #
 # Déroulement :
@@ -110,6 +110,8 @@ if version_older_than "$NEW_VERSION" "$OLD_VERSION"; then
 fi
 OLD_PREVIOUS="$(previous_release)"
 load_env_file "$RESCO_ENV_FILE"
+environnement_de_serveur ||
+    die "RESCO_ENV=$RESCO_ENV dans $RESCO_ENV_FILE : sur un serveur, seules les valeurs production (ou ligne absente) et recette sont admises (« $RESCO_ENV » désactive les protections : mode de débogage, clé secrète, cookies sécurisés). Corrigez la ligne, puis relancez la mise à jour. Rien n'a été modifié."
 export_pg_environment
 
 [[ "$(free_mb "$RESCO_PREFIX")" -ge 1024 ]] ||
@@ -122,6 +124,23 @@ log_info "Mise à jour de $OLD_VERSION vers $NEW_VERSION"
 if ! ask_yes_no "Lancer la mise à jour ?" o; then
     [[ -t 0 ]] || die "Aucun terminal : ajoutez --oui pour confirmer d'avance."
     die "Opération annulée : rien n'a été modifié."
+fi
+# Adresse des alertes : demandée une seule fois, sur un serveur installé avant la 1.5.0. La réponse peut venir du script
+# Rendevo-mise-a-jour-application (RESCO_ALERTES_REPONSE, même vide) ; elle est écrite après la sauvegarde.
+ALERTES_A_ECRIRE=0
+ALERTES=""
+if alertes_jamais_reglees; then
+    if [[ -v RESCO_ALERTES_REPONSE ]]; then
+        if [[ -n "$RESCO_ALERTES_REPONSE" ]]; then
+            ALERTES="$(adresses_alertes "$RESCO_ALERTES_REPONSE")" || die "Adresse des alertes invalide : « $RESCO_ALERTES_REPONSE ». Rien n'a été modifié."
+        fi
+        ALERTES_A_ECRIRE=1
+    elif [[ -t 0 && "${RESCO_ASSUME_YES:-0}" != "1" ]]; then
+        ALERTES="$(demander_alertes)" || die "Opération annulée : rien n'a été modifié."
+        ALERTES_A_ECRIRE=1
+    else
+        log_warn "Adresse des alertes (pannes et sécurité) non réglée : seuls les administrateurs du site sont prévenus. À régler dans $RESCO_ENV_FILE : RESCO_OPS_ALERT_EMAILS et RESCO_SECURITY_ALERT_EMAILS (supervision.md, §4.2)."
+    fi
 fi
 
 # =============================================================================
@@ -142,6 +161,11 @@ if ensure_generated_key RESCO_TOTP_KEY; then
     KEY_GENERATED=1
     log_warn "Clé RESCO_TOTP_KEY générée dans $RESCO_ENV_FILE : copiez ce fichier au coffre de la DSI (à part des sauvegardes)."
     load_env_file "$RESCO_ENV_FILE"
+fi
+# Sans effet sur l'ancienne version, qui ne lit pas ces réglages : rien à défaire en cas de retour.
+if [[ "$ALERTES_A_ECRIRE" == "1" ]]; then
+    ecrire_alertes "$ALERTES"
+    log_info "Alertes (pannes et sécurité) envoyées à : ${ALERTES:-administrateurs du site seulement}."
 fi
 LEAVES_BEFORE="$(mktemp)"
 chmod 0644 "$LEAVES_BEFORE"
@@ -169,7 +193,12 @@ abort_install() {
 trap abort_install ERR
 rm -rf -- "$NEW"
 install_release "$SRC_DIR"
-manage_in "$NEW" check
+# Contrôles de production de Django (INJ-01) : une erreur (mode de débogage, clé absente…) arrête ici, avant que le
+# service ne soit touché ; les avertissements sont affichés sans bloquer.
+manage_in "$NEW" check --deploy
+# En production, pas de compte de démonstration actif (resco.E203, identifiants peut-être publics) : refus ici, avant
+# de toucher au service (l'ancienne version reste en place, sans rien modifier).
+check_demo_accounts "$NEW"
 trap - ERR
 
 # --- À partir d'ici, le service est touché : toute erreur déclenche le retour automatique. ---
@@ -279,6 +308,11 @@ install_shortcuts "$NEW" || log_warn "Raccourcis des commandes d'administration 
 # n'arrivaient pas sur les serveurs mis à jour. Fait APRÈS le contrôle de santé : un retour automatique n'a rien à défaire.
 # Durée maximale du journal système (adresses IP des visiteurs) : posée aussi sur les serveurs déjà installés.
 install_journald_retention || log_warn "Durée du journal système non réglée (message ci-dessus)."
+# Relance de l'application après les mises à jour automatiques des paquets (SRV-12) : posée aussi sur les serveurs déjà
+# installés dont les correctifs de sécurité s'installent seuls (jamais de redémarrage du serveur).
+if mises_a_jour_auto_actives; then
+    ecrire_relance_apres_paquets || log_warn "Relance de l'application après les mises à jour des paquets non posée ($APT_RELANCE_FILE, message ci-dessus)."
+fi
 step "Configuration nginx"
 nginx_update_files "$NEW" mise-a-jour || log_warn "Mise à jour de la configuration nginx incomplète (message ci-dessus) : le site fonctionne avec l'ancienne."
 SITE_NAME="$(awk '$1 == "server_name" { sub(/;.*/, "", $2); print $2; exit }' "$RESCO_NGINX_DIR/sites-available/resco" 2>/dev/null || true)"

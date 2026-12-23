@@ -71,8 +71,9 @@ class ExportCommandTests(ReportsTestCase):
             names,
             {"professeurs.csv", "instruments.csv", "classes.csv", "comptes-agents.csv", "horaires-hebdomadaires.csv",
              "ouvertures-et-fermetures.csv", "rendez-vous.csv", "historique.csv", "rapports-enregistres.csv",
-             "creneaux-personnels.csv", "categories-agenda.csv", "abonnements-outlook.csv", "parametres.csv",
-             "LISEZMOI.txt"},
+             "creneaux-personnels.csv", "categories-agenda.csv", "abonnements-outlook.csv", "profils-de-droits.csv",
+             "textes-du-site.csv", "adresses-bloquees.csv", "demandes-des-familles.csv", "demandes-rgpd-traitees.csv",
+             "parametres.csv", "LISEZMOI.txt"},
         )
         bookings = next(path for path in self.target.iterdir() if path.name.endswith("rendez-vous.csv"))
         raw = bookings.read_bytes()
@@ -287,7 +288,7 @@ class ExportCommandFailureTests(ReportsTestCase):
                 self.assertTrue(name.startswith(".en-cours-rendevo-export"), name)
             # À la fin, tous les fichiers ont leur nom définitif et aucun nom provisoire ne reste.
             final = sorted(os.listdir(target))
-            self.assertEqual(len(final), 1 if export_format == "json" else 14)
+            self.assertEqual(len(final), 1 if export_format == "json" else 19)  # format_version 3
             for name in final:
                 self.assertTrue(name.startswith("rendevo-export-"), name)
                 self.assertEqual(stat.S_IMODE(os.stat(target / name).st_mode), 0o600)
@@ -298,7 +299,7 @@ class ExportCommandFailureTests(ReportsTestCase):
         with mock.patch("reports.management.commands.export_data.os.link", side_effect=OSError(errno.EPERM, "x")):
             self.run_command("--format", "csv", "--output", str(self.target))
         names = self.everything_in_target()
-        self.assertEqual(len(names), 14)
+        self.assertEqual(len(names), 19)  # 17 fichiers CSV, paramètres compris, et LISEZMOI (format_version 3)
         self.assertTrue(all(name.startswith("rendevo-export-") for name in names))
 
     def test_fichiers_impossibles_a_supprimer_signales(self):

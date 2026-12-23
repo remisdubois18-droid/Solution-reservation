@@ -13,7 +13,7 @@ import datetime as dt
 import re
 
 from django.contrib import messages
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
@@ -28,7 +28,7 @@ from administration.common import (
 )
 from administration.decorators import admin_access
 from administration.forms_admin import MailFilterForm
-from core import access_log, timeutils
+from core import access_log, permissions, timeutils
 from core.models import (
     Booking,
     OutboundEmail,
@@ -53,12 +53,15 @@ def mail_state_label(status):
     return MAIL_STATE_LABELS.get(status, status)
 
 
-def failed_mails():
-    return OutboundEmail.objects.filter(status=OutboundEmail.Status.FAILED)
+def failed_mails(user=None):
+    """Messages en échec (`user` : seulement ceux qu'il voit, scope_filter)."""
+    mails = OutboundEmail.objects.all() if user is None else scoped_mails(user)
+    return mails.filter(status=OutboundEmail.Status.FAILED)
 
 
-def late_mails(now):
-    return OutboundEmail.objects.filter(
+def late_mails(now, user=None):
+    mails = OutboundEmail.objects.all() if user is None else scoped_mails(user)
+    return mails.filter(
         status=OutboundEmail.Status.PENDING, next_attempt_at__lt=now - dt.timedelta(minutes=LATE_MINUTES)
     )
 
@@ -77,6 +80,7 @@ MAIL_KIND_LABELS = {
     "family_priority_deadline": "Remplacement possible par un élève prioritaire : date limite (famille)",
     "family_reminder": "Rappel à la famille",
     "family_new_link": "Nouveau lien personnel (famille)",
+    "family_link_resent": "Lien personnel renvoyé à la demande de la famille",
     "family_erasure": "Effacement des données (famille)",
     "teacher_event": "Notification à un professeur",
     "teacher_digest": "Récapitulatif quotidien d'un professeur",
@@ -87,26 +91,69 @@ MAIL_KIND_LABELS = {
     "staff_ldap_welcome": "Activation d'un compte de l'annuaire",
     "staff_recovery_code_used": "Code de secours utilisé (information de l'agent)",
     "staff_mfa_phone_changed": "Téléphone de double authentification changé (information de l'agent)",
+    "staff_email_changed": "Adresse e-mail d'un agent changée (avis à l'ancienne adresse)",
+    "staff_admin_email_change_alert": "Adresse changée puis lien ou réinitialisation (alerte aux administrateurs)",
     "staff_oidc_welcome": "Activation d'un compte Microsoft",
     "teacher_bulk_cancelled": "Annulation en masse (professeur)",
     "family_confirm_request": "Demande de confirmation (famille)",
     "family_email_changed": "Adresse corrigée par la famille (avis à l'ancienne adresse)",
     "teacher_erasure_cancelled": "Annulation après effacement des données (professeur)",
-    "staff_family_request": "Demande d'une famille sur ses données (administrateurs)",
+    "staff_family_request": "Demande d'une famille sur ses données (DPO et administrateurs)",
+    "staff_security_alert": "Alerte de sécurité (administrateurs et adresse de sécurité)",
 }
+
+
+def scope_filter(user):
+    """Messages qu'un agent limité à certains agendas voit et traite (audit du 21/12/2026, DRO-01) : ceux des
+    rendez-vous de ces agendas (familles), et ceux adressés à ces professeurs (identifiant lu dans la clé du message,
+    comme core.services.mail.teacher_recipient). Jamais les messages des comptes d'agents ni ceux sans rendez-vous.
+    None : aucune limite (administrateur, « Tous les agendas »)."""
+    if not permissions.limited_to_perimeter(user):
+        return None
+    ids = sorted(permissions.perimeter_teacher_ids(user))
+    if not ids:
+        return Q(pk__in=[])
+    alternatives = "|".join(str(pk) for pk in ids)
+    teacher_kinds = Q(kind__startswith="teacher_") | Q(kind__startswith="staff_")
+    return (
+        (Q(booking__teacher_id__in=ids) & ~teacher_kinds)
+        | Q(
+            kind=mail_service.TEACHER_EVENT_KIND,
+            dedupe_key__regex=rf"^teacher:[a-z_]+:[0-9]+:({alternatives}):v[0-9]+$",
+        )
+        # Ancienne forme de clé, sans professeur : le professeur du rendez-vous, seulement si le message part bien à son
+        # adresse de notification actuelle (même règle que core.services.mail.teacher_recipient).
+        | Q(
+            kind=mail_service.TEACHER_EVENT_KIND,
+            dedupe_key__regex=r"^teacher:[a-z_]+:[0-9]+:v[0-9]+$",
+            booking__teacher_id__in=ids,
+            booking__teacher__notification_email__iexact=F("to_address"),
+        )
+        | Q(kind="teacher_digest", dedupe_key__regex=rf"^digest:({alternatives}):")
+        | Q(kind="teacher_bulk_cancelled", dedupe_key__regex=rf"^teacher:bulk:.+:({alternatives})$")
+        | Q(kind="teacher_erasure_cancelled", dedupe_key__regex=rf"^teacher_erasure_cancelled:({alternatives}):")
+    )
+
+
+def scoped_mails(user, queryset=None):
+    """`queryset` (par défaut : tous les messages) réduit aux messages que l'agent peut voir (scope_filter)."""
+    queryset = OutboundEmail.objects.all() if queryset is None else queryset
+    condition = scope_filter(user)
+    return queryset if condition is None else queryset.filter(condition)
 
 
 def mail_kind_label(kind):
     return MAIL_KIND_LABELS.get(kind, kind)
 
 
-def mail_row(email, can_see_families, now=None):
+def mail_row(email, can_see_families, now=None, context=None):
     """Un message prêt à afficher.
 
     L'adresse d'une famille (et toute trace de cette adresse dans le message d'erreur du serveur de
     messagerie) n'est montrée qu'à l'administrateur qui a le droit « Toutes les coordonnées ».
     `stale` : pour un message pas encore parti, la raison pour laquelle il ne partira plus (rendez-vous annulé ou
     passé, message plus récent, adresse corrigée…), ou "" s'il peut partir.
+    `context` : notification_services.SkipContext de la page (lectures faites une fois pour toutes les lignes).
     """
     # Par défaut (type inconnu compris), l'adresse est masquée : seules celles des agents et des
     # professeurs, que l'administrateur gère lui-même, sont toujours visibles.
@@ -116,7 +163,7 @@ def mail_row(email, can_see_families, now=None):
         error = re.sub(re.escape(email.to_address), "[adresse masquée]", error, flags=re.IGNORECASE)
     stale = ""
     if email.status in (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED):
-        stale = notification_services.skip_reason(email, now or timeutils.now()) or ""
+        stale = notification_services.skip_reason(email, now or timeutils.now(), context) or ""
     unsent = email.status in (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED)
     return {
         "mail": email,
@@ -128,6 +175,8 @@ def mail_row(email, can_see_families, now=None):
         "unsent": unsent,
         # Renvoyer : un message pas encore parti et encore à jour (la vue mail_retry revérifie tout).
         "can_retry": unsent and not stale,
+        # Annuler : jamais une alerte de sécurité (un compte d'administrateur détourné ne doit pas la faire taire).
+        "can_cancel": unsent and email.kind not in mail_service.UNCANCELLABLE_KINDS,
     }
 
 
@@ -154,20 +203,24 @@ def mail_queue(request):
     form = MailFilterForm(request.GET)
     state = form.cleaned_data["state"] if form.is_valid() else TODO_STATE
     now = timeutils.now()
-    emails = OutboundEmail.objects.select_related("booking")
+    scoped = scoped_mails(request.user)
+    # Rendez-vous ET professeur joints : skip_reason les lit pour chaque ligne (audit MET-06).
+    emails = scoped.select_related("booking", "booking__teacher")
     if state == TODO_STATE:
         emails = emails.filter(todo_filter(now))
     elif state != ALL_STATE:
         emails = emails.filter(status=state)
     page_obj, query = paginate(request, emails.order_by("-created_at", "-pk"))
-    counts = dict(OutboundEmail.objects.order_by().values_list("status").annotate(total=Count("id")))
-    totals = {TODO_STATE: OutboundEmail.objects.filter(todo_filter(now)).count(), ALL_STATE: sum(counts.values())}
+    counts = dict(scoped.order_by().values_list("status").annotate(total=Count("id")))
+    totals = {TODO_STATE: scoped.filter(todo_filter(now)).count(), ALL_STATE: sum(counts.values())}
     can_see_families = request.user.contacts_scope == Scope.ALL
     tabs = [
         {"value": value, "label": label, "count": totals[value] if value in totals else counts.get(value, 0)}
         for value, label in MailFilterForm.STATES
     ]
-    rows = [mail_row(email, can_see_families, now) for email in page_obj]
+    # Lectures de skip_reason faites une fois pour toute la page, et non pour chaque ligne (audit MET-06).
+    context = notification_services.SkipContext(page_obj)
+    rows = [mail_row(email, can_see_families, now, context) for email in page_obj]
     record_family_addresses(request, rows)
     return page(
         request,
@@ -183,14 +236,16 @@ def mail_queue(request):
         todo=state == TODO_STATE,
         here=request.get_full_path(),
         can_see_families=can_see_families,
-        requeuable_count=OutboundEmail.objects.filter(requeuable(now)).count(),
+        requeuable_count=scoped.filter(requeuable(now)).count(),
     )
 
 
 @admin_access("settings_admin")
 @require_safe
 def mail_detail(request, pk):
-    email = get_object_or_404(OutboundEmail.objects.select_related("booking", "booking__teacher"), pk=pk)
+    email = get_object_or_404(
+        scoped_mails(request.user, OutboundEmail.objects.select_related("booking", "booking__teacher")), pk=pk
+    )
     can_see_families = request.user.contacts_scope == Scope.ALL
     now = timeutils.now()
     row = mail_row(email, can_see_families, now)
@@ -249,8 +304,7 @@ def stale_hint(email, now):
         return ""
     return (
         "Pour envoyer à la famille un e-mail à jour (horaire, professeur et lien personnel), ouvrez le rendez-vous "
-        "et choisissez «\u00a0Envoyer un nouveau lien\u00a0» (ou «\u00a0Révoquer le lien personnel\u00a0» en cochant "
-        "l'envoi d'un nouveau lien)."
+        "et choisissez «\u00a0Envoyer un nouveau lien à la famille\u00a0»."
     )
 
 
@@ -282,7 +336,7 @@ def mail_retry(request, pk):
     Un message devenu faux (audit bugs-fonctionnels#1 : confirmation d'un rendez-vous annulé depuis, ancien horaire…)
     n'est pas renvoyé : il est annulé tout de suite, comme le ferait l'envoi, et la page dit pourquoi et quoi faire.
     """
-    email = get_object_or_404(OutboundEmail.objects.select_related("booking"), pk=pk)
+    email = get_object_or_404(scoped_mails(request.user, OutboundEmail.objects.select_related("booking")), pk=pk)
     now = timeutils.now()
     reason = ""
     if email.status in (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED):
@@ -314,7 +368,7 @@ def mail_retry_all(request):
     """Renvoie d'un coup tous les messages en échec ou en attente d'un nouvel essai (après confirmation)."""
     now = timeutils.now()
     if request.method == "POST":
-        count = requeue(OutboundEmail.objects.all(), now)
+        count = requeue(scoped_mails(request.user), now)
         log(request, "admin_mail_requeued_all", count=count)
         if count:
             messages.success(
@@ -325,7 +379,7 @@ def mail_retry_all(request):
         else:
             messages.info(request, "Aucun e-mail à renvoyer.")
         return redirect("administration:mail")
-    count = OutboundEmail.objects.filter(requeuable(now)).count()
+    count = scoped_mails(request.user).filter(requeuable(now)).count()
     return confirmation_page(
         request,
         f"{RETRY_ALL} ({count})\u00a0?",
@@ -379,10 +433,14 @@ def mail_cancel(request, pk):
     car un message annulé ne peut plus être renvoyé). POST : annulation, comme avant.
     Son texte (données personnelles, lien personnel encore valable) est effacé aussitôt (audit rgpd-donnees#2).
     """
-    email = get_object_or_404(OutboundEmail, pk=pk)
+    email = get_object_or_404(scoped_mails(request.user), pk=pk)
     detail_url = reverse("administration:mail_detail", kwargs={"pk": pk})
+    if email.kind in mail_service.UNCANCELLABLE_KINDS:
+        # Alertes et avis de sécurité : jamais annulés depuis l'administration (audits EXP-04 et DRO-02).
+        messages.error(request, "Une alerte de sécurité ne peut pas être annulée : elle part avec les autres e-mails.")
+        return redirect(return_url(request, detail_url))
     if request.method == "POST":
-        updated = mail_service.cancel_unsent(OutboundEmail.objects.filter(pk=pk))
+        updated = mail_service.cancel_unsent(scoped_mails(request.user).filter(pk=pk))
         if updated:
             log(request, "admin_mail_cancelled", mail=pk, mail_kind=email.kind)
             messages.success(request, "L'envoi est annulé\u00a0: le message passe à l'état «\u00a0Annulé\u00a0».")

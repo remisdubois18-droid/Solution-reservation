@@ -280,7 +280,7 @@ def _measure_columns(measure):
     if measure == "presence_rate":
         return [
             Column("value", "Taux de présence", PERCENT, bar=True),
-            Column("attended", "Honorés"),
+            Column("attended", "Venus"),
             Column("absent", "Absents"),
         ], 100
     return [
@@ -347,6 +347,13 @@ def run_config(config, user, now=None):
             f"Ce rapport comporte plus de {format_int(queries.MAX_GROUPS)} lignes\u00a0: "
             "réduisez la période ou choisissez un regroupement moins fin."
         ) from None
+
+    notes += queries.anonymized_notes(
+        filters,
+        now,
+        by_day_or_week=bool({"day", "week"} & set(dimension_keys)),
+        all_statuses=(measure == "cancel_rate"),
+    )
 
     needs_names = "teacher" in dimension_keys or bool(wanted)
     names = queries.teacher_names(filters.teacher_ids) if needs_names else {}

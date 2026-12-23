@@ -52,7 +52,7 @@ git clone <adresse du dépôt> && cd Solution-reservation
 # 1. Environnement Python : dépendances d'exécution (épinglées, avec empreintes) puis outils de développement
 python3 -m venv .venv
 .venv/bin/pip install --require-hashes -r requirements.txt
-.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pip install --require-hashes -r requirements-dev.txt
 
 # 2. Mode développement et base PostgreSQL (adaptez l'hôte, le port et l'utilisateur à votre installation)
 export RESCO_ENV=dev RESCO_DB_HOST=localhost RESCO_DB_PORT=5432 RESCO_DB_USER=postgres RESCO_DB_NAME=resco
@@ -66,7 +66,7 @@ createdb -h localhost -U postgres resco
 
 En mode développement (`RESCO_ENV=dev`), les e-mails ne partent pas : ils sont écrits dans `var/mail/`. Sans
 `RESCO_ENV`, l'application se croit en production (choix volontaire, du côté sûr) et refuse de démarrer sans clé
-secrète. La double authentification se configure à la première connexion (code QR), dans les 7 jours qui suivent
+secrète. La double authentification se configure à la première connexion (code QR), dans les 24 heures qui suivent
 `createadmin` ; au-delà, le lien d'activation envoyé par la page de connexion arrive dans `var/mail/`.
 
 **Tests** (une base de test est créée et détruite automatiquement) :
@@ -103,11 +103,11 @@ deploy/              installation et exploitation : assistant.sh (installe tout,
 scripts/             backup.sh, restore.sh, copie_hors_serveur.sh, build_release.sh, check_deploy.sh, manage.sh, lib/,
                      banc-ldap/ (banc OpenLDAP de test, jamais en production ni dans l'archive d'installation)
 docs/                cadrage/ (exigences, architecture), exploitation/, utilisateur/, securite/,
-                     reprise-developpeur.md, maquette/ (ancien aperçu 0.2.1)
+                     reprise-developpeur.md, developpeur/ (notes par version), maquette/ (ancien aperçu 0.2.1)
 .github/             intégration continue, audit des failles, Dependabot (lancés à la demande seulement)
 requirements.in      les bibliothèques d'exécution (bornes de versions)
 requirements.txt     idem, toutes épinglées avec empreintes SHA-256 (généré)
-requirements-dev.txt outils de développement (ruff, pip-audit, coverage…)
+requirements-dev.txt outils de développement (ruff, pip-audit, coverage…), avec empreintes, tiré de requirements-dev.in
 pyproject.toml       configuration de ruff et de coverage
 VERSION              numéro de version (source unique pour l'archive de livraison)
 ```
@@ -152,5 +152,7 @@ conteneur Debian 13. Elle se lance pour le moment **à la demande** seulement (s
 
 ## Signaler une faille de sécurité
 
-N'ouvrez pas de ticket public. Écrivez au responsable fonctionnel du projet et au RSSI de la collectivité
-(coordonnées à renseigner dans [`docs/exploitation/incident.md`](docs/exploitation/incident.md)).
+N'ouvrez pas de ticket public. Marche à suivre complète : [`SECURITY.md`](SECURITY.md). En bref : écrivez à
+l'adresse publiée par le site dans `https://<nom du site>/.well-known/security.txt` (choisie par la collectivité,
+installée par l'assistant), ou, à défaut, au RSSI de la collectivité (coordonnées à renseigner dans
+[`docs/exploitation/incident.md`](docs/exploitation/incident.md)).

@@ -22,7 +22,7 @@ jeton CSRF. Sert aussi aux comptes Microsoft (administration/views_oidc.py) : so
         {% csrf_token %}
         <div class="button-row">
           <button class="button" type="submit">Repasser en compte local</button>
-          <a class="button secondary" href="{{ edit_url }}">Annuler</a>
+          <a class="button secondary" href="{{ edit_url }}">Revenir sans enregistrer</a>
         </div>
       </form>
     </section>

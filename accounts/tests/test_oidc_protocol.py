@@ -148,7 +148,6 @@ class ConfigurationTests(SimpleTestCase):
     def test_configuration_valable(self):
         with valid():
             self.assertEqual(oidc.config_problems(), [])
-            self.assertTrue(oidc.is_entra())
             self.assertEqual(oidc.authorization_origin(), "https://login.microsoftonline.com")
 
     def test_fonction_absente_sans_emetteur(self):

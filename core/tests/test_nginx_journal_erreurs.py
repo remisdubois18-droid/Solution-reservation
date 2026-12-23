@@ -95,7 +95,9 @@ class ConfigurationTests(SimpleTestCase):
         self.assertIn(f"style-src 'sha256-{digest}'", (NGINX_DIR / "resco-locations.inc").read_text(encoding="utf-8"))
 
     def test_les_autres_pages_gardent_leur_journal(self):
-        for path in ("/rendez-vous/deplacer/", "/rendez-vous/", "/gestion/connexion", "/gestion/agenda", "/professeur/1/reserver/2026-01-01T10:00/"):
+        # L'espace de gestion (/gestion/…) n'en fait plus partie : ses adresses portent les recherches des agents, son
+        # journal d'erreurs ne garde que le niveau « crit » (SRV-06, core/tests/test_nginx_durcissement.py).
+        for path in ("/rendez-vous/deplacer/", "/rendez-vous/", "/professeur/1/reserver/2026-01-01T10:00/"):
             body = first_regex_location(path)
             self.assertNotIn("crit", body or "")
 
@@ -162,7 +164,7 @@ class VraiNginxTests(SimpleTestCase):
         self.assertEqual(status, 503)
         self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
         self.assertIn("Maintenance en cours", body)
-        statuses = [self.response("/gestion/connexion", method="POST") for _ in range(12)]
+        statuses = [self.response("/gestion/connexion", method="POST") for _ in range(30)]  # réserve de 20
         refused = [entry for entry in statuses if entry[0] == 429]
         self.assertTrue(refused)
         _status, headers, body = refused[0]
@@ -251,9 +253,27 @@ class VraiNginxTests(SimpleTestCase):
 
     def test_refus_de_debit_sans_jeton_au_journal(self):
         path = reverse("accounts:ldap_activation", kwargs={"uidb64": "MQ", "token": "SENTINELLE-JETON-429"})
-        statuses = [self.request(path, method="POST") for _ in range(12)]
+        statuses = [self.request(path, method="POST") for _ in range(30)]  # réserve de 20
         self.assertIn(429, statuses)
         time.sleep(0.2)
         self.assertNotIn("SENTINELLE-JETON-429", self.logs("resco-error.log"))
         self.assertNotIn("SENTINELLE-JETON-429", self.logs("global-error.log"))
         self.assertIn('/gestion/connexion-annuaire/activation/***/***/ HTTP/1.1" 429', self.logs("resco-access.log"))
+
+    def test_security_txt_servi_seulement_une_fois_ecrit(self):
+        # CHA-06 : fichier du site (/etc/nginx/snippets/resco-security.txt, ici dans le dossier de test), écrit par
+        # l'assistant. Pas encore écrit : 404, sans ligne au journal d'erreurs ; écrit : servi tel quel, en texte.
+        target = self.dir / "resco-security.txt"
+        target.unlink(missing_ok=True)
+        status, _headers, _body = self.response("/.well-known/security.txt")
+        self.assertEqual(status, 404)
+        time.sleep(0.2)
+        self.assertNotIn("security.txt", self.logs("resco-error.log"))
+        target.write_text("Contact: mailto:rssi@ville.invalid\nExpires: 2027-06-30T23:59:59+02:00\n", encoding="utf-8")
+        target.chmod(0o644)
+        self.addCleanup(target.unlink, missing_ok=True)
+        status, headers, body = self.response("/.well-known/security.txt")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "text/plain; charset=utf-8")
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertIn("Contact: mailto:rssi@ville.invalid", body)

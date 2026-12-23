@@ -126,15 +126,18 @@ strong {
   background:var(--white);
   border-bottom:1px solid var(--line);
 }
+/* Texte agrandi (200 %) ou fenêtre étroite : si le logo et les liens ne tiennent pas sur une ligne, les liens passent à
+   la ligne au lieu de déborder ou d'être rognés. */
 .header-inner {
   max-width:1280px;
   min-height:89px;
   margin:0 auto;
   padding:8px 36px;
   display:flex;
+  flex-wrap:wrap;
   align-items:center;
   justify-content:space-between;
-  gap:20px;
+  gap:8px 20px;
 }
 .brand {
   display:flex;
@@ -171,8 +174,9 @@ strong {
   letter-spacing:-.045em;
   line-height:1.25;
 }
+/* Mot « Montluçon » du logo : 11 px au moins, à toutes les largeurs. */
 .brand-town {
-  font-size:.625rem;
+  font-size:.6875rem;
   display:block;
   letter-spacing:.23em;
   margin-top:4px;
@@ -182,8 +186,11 @@ strong {
 }
 .header-nav {
   display:flex;
+  flex-wrap:wrap;
   align-items:center;
-  gap:20px;
+  justify-content:flex-end;
+  gap:4px 20px;
+  margin-left:auto;
   font-size:.8125rem;
 }
 .header-nav .nav-current {
@@ -204,11 +211,10 @@ strong {
 .header-nav a.header-staff-link:hover {
   border-color:var(--plum);
 }
+/* Nom de l'agent : entier, jamais coupé par des points de suspension ; un nom long passe à la ligne. */
 .header-user {
-  max-width:165px;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
+  max-width:16em;
+  overflow-wrap:anywhere;
   color:var(--muted);
 }
 /* Menu « Mon compte » de l'espace agents et bouton « Se déconnecter » : des libellés visibles, au lieu d'icônes
@@ -877,6 +883,8 @@ input[type=color] {
 }
 .checkbox-row label {
   line-height:1.5;
+  /* Étiquette d'une case à cocher : cible d'au moins 24 px de haut. */
+  min-height:24px;
 }
 .button {
   display:inline-flex;
@@ -1289,8 +1297,10 @@ input[type=color] {
 }
 .filter-bar .field {
   margin:0;
-  flex:1;
-  min-width:130px;
+  flex:1 1 13em;
+  /* À 1440 px, les listes tombaient à 128 px et coupaient leurs libellés (« Tous les profe ») ; elles
+     gardent au moins 13 em et passent à la ligne suivante plutôt que de rétrécir. */
+  min-width:min(13em,100%);
 }
 .filter-bar .field.narrow {
   flex:0 1 146px;
@@ -1770,6 +1780,10 @@ dialog::backdrop {
 .footer-links a {
   text-decoration:underline;
   text-underline-offset:2px;
+  /* Zone de clic de 44 px de haut sur toutes les pages, pas seulement dans le parcours public. */
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
 }
 .footer-links .text-button {
   font-size:.75rem;
@@ -1891,7 +1905,8 @@ a[href^="tel:"] {
   }
   .side-nav {
     display:flex;
-    overflow:auto;
+    flex-wrap:wrap;
+    overflow:visible;
     gap:4px;
     margin:0 0 24px;
     padding:0 0 5px;
@@ -1929,7 +1944,7 @@ a[href^="tel:"] {
     height:41px;
   }
   .brand-town {
-    font-size:.5625rem;
+    font-size:.6875rem;
   }
   .page {
     padding:28px 20px 36px;
@@ -1999,7 +2014,8 @@ a[href^="tel:"] {
   }
   .side-nav {
     display:flex;
-    overflow:auto;
+    flex-wrap:wrap;
+    overflow:visible;
     gap:4px;
     margin:0 0 24px;
     padding:0 0 5px;
@@ -2065,8 +2081,8 @@ a[href^="tel:"] {
     font-size:.9375rem;
   }
   .brand-town {
-    font-size:.5rem;
-    letter-spacing:.19em;
+    font-size:.6875rem;
+    letter-spacing:.12em;
   }
   .brand-mark {
     width:35px;
@@ -2675,7 +2691,7 @@ a[href^="tel:"] {
 .agenda-day-column {
   position:relative;
   border-left:1px solid var(--line);
-  background:repeating-linear-gradient(to bottom,transparent 0,transparent 71px,#f0edf0 71px,#f0edf0 72px,transparent 72px,transparent 143px,var(--line) 143px,var(--line) 144px);
+  background:repeating-linear-gradient(to bottom,transparent 0,transparent calc(4.5rem - 1px),#f0edf0 calc(4.5rem - 1px),#f0edf0 4.5rem,transparent 4.5rem,transparent calc(9rem - 1px),var(--line) calc(9rem - 1px),var(--line) 9rem);
 }
 .agenda-event {
   position:absolute;
@@ -3010,9 +3026,10 @@ a[href^="tel:"] {
   color:var(--red);
 }
 /* Chaque lien du résumé mène au champ en erreur : une cible d'au moins 24 px de haut, espacée de la suivante, même
-   quand les messages sont courts et tiennent sur une ligne (cibles tactiles). */
+   quand les messages sont courts et tiennent sur une ligne (cibles tactiles). En bloc : en
+   « inline-block », la puce de la liste se plaçait à la dernière ligne d'un message long, sur téléphone. */
 .error-summary li a {
-  display:inline-block;
+  display:block;
   min-height:24px;
   padding:3px 0;
 }
@@ -3104,9 +3121,14 @@ a[href^="tel:"] {
 .third-party-section {
   margin-top:1.5rem;
 }
-.third-party-section td a {
+.third-party-section td a,
+.third-party-back a {
   text-decoration:underline;
   text-underline-offset:2px;
+  /* Liens de licence : zone de clic de 44 px de haut. */
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
 }
 .third-party-section tbody th {
   color:inherit;
@@ -3255,6 +3277,7 @@ li a:not(.button):not(.text-button):not(.slot-button) {
   .admin-tabs,
   .filter-bar,
   .agenda-toolbar,
+  .agenda-actions-slot,
   .agenda-legend,
   .agenda-more-below,
   .pagination,
@@ -3961,6 +3984,21 @@ kbd {
     overflow:hidden;
     clip:rect(0,0,0,0);
     white-space:nowrap;
+  }
+}
+/* Tablette et fenêtre étroite (rubriques en bande sous l'en-tête) : la liste de la cloche s'ouvre sous l'en-tête, contre
+   son bord droit (comme le menu « Mon compte » à 800 px et moins). Alignée sur la cloche, elle s'arrêtait quelques pixels avant le bord
+   droit d'un onglet de la bande et n'en laissait qu'une bande trop étroite pour le doigt (moins de 24 px). */
+@media(max-width:1000px) {
+  .site-header {
+    position:relative;
+  }
+  .reminder-menu {
+    position:static;
+  }
+  .reminder-panel {
+    right:12px;
+    top:calc(100% - 4px);
   }
 }
 /* Téléphone : la fenêtre se place en bas, sur toute la largeur ; la liste de la cloche s'ouvre sous l'en-tête. */

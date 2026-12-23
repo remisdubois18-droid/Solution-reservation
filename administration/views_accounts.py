@@ -17,9 +17,11 @@ vues, leurs contrôles et leurs preuves récentes n'ont pas changé.
 """
 
 
+from django.conf import settings
 from django.contrib import messages
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
@@ -207,6 +209,8 @@ def users(request):
     form = AccountFilterForm(request.GET)
     filters = form.cleaned_data if form.is_valid() else {}
     accounts = StaffUser.objects.select_related("teacher", "profile").prefetch_related("perimeter", "extra_managed")
+    # Audit du 21/12/2026, DRO-01 : un agent limité à certains agendas ne voit que les comptes de son périmètre.
+    accounts = permissions.accounts_in_perimeter(request.user, accounts)
 
     term = filters.get("q", "").strip()
     if term:
@@ -351,7 +355,7 @@ def user_create(request):
                     messages.success(
                         request,
                         f"Compte créé et relié au compte Microsoft d'identifiant "
-                        f"{account_services.short_external_id(oidc_id)}. Une invitation a été mise en file d'envoi "
+                        f"{account_services.short_external_id(oidc_id)}. Une invitation part dans quelques minutes "
                         f"à {account.email}\u00a0: la personne s'y connectera avec son compte Microsoft, puis "
                         "configurera sa double authentification.",
                     )
@@ -359,14 +363,14 @@ def user_create(request):
                     log_about(request, "admin_user_created", account, **rights)
                     messages.success(
                         request,
-                        f"Le compte {de(account.full_name)} est créé. Une invitation a été mise en file d'envoi à "
+                        f"Le compte {de(account.full_name)} est créé. Une invitation part dans quelques minutes à "
                         f"{account.email}\u00a0: la personne y choisira son mot de passe.",
                     )
                 else:
                     log_about(request, "admin_user_created", account, source=account.auth_source, **rights)
                     messages.success(
                         request,
-                        f"Compte créé et relié à {entry_text(entry)}. Une invitation a été mise en file d'envoi à "
+                        f"Compte créé et relié à {entry_text(entry)}. Une invitation part dans quelques minutes à "
                         f"{account.email}\u00a0: la personne y saisira le mot de passe de sa session, puis "
                         "configurera sa double authentification.",
                     )
@@ -405,6 +409,8 @@ def user_edit(request, pk):
     # `account` sert à l'affichage ; le formulaire travaille sur sa propre copie, car Django y recopie les
     # valeurs saisies avant même de les valider (on ne veut pas afficher en titre un nom non enregistré).
     account = get_object_or_404(StaffUser, pk=pk)
+    if not permissions.account_in_perimeter(request.user, account):
+        raise Http404("Compte introuvable.")
     if not permissions.can_manage_account(request.user, account):
         # Version 1.4.0 : un compte que l'agent ne gère pas (pour un gestionnaire : administrateur, DPO, son propre
         # compte) s'affiche en consultation seule ; tout envoi est refusé.
@@ -453,6 +459,8 @@ def user_edit(request, pk):
                     # une activation commencée par le mauvais destinataire s'arrête aussi (preuve de la boîte
                     # e-mail antérieure à cette date : accounts.authentication.activation_proof_current).
                     account_services.revoke_links(saved)
+                    # Avis à l'ancienne adresse : date, auteur, nouvelle adresse masquée (constat d'audit DRO-02).
+                    account_services.notify_email_changed(saved, account.email, by=request.user, request=request)
         except GuardError as error:
             form.add_error("role", str(error))
         except IntegrityError:
@@ -490,6 +498,20 @@ def user_edit(request, pk):
         is_self=account.pk == request.user.pk,
         **account_actions(account, request.user, now),
     )
+
+
+def links_blocked_response(request, account, back):
+    """Envoi de lien ou réinitialisation refusés peu après un changement d'adresse fait par un tiers (réglage
+    RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS, désactivé par défaut ; constat d'audit DRO-02) : redirection avec le
+    message, sinon None. Un administrateur n'est jamais bloqué."""
+    if not account_services.links_blocked(account, request.user):
+        return None
+    log_about(request, "links_blocked_after_email_change", account)
+    messages.error(
+        request,
+        account_services.LINKS_BLOCKED_MESSAGE.format(hours=settings.RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS),
+    )
+    return redirect(return_url(request, back))
 
 
 def check_deactivation(account, acting_user, lock=False):
@@ -601,6 +623,8 @@ def user_invite(request, pk):
     if refused:
         return refused
     back = reverse("administration:user_edit", kwargs={"pk": pk})
+    if blocked := links_blocked_response(request, account, back):
+        return blocked
     if not account_actions(account, request.user, timeutils.now())["can_invite"]:
         if account.is_local:
             messages.error(request, "Ce compte a déjà choisi son mot de passe, ou il est désactivé.")
@@ -627,7 +651,7 @@ def user_invite(request, pk):
         log_about(request, "admin_invitation_resent", account)
         messages.success(
             request,
-            f"Une nouvelle invitation est mise en file d'envoi à {account.email}\u00a0: le lien envoyé avant ne "
+            f"Une nouvelle invitation part dans quelques minutes à {account.email}\u00a0: le lien envoyé avant ne "
             "fonctionne plus.",
         )
     return redirect(return_url(request, back))
@@ -643,6 +667,8 @@ def user_phone_activation(request, pk):
     if refused:
         return refused
     back = reverse("administration:user_edit", kwargs={"pk": pk})
+    if blocked := links_blocked_response(request, account, back):
+        return blocked
     if not account_actions(account, request.user, timeutils.now())["can_send_phone_activation"]:
         messages.error(
             request,
@@ -667,7 +693,7 @@ def user_phone_activation(request, pk):
         log_about(request, "admin_phone_activation_sent", account)
         messages.success(
             request,
-            f"Un lien d'activation du téléphone est mis en file d'envoi à {account.email}\u00a0: la personne y "
+            f"Un lien d'activation du téléphone part dans quelques minutes à {account.email}\u00a0: la personne y "
             "saisira son mot de passe, puis scannera le code QR. L'ancien lien ne fonctionne plus.",
         )
     return redirect(return_url(request, back))
@@ -712,6 +738,8 @@ def user_password_link(request, pk):
     if refused:
         return refused
     back = reverse("administration:user_edit", kwargs={"pk": pk})
+    if blocked := links_blocked_response(request, account, back):
+        return blocked
     if not account.is_local:
         messages.error(request, account_services.NO_LOCAL_PASSWORD)
     elif not account_actions(account, request.user, timeutils.now())["can_password_link"]:
@@ -740,7 +768,7 @@ def user_password_link(request, pk):
         log_about(request, "admin_password_link_sent", account)
         messages.success(
             request,
-            f"Un lien pour réinitialiser le mot de passe est mis en file d'envoi à {account.email}.",
+            f"Un lien pour réinitialiser le mot de passe part dans quelques minutes à {account.email}.",
         )
     return redirect(return_url(request, back))
 
@@ -753,6 +781,8 @@ def user_reset_mfa(request, pk):
     if refused:
         return refused
     edit_url = reverse("administration:user_edit", kwargs={"pk": pk})
+    if blocked := links_blocked_response(request, account, edit_url):
+        return blocked
     if not account_actions(account, request.user, timeutils.now())["can_reset_mfa"]:
         messages.error(
             request,
@@ -770,16 +800,16 @@ def user_reset_mfa(request, pk):
         if sent and account.auth_source == Source.OIDC:
             messages.success(
                 request,
-                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation a "
-                f"été mis en file d'envoi à {account.email}\u00a0: la personne s'y connectera avec son compte "
+                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation "
+                f"part dans quelques minutes à {account.email}\u00a0: la personne s'y connectera avec son compte "
                 "Microsoft, puis enregistrera son nouveau téléphone.",
             )
         elif sent and not account.is_local:
             # Compte de l'annuaire : l'e-mail d'activation est parti aussitôt (section 10.2).
             messages.success(
                 request,
-                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation a "
-                f"été mis en file d'envoi à {account.email}\u00a0: la personne y saisira le mot de passe de sa "
+                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation "
+                f"part dans quelques minutes à {account.email}\u00a0: la personne y saisira le mot de passe de sa "
                 "session, puis enregistrera son nouveau téléphone.",
             )
         elif sent:
@@ -787,8 +817,8 @@ def user_reset_mfa(request, pk):
             # téléphone).
             messages.success(
                 request,
-                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation a "
-                f"été mis en file d'envoi à {account.email}\u00a0: la personne y ouvrira le lien, saisira son mot "
+                f"La double authentification {de(account.full_name)} est réinitialisée. Un e-mail d'activation "
+                f"part dans quelques minutes à {account.email}\u00a0: la personne y ouvrira le lien, saisira son mot "
                 "de passe, puis enregistrera son nouveau téléphone.",
             )
         else:

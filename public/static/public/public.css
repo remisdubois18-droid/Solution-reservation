@@ -583,3 +583,70 @@ h1.focus-on-arrival:focus {
 .public-page .footer-links {
   row-gap:0;
 }
+
+/* --- Tailles de lecture du parcours des familles --------------------------------------------------
+   Texte informatif : 0,875 rem (14 px) au moins ; consignes et aides des champs : 1 rem. Pages du parcours public
+   et du lien personnel. Les tailles plus petites restent réservées au décoratif (le mot « Montluçon » du logo). */
+:is(.public-page,.personal-page) .step,
+:is(.public-page,.personal-page) .help-list li,
+:is(.public-page,.personal-page) .footer-links,
+:is(.public-page,.personal-page) .footer-links .text-button,
+:is(.public-page,.personal-page) .site-footer > div,
+:is(.public-page,.personal-page) .slot-button .slot-end,
+:is(.public-page,.personal-page) .day-button .day-count,
+:is(.public-page,.personal-page) .day-reserved,
+:is(.public-page,.personal-page) .slots-head .duration-pill,
+:is(.public-page,.personal-page) .form-note,
+:is(.public-page,.personal-page) .subtle.small,
+:is(.public-page,.personal-page) .booking-recap,
+.public-page .small,
+.public-page .overline,
+.public-page .select-help p,
+.public-page .teacher-choice .teacher-discipline,
+.public-page .date-help,
+.public-page .availability-caption,
+.public-page .selected-summary .summary-date,
+.public-page .reference,
+.public-page .day-button .day-name {
+  font-size:.875rem;
+}
+:is(.public-page,.personal-page) .field-help,
+:is(.public-page,.personal-page) .field label .optional,
+:is(.public-page,.personal-page) .form-intro {
+  font-size:1rem;
+}
+
+/* --- Formulaire de réservation : « Votre créneau » et récapitulatif court ---------------- */
+.selected-summary .teacher-discipline {
+  font-weight:400;
+}
+.selected-summary .summary-links {
+  margin:10px 0 0;
+  font-size:.875rem;
+}
+.selected-summary .summary-links a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+}
+.booking-recap dl {
+  margin:0;
+  display:grid;
+  gap:3px;
+}
+.booking-recap dl > div {
+  display:flex;
+  gap:.35em;
+}
+.booking-recap dt {
+  font-weight:600;
+}
+.booking-recap dt::after {
+  content:"\00a0:";
+}
+.booking-recap dd {
+  margin:0;
+}
+.form-intro {
+  margin:0 0 14px;
+}

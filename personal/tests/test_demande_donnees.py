@@ -13,7 +13,7 @@ from django.test import Client
 from django.urls import reverse
 
 from core import timeutils
-from core.models import Booking, FamilyRequest, OutboundEmail, SecurityEvent, StaffUser
+from core.models import Booking, FamilyRequest, OutboundEmail, Profile, SecurityEvent, StaffUser
 from core.services import family_requests
 from core.tests.factories import make_booking, make_user
 from notifications import services
@@ -199,6 +199,25 @@ class AvertissementDesAdministrateursTests(DemandeTestCase):
                 self.assertNotIn(secret, email.body_text)
                 self.assertNotIn(secret, email.subject)
 
+    def test_le_dpo_est_prevenu(self):
+        """Audit RGP-10 : même règle que l'accès à la page (« Données personnelles » en Modification et toutes les
+        coordonnées). Le profil DPO, qui n'est pas un profil d'administration, n'était jamais prévenu."""
+        dpo_profile = Profile.objects.get(code="dpo")
+        dpo = make_user(Role.READER, contacts="all")
+        dpo.apply_profile(dpo_profile)
+        dpo.save()
+        # Profil qui a les données personnelles en Modification, mais pas toutes les coordonnées : pas prévenu.
+        partial = Profile.objects.create(code="dpo-sans", name="DPO sans coordonnées", privacy_admin="write")
+        without_contacts = make_user(Role.READER)
+        without_contacts.apply_profile(partial)
+        without_contacts.save()
+        inactive = make_user(Role.READER, contacts="all", is_active=False)
+        inactive.apply_profile(dpo_profile)
+        inactive.save()
+        self.send(Kind.ACCESS)
+        emails = OutboundEmail.objects.filter(kind=family_requests.STAFF_KIND)
+        self.assertEqual(sorted(emails.values_list("to_address", flat=True)), sorted([self.admin.email, dpo.email]))
+
     def test_pas_d_e_mail_pour_une_demande_deja_envoyee(self):
         self.send(Kind.ACCESS)
         self.send(Kind.ACCESS)
@@ -227,10 +246,15 @@ class AnonymisationTests(DemandeTestCase):
         self.assertFalse(FamilyRequest.objects.exists())
 
     def test_purge_de_nuit(self):
+        """Audit RGP-08 : la purge attend que la demande soit traitée, puis anonymise et la supprime."""
         self.send(Kind.RECTIFICATION, "Prénom : Léah")
         Booking.objects.filter(pk=self.booking.pk).update(
             starts_at=timeutils.now() - dt.timedelta(days=500), ends_at=timeutils.now() - dt.timedelta(days=500)
         )
+        services.purge_old_data()
+        self.assertIsNone(Booking.objects.get(pk=self.booking.pk).anonymized_at)
+        self.assertTrue(FamilyRequest.objects.exists())
+        family_requests.mark_handled(FamilyRequest.objects.all(), self.admin)
         services.purge_old_data()
         self.assertTrue(Booking.objects.get(pk=self.booking.pk).anonymized_at)
         self.assertFalse(FamilyRequest.objects.exists())

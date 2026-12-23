@@ -78,6 +78,7 @@ shift  # manage.py
 echo "$1 manage.py \$*" >>"\$FAKE_LOG"
 case "\$1" in
     showmigrations) cat "$dir/plan" ;;
+    pertes_retour_arriere) [[ -z "\${FAKE_PERTES:-}" ]] || printf '%s\n' "\$FAKE_PERTES"; exit "\${FAKE_PERTES_RC:-0}" ;;
     essai_retour_arriere)
         n=\$(( \$(cat "\$FAKE_STATE" 2>/dev/null || echo 0) + 1 )); echo "\$n" >"\$FAKE_STATE"
         [[ "\$(echo "\$DRY_RUN_VERDICTS" | cut -d' ' -f"\$n")" == "ok" ]] && exit 0
@@ -107,7 +108,7 @@ fresh_install() {  # fresh_install <version en service> [<précédente>]
 }
 run() {  # run <script> <arguments…> : RC = code de sortie, sortie dans $WORK/out
     PATH="$WORK/bin:$PATH" RESCO_PREFIX="$PREFIX" RESCO_ETC="$WORK/etc" RESCO_ENV_FILE="$WORK/etc/resco.env" \
-        RESCO_USER=root RESCO_SYSTEMD_DIR="$WORK/systemd" RESCO_ASSUME_YES=1 RESCO_BACKUP_DIR="$WORK/backups" \
+        RESCO_USER=root RESCO_SYSTEMD_DIR="$WORK/systemd" RESCO_ASSUME_YES="${ASSUME_YES:-1}" RESCO_BACKUP_DIR="$WORK/backups" \
         RESCO_BIN_DIR="$WORK/sbin" RESCO_JOURNALD_DIR="$WORK/journald" RESCO_JOURNALD_MAIN="$WORK/journald.conf" \
         RESCO_NGINX_DIR="$WORK/nginx" RESCO_NGINX_PAGES="$WORK/nginx-pages" \
         FAKE_LOG="$WORK/log" FAKE_STATE="$WORK/state" "$@" >"$WORK/out" 2>&1 </dev/null
@@ -151,6 +152,36 @@ grep -q "cd /root/kit-RESCO-0.4.0/serveur/resco-0.4.0 && ./deploy/upgrade.sh" "$
 [[ -L "$WORK/sbin/resco-backup" && ! -e "$WORK/sbin/resco-copie-hors-serveur" ]] &&
     ok "raccourcis : ceux des scripts de la version remise en service" || fail "raccourcis : $(ls -l "$WORK/sbin" 2>&1)"
 
+echo "== 3 ter. rollback.sh : ce que le retour fait perdre est dit avant la confirmation"
+fresh_install 0.4.0 0.3.0
+FAKE_PERTES='Délai minimal : effacé.' ASSUME_YES=0 DRY_RUN_VERDICTS="ok ok" run "$REPO/deploy/rollback.sh" 0.3.0
+[[ "$RC" -ne 0 ]] && grep -q -- "- Délai minimal : effacé." "$WORK/out" && ! logged "essai_retour_arriere" && ! logged "sauvegarde" &&
+    ok "liste affichée, puis sans confirmation rien n'est fait" || { fail "code $RC"; tail -5 "$WORK/out"; }
+logged "0.4.0 manage.py pertes_retour_arriere core.0005_staffuser_oidc core.0004_securite_comptes" ||
+    logged "0.4.0 manage.py pertes_retour_arriere core.0004_securite_comptes core.0005_staffuser_oidc" &&
+    ok "demandée à la version en service, pour les migrations à annuler" || fail "appel : $(grep pertes "$WORK/log")"
+fresh_install 0.4.0 0.3.0
+DRY_RUN_VERDICTS="ok ok" run "$REPO/deploy/rollback.sh" 0.3.0
+[[ "$RC" -eq 0 ]] && grep -q "Aucun des réglages que ce retour efface" "$WORK/out" && ok "rien à perdre : dit aussi" || fail "code $RC"
+fresh_install 0.4.0 0.3.0
+FAKE_PERTES_RC=1 DRY_RUN_VERDICTS="ok ok" run "$REPO/deploy/rollback.sh" 0.3.0
+[[ "$RC" -eq 0 ]] && grep -q "seront perdus ou sans effet" "$WORK/out" && ok "commande en échec : avertissement général" || fail "code $RC"
+
+echo "== 3 bis. rollback.sh vers une version sans l'unité d'alerte (resco-alerte@.service, version 1.4.2 et avant)"
+fresh_install 0.4.0 0.3.0
+rm -f "$PREFIX/releases/0.3.0/deploy/systemd/resco-alerte@.service"
+: >"$WORK/systemd/resco-alerte@.service"
+echo "ancienne unité" >"$WORK/systemd/resco-ldap-check.service"
+DRY_RUN_VERDICTS="ok ok" run "$REPO/deploy/rollback.sh" 0.3.0
+[[ "$RC" -eq 0 && "$(readlink -f "$PREFIX/current")" == "$PREFIX/releases/0.3.0" ]] &&
+    ok "retour réussi malgré l'unité absente de la version" || { fail "code $RC"; tail -20 "$WORK/out"; }
+[[ ! -e "$WORK/systemd/resco-alerte@.service" && -f "$WORK/systemd/resco-backup.service" ]] &&
+    ok "unité d'alerte retirée, autres unités installées" || fail "unités : $(ls "$WORK/systemd")"
+cmp -s "$WORK/systemd/resco-ldap-check.service" "$PREFIX/releases/0.3.0/deploy/systemd/resco-ldap-check.service" &&
+    [[ ! -e "$WORK/systemd/resco-ldap-check.timer" ]] &&
+    ok "contrôle de l'annuaire déjà en place : unité remise à jour ; minuteur absent : non installé" ||
+    fail "resco-ldap-check : $(ls "$WORK/systemd")"
+
 echo "== 4. upgrade.sh : sauvegarde préalable en échec, resco.env intact"
 fresh_install 0.3.0
 ARCHIVE="$WORK/resco-0.4.0"
@@ -168,6 +199,28 @@ FAKE_BACKUP=ok run "$ARCHIVE/deploy/upgrade.sh"
 grep -q '^RESCO_TOTP_KEY=.\{80,\}' "$WORK/etc/resco.env" && ok "clé générée" || fail "clé absente"
 [[ "$(line_of "sauvegarde")" -ge 1 ]] && ok "sauvegarde faite" || fail "sauvegarde absente"
 tail -n 3 "$WORK/out" | grep -q "RESCO_TOTP_KEY a été ajoutée" && ok "rappel « coffre » en fin de sortie" || { fail "rappel absent à la sortie"; tail -5 "$WORK/out"; }
+
+echo "== 5 bis. upgrade.sh : adresse des alertes, une seule fois, écrite après la sauvegarde"
+alertes_env() { grep -E '^RESCO_(OPS|SECURITY)_ALERT_EMAILS=' "$WORK/etc/resco.env" | tr -d "\"'" | sort | paste -sd'|'; }
+fresh_install 0.3.0
+run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ -z "$(alertes_env)" ]] && grep -q "Adresse des alertes (pannes et sécurité) non réglée" "$WORK/out" &&
+    ok "sans écran ni réponse : rien d'écrit, un rappel" || fail "sans réponse : $(alertes_env) $(tail -5 "$WORK/out")"
+fresh_install 0.3.0
+FAKE_BACKUP=echec RESCO_ALERTES_REPONSE=a@ville.fr run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ "$RC" -eq 1 && -z "$(alertes_env)" ]] && ok "sauvegarde en échec : adresse pas écrite" || fail "échec : $RC $(alertes_env)"
+RESCO_ALERTES_REPONSE="a@ville.fr, b@ville.fr" run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ "$(alertes_env)" == "RESCO_OPS_ALERT_EMAILS=a@ville.fr,b@ville.fr|RESCO_SECURITY_ALERT_EMAILS=a@ville.fr,b@ville.fr" ]] &&
+    ok "réponse reçue du script de mise à jour : écrite dans les deux réglages" || fail "réponse : $(alertes_env) $(tail -5 "$WORK/out")"
+RESCO_ALERTES_REPONSE=autre@ville.fr run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ "$(alertes_env)" == *"=a@ville.fr,b@ville.fr|"* ]] && ok "adresse déjà réglée : jamais remplacée" || fail "remplacée : $(alertes_env)"
+fresh_install 0.3.0
+RESCO_ALERTES_REPONSE="" run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ "$(alertes_env)" == "RESCO_OPS_ALERT_EMAILS=|RESCO_SECURITY_ALERT_EMAILS=" ]] && ok "« aucun » : noté vide, la question ne reviendra pas" ||
+    fail "aucun : $(alertes_env)"
+fresh_install 0.3.0
+RESCO_ALERTES_REPONSE="pas-une-adresse" run "$ARCHIVE/deploy/upgrade.sh" --oui
+[[ "$RC" -eq 1 && -z "$(alertes_env)" ]] && ! logged "sauvegarde" && ok "adresse invalide : refus avant toute modification" || fail "invalide : $RC $(alertes_env)"
 
 echo "== 6. rollback.sh vers une version dont la base n'a pas les migrations : refus, upgrade.sh conseillé"
 fresh_install 0.3.0 0.4.0

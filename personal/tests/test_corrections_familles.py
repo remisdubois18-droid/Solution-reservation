@@ -237,7 +237,7 @@ class RebookTests(PersonalTestCase):
     def test_creneau_repris_entre_temps(self):
         make_booking(self.teacher, self.start, email="autre@example.fr")
         response = self.rebook()
-        self.assertIn("Ce créneau vient d'être pris", " ".join(messages_of(response)))
+        self.assertIn("Ce créneau n'est plus disponible", " ".join(messages_of(response)))
         self.assertEqual(Booking.objects.filter(status=Booking.Status.CONFIRMED).count(), 1)
 
     def test_adresse_bloquee_message_neutre(self):

@@ -18,7 +18,7 @@
 //   flèches, Début / Fin, Échap qui rend le focus, Tab ou un appui à côté qui referme), ou ses liens ne sont pas
 //   visibles sans script ; un menu ouvert sort de l'écran ou a des liens de moins de 44 px ; « Ajouter ou modifier »
 //   n'a pas ses deux groupes (Ajouter : un rendez-vous, des créneaux ponctuels, des créneaux prioritaires, une
-//   fermeture, un créneau personnel, des horaires habituels ; Modifier : les horaires habituels, les créneaux
+//   fermeture, un créneau personnel, des horaires habituels, et un professeur pour qui peut en ajouter ; Modifier : les horaires habituels, les créneaux
 //   ponctuels et prioritaires, les fermetures, la durée, les catégories) pour qui gère l'agenda, ou apparaît pour un
 //   lecteur ; « Plus d'actions » garde autre chose qu'Imprimer la liste, Afficher / Masquer les annulations,
 //   Actualiser, Personnaliser mon agenda ; ouvrir un menu ne referme pas l'autre ;
@@ -34,7 +34,8 @@
 // - (relecture de la version candidate 0.7.0-rc2) la barre prend plus de deux lignes de commandes sur une tablette de
 //   10,9 pouces en portrait (820 × 1180 au doigt) ou dans une fenêtre de 900 × 800 ; dans l'agenda d'un professeur
 //   qui reçoit en créneaux de 15 minutes, le nom de l'élève d'un rendez-vous de 15 minutes n'est pas entier dans sa
-//   case (case compacte, nom coupé), ou les créneaux libres font moins de 44 px de haut ;
+//   case ; au doigt, la case ou les créneaux libres font moins de 44 px de haut ; à la souris (case compacte de
+//   l'échelle normale), les créneaux libres font moins de 24 px ou la case ne s'agrandit pas au focus clavier ;
 // - (choix du propriétaire du 1er décembre 2026) le même agenda, pour un agent qui a choisi la hauteur « Normale, sans
 //   agrandissement », n'est pas dessiné à l'échelle normale (une classe agenda-scale-*, autre chose que 2,4 px par
 //   minute, des cases de 15 minutes qui ne font pas 36 px), ou ses cases de 15 minutes se chevauchent ou sortent de
@@ -52,7 +53,7 @@ const { chromium } = require('playwright');
 const REPO = path.resolve(__dirname, '..');
 const ORIGIN = 'http://resco.test';
 const MODULES = ['core', 'public', 'personal', 'staff', 'accounts', 'administration', 'reports', 'notifications'];
-const AXE = fs.readFileSync(path.join(__dirname, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
+const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const problems = [];
 const bad = (message) => { problems.push(message); console.log('  ÉCHEC  ' + message); };
 const ok = (message) => console.log('  ok  ' + message);
@@ -69,6 +70,15 @@ const EDIT_ENTRIES = {
   Ajouter: ['Un rendez-vous', 'Des créneaux ponctuels', 'Des créneaux prioritaires', 'Une fermeture', 'Un créneau personnel', 'Des horaires habituels'],
   Modifier: ['Les horaires habituels', 'Les créneaux ponctuels et prioritaires', 'Les fermetures (rouvrir)', 'La durée des rendez-vous', 'Les catégories de l\'agenda'],
 };
+// « Un professeur » : à la fin du groupe Ajouter, seulement pour qui peut ajouter un professeur (fiches des professeurs
+// et comptes en Modification : administrateur, et gestionnaire depuis la version 1.4.0). La page rendue le dit
+// (« adds_teacher » dans attendu.json, staff/tests/test_agenda_tablette_js.py).
+function editEntries(target) {
+  return {
+    Ajouter: [...EDIT_ENTRIES.Ajouter, ...(target.adds_teacher ? ['Un professeur'] : [])],
+    Modifier: EDIT_ENTRIES.Modifier,
+  };
+}
 
 const DEVICES = [
   { name: 'tablette paysage 1280×800 (doigt)', key: 'paysage', viewport: { width: 1280, height: 800 }, isMobile: true, hasTouch: true },
@@ -149,7 +159,9 @@ function toolbarFacts() {
     return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
   };
   const bar = document.querySelector('.agenda-toolbar');
-  const named = (text) => [...bar.querySelectorAll('a, button')].find((e) => e.textContent.replace(/\s+/g, ' ').trim() === text);
+  // Téléphone : agenda.js déplace les boutons d'action sous la liste des jours (audit UTI-06).
+  const actions = document.querySelector('[data-agenda-actions-slot]');
+  const named = (text) => [...bar.querySelectorAll('a, button'), ...(actions ? actions.querySelectorAll('a, button') : [])].find((e) => e.textContent.replace(/\s+/g, ' ').trim() === text);
   const grid = document.querySelector('.agenda-scroll');
   const list = document.querySelector('.agenda-day-list');
   return {
@@ -301,15 +313,18 @@ async function checkMenuBox(page, where, device, menu, list) {
       names: [...g.querySelectorAll('.agenda-edit-name')].map((e) => e.textContent.trim()),
       hints: [...g.querySelectorAll('.agenda-edit-hint')].every((e) => e.textContent.trim().length > 0),
     })));
-    const expected = Object.entries(EDIT_ENTRIES).map(([title, names]) => ({ title, names, hints: true }));
+    const expected = Object.entries(menu.entries || EDIT_ENTRIES).map(([title, names]) => ({ title, names, hints: true }));
     check(where, JSON.stringify(groups) === JSON.stringify(expected), `${label} : groupes Ajouter et Modifier, chaque entrée avec sa phrase d'aide`, groups);
   }
 }
 
-// Rendez-vous de 15 minutes (créneaux de 15 minutes) : la case n'est pas compacte, le nom de l'élève y est entier, et
-// les créneaux libres qui suivent font 44 px de haut au moins (cibles au doigt).
-async function checkShortCases(page, where, short) {
-  const facts = await page.evaluate((short) => {
+// Rendez-vous de 15 minutes (créneaux de 15 minutes), hauteur « Normale » : le nom de l'élève est entier dans sa case.
+// Au doigt, la semaine est agrandie : la case et les créneaux libres qui suivent font 44 px de haut au moins (cibles
+// au doigt). À la souris, la semaine reste à l'échelle normale : la case est compacte (36 px), les créneaux libres
+// font 24 px au moins, et la case s'agrandit au focus clavier pour montrer
+// son détail (au survol, seule l'info-bulle : la case ne couvre pas la suivante).
+async function checkShortCases(page, where, device, short) {
+  const measure = (short) => {
     const cases = [...document.querySelectorAll('.agenda-grid-body .agenda-event')];
     const booking = cases.find((e) => (e.getAttribute('title') || '').startsWith(short.booking));
     if (!booking || !booking.getClientRects().length) return { missing: true };
@@ -327,10 +342,28 @@ async function checkShortCases(page, where, short) {
       whole: !!n && n.top >= box.top - 0.5 && n.bottom <= box.bottom + 0.5 && n.width > 0,
       free,
     };
-  }, short);
+  };
+  const facts = await page.evaluate(measure, short);
   if (facts.missing) { bad(`${where} — rendez-vous de 15 minutes absent de la grille`); return; }
-  check(where, !facts.compact && facts.whole, `rendez-vous de 15 minutes : « ${short.name} » entier dans sa case`, facts);
-  check(where, facts.free.every(([, h]) => h >= 44), 'créneaux libres de 15 minutes de 44 px de haut au moins', facts.free);
+  check(where, facts.whole, `rendez-vous de 15 minutes : « ${short.name} » entier dans sa case`, facts);
+  if (device.hasTouch) {
+    check(where, facts.height >= 44, 'au doigt : rendez-vous de 15 minutes de 44 px de haut au moins', facts.height);
+    check(where, facts.free.every(([, h]) => h >= 44), 'au doigt : créneaux libres de 15 minutes de 44 px de haut au moins', facts.free);
+    return;
+  }
+  check(where, facts.compact && Math.abs(facts.height - 36) <= 1, 'à la souris : rendez-vous de 15 minutes compact, de 36 px', facts);
+  check(where, facts.free.every(([, h]) => h >= 24), 'à la souris : créneaux libres de 15 minutes de 24 px de haut au moins', facts.free);
+  const booking = page.locator('.agenda-grid-body .agenda-event.compact-event', { hasText: short.name }).first();
+  await booking.scrollIntoViewIfNeeded();
+  await booking.hover();
+  const hovered = await page.evaluate(measure, short);
+  check(where, hovered.height === facts.height, 'à la souris : la case compacte ne s\'agrandit pas au survol', [facts.height, hovered.height]);
+  await page.mouse.move(0, 0);
+  await page.keyboard.press('Shift');
+  await booking.focus();
+  const focused = await page.evaluate(measure, short);
+  await booking.blur();
+  check(where, focused.height > facts.height && focused.whole, 'à la souris : la case compacte s\'agrandit au focus clavier', [facts.height, focused.height]);
 }
 
 // Hauteur « Normale, sans agrandissement » : la semaine de créneaux de 15 minutes reste à l'échelle normale (aucune
@@ -520,7 +553,8 @@ async function checkWithoutScript(browser, target, folder) {
     edit: [...document.querySelectorAll('#agenda-ajouter-modifier a')].filter((a) => a.getBoundingClientRect().height >= 44).length,
     grid: !!document.querySelector('.agenda-scroll') && document.querySelector('.agenda-scroll').getBoundingClientRect().height > 0,
   }));
-  const edits = target.edits ? state.edit === 11 : state.edit === 0;
+  const editCount = Object.values(editEntries(target)).reduce((total, names) => total + names.length, 0);
+  const edits = target.edits ? state.edit === editCount : state.edit === 0;
   check(where, state.toggle === 0 && state.links >= 3 && edits && state.grid, 'actions des deux menus visibles en liens, grille affichée', state);
   await context.close();
 }
@@ -555,7 +589,7 @@ async function checkWithoutScript(browser, target, folder) {
         await page.waitForTimeout(250);
         await checkToolbar(page, where, device, target);
         if (device.key !== 'telephone') await checkHiddenDays(page, where);
-        if (target.short && device.key !== 'telephone') await checkShortCases(page, where, target.short);
+        if (target.short && device.key !== 'telephone') await checkShortCases(page, where, device, target.short);
         if (target.fixed && device.key !== 'telephone') await checkFixedScale(page, where, target.fixed);
         if (target.order) {
           await checkMenuOverReminders(page, where, device);
@@ -567,7 +601,7 @@ async function checkWithoutScript(browser, target, folder) {
         const editMenus = await page.locator(`#${EDIT.listId}`).count();
         check(where, editMenus === (target.edits ? 1 : 0), `« Ajouter ou modifier » ${target.edits ? 'présent' : 'absent'}`);
         if (target.edits) {
-          await checkMenu(page, where, device, EDIT);
+          await checkMenu(page, where, device, { ...EDIT, entries: editEntries(target) });
           if (!device.hasTouch) await checkOneMenuAtATime(page, where);
         }
         await axe(page, where, 'page');

@@ -154,6 +154,48 @@ set_env_value() {
     mv -f -- "$tmp" "$RESCO_ENV_FILE"
 }
 
+# --- Adresse des alertes (pannes et sécurité) ---------------------------------------------------------------------
+# Une seule question pour les deux réglages RESCO_OPS_ALERT_EMAILS et RESCO_SECURITY_ALERT_EMAILS (supervision.md, §4.2),
+# posée par deploy/assistant.sh et, une seule fois, par la mise à jour d'un serveur installé avant la 1.5.0.
+QUESTION_ALERTES="Adresse e-mail prévenue des pannes et des alertes de sécurité (plusieurs : séparées par des virgules ; aucun = pas d'adresse)"
+# Valeur PROPOSÉE à l'écran seulement, entre crochets : jamais écrite sans la réponse de l'opérateur.
+ALERTES_EMAIL_PROPOSEE="dsiinfra@mairie-montlucon.fr"
+
+# adresses_alertes TEXTE : la liste d'adresses, espaces retirés ; retour 1 si une adresse n'est pas valable.
+adresses_alertes() {
+    local liste="${1//[[:space:]]/}" adresse
+    local -a adresses
+    [[ -n "$liste" && "$liste" != *, && "$liste" != ,* ]] || return 1
+    IFS=, read -r -a adresses <<<"$liste"
+    for adresse in "${adresses[@]}"; do
+        [[ "$adresse" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ && "$adresse" != *..* ]] || return 1
+    done
+    printf '%s' "$liste"
+}
+
+# alertes_jamais_reglees : 0 si resco.env n'a aucune des deux lignes, même vide (vide = « aucun » déjà répondu).
+alertes_jamais_reglees() {
+    [[ -r "$RESCO_ENV_FILE" ]] && ! grep -qE '^[[:space:]]*RESCO_(OPS|SECURITY)_ALERT_EMAILS[[:space:]]*=' "$RESCO_ENV_FILE"
+}
+
+# demander_alertes : pose la question à l'écran (mise à jour) et affiche la réponse, vide pour « aucun ».
+demander_alertes() {
+    local reponse
+    while true; do
+        read -r -p "$QUESTION_ALERTES [$ALERTES_EMAIL_PROPOSEE] : " reponse || return 1
+        reponse="${reponse//[[:space:]]/}"
+        if [[ "${reponse,,}" == "aucun" ]]; then return 0; fi
+        if adresses_alertes "${reponse:-$ALERTES_EMAIL_PROPOSEE}"; then return 0; fi
+        log_warn "Adresse e-mail invalide. Exemple : exploitation@ville.fr. Recommencez."
+    done
+}
+
+# ecrire_alertes LISTE : enregistre la réponse dans les deux réglages (LISTE vide : administrateurs seulement).
+ecrire_alertes() {
+    set_env_value RESCO_OPS_ALERT_EMAILS "$1"
+    set_env_value RESCO_SECURITY_ALERT_EMAILS "$1"
+}
+
 # valeurs_env FICHIER CLE… : une ligne « CLE=valeur » par clé, valeur telle que la voient systemd et l'application
 # (load_env_file, dans un sous-shell : rien ne change dans l'environnement du script). Absente et vide se valent.
 valeurs_env() {
@@ -262,6 +304,58 @@ est_adresse_ip() {
     [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ || "$1" == *:* ]]
 }
 
+# adresses_precises "a,b" : 0 si chaque élément (séparés par des virgules, espaces admises autour) est UNE adresse IPv4
+# ou IPv6, écrite seule ou suivie de /32 (IPv4) ou /128 (IPv6) : jamais un réseau, ni l'adresse « non spécifiée »
+# (0.0.0.0, ::). C'est le relais (frontal) de la DSI : nginx croit l'adresse du visiteur qu'il annonce ; un réseau, à
+# plus forte raison 0.0.0.0/0, permettrait à n'importe qui de se faire passer pour une autre adresse (SRV-14). Contrôle
+# en bash seul (install.sh l'utilise avant d'installer quoi que ce soit) ; nginx -t vérifie ensuite l'écriture IPv6.
+_groupes_ipv6() {  # _groupes_ipv6 PARTIE : nombre de groupes (1 à 4 chiffres hexadécimaux) de PARTIE, ou code 1
+    local partie="$1" groupe n=0
+    local -a groupes=()
+    [[ -n "$partie" ]] || { printf '0'; return 0; }
+    IFS=':' read -r -a groupes <<<"$partie"
+    [[ "$partie" != :* && "$partie" != *: ]] || return 1
+    for groupe in "${groupes[@]}"; do
+        [[ "$groupe" =~ ^[0-9A-Fa-f]{1,4}$ ]] || return 1
+        n=$((n + 1))
+    done
+    printf '%s' "$n"
+}
+
+adresses_precises() {
+    local liste="$1" item octet n=0 gauche droite ng nd
+    local -a items=()
+    IFS=',' read -r -a items <<<"$liste"
+    for item in "${items[@]}"; do
+        item="${item#"${item%%[![:space:]]*}"}"
+        item="${item%"${item##*[![:space:]]}"}"
+        [[ -n "$item" ]] || continue
+        n=$((n + 1))
+        if [[ "$item" == *.* ]]; then
+            item="${item%/32}"
+            [[ "$item" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
+            for octet in "${BASH_REMATCH[@]:1}"; do
+                [[ ! "$octet" =~ ^0[0-9] ]] && ((10#$octet <= 255)) || return 1
+            done
+            [[ "$item" != "0.0.0.0" ]] || return 1
+        else
+            item="${item%/128}"
+            [[ "$item" =~ ^[0-9A-Fa-f:]+$ && "$item" != *:::* && ! "$item" =~ ^[0:]+$ ]] || return 1
+            if [[ "$item" == *::* ]]; then
+                gauche="${item%%::*}"
+                droite="${item#*::}"
+                [[ "$droite" != *::* ]] || return 1  # un seul « :: »
+                ng="$(_groupes_ipv6 "$gauche")" && nd="$(_groupes_ipv6 "$droite")" || return 1
+                ((ng + nd <= 7)) || return 1
+            else
+                ng="$(_groupes_ipv6 "$item")" || return 1
+                ((ng == 8)) || return 1
+            fi
+        fi
+    done
+    ((n > 0))
+}
+
 # reglage_a_reprendre NOM : 0 si le réglage NOM de resco.env peut être gardé à la désinstallation et recopié tel quel à
 # la réinstallation (« réglage supplémentaire »). Jamais : un secret (mot de passe, clé), un réglage repris par une
 # question de l'assistant ou écrit par l'installation (adresse du site, relais d'envoi, annuaire, durée HSTS de l'essai),
@@ -352,11 +446,13 @@ copie_hors_serveur_temoin() { printf '%s' "${RESCO_OFFSITE_MARK:-$RESCO_BACKUP_D
 copie_hors_serveur_etat() {
     local temoin contenu jour depuis
     temoin="$(copie_hors_serveur_temoin)"
-    if [[ ! -r "$temoin" ]]; then
+    # Fichier du dossier des sauvegardes (au compte de l'application), lu ici par root : seulement un fichier ordinaire,
+    # jamais un lien ni un tube, et ses premiers caractères seulement.
+    if [[ -L "$temoin" || ! -f "$temoin" || ! -r "$temoin" ]]; then
         printf 'jamais faite'
         return 1
     fi
-    contenu="$(head -n 1 "$temoin")"
+    contenu="$(timeout 5 head -c 64 -- "$temoin" | tr -d '\0' | head -n 1)"
     if [[ "$contenu" == dsi* ]]; then
         printf 'assurée par la DSI'
         return 0
@@ -366,6 +462,35 @@ copie_hors_serveur_etat() {
     printf 'dernière le %s' "$jour"
     (((($(date -u +%s) - depuis) / 86400) <= RESCO_OFFSITE_MAX_DAYS))
 }
+
+# environnement_de_serveur : 0 si RESCO_ENV (déjà lu dans resco.env) désigne un serveur : production (valeur absente
+# comprise) ou recette. « dev » ou « test » sur un serveur désactiveraient les protections de production (mode de
+# débogage par défaut, clé secrète codée en dur, cookies non sécurisés) sans que Django refuse de démarrer (INJ-01).
+environnement_de_serveur() { [[ "${RESCO_ENV:-production}" == "production" || "${RESCO_ENV:-production}" == "recette" ]]; }
+
+# --- Relance de l'application après une mise à jour des paquets (SRV-12) --------------------------------------------
+APT_RELANCE_FILE="${RESCO_APT_RELANCE_FILE:-/etc/apt/apt.conf.d/85resco-relance}"
+# Réglage de Debian qui active les mises à jour automatiques (écrit par l'assistant, ou par la DSI).
+APT_AUTO_UPGRADES_FILE="${RESCO_APT_AUTO_FILE:-/etc/apt/apt.conf.d/20auto-upgrades}"
+
+# ecrire_relance_apres_paquets : après chaque installation de paquets (correctifs de la nuit, ou « apt upgrade »), APT
+# lance scripts/relance_apres_paquets.sh de la version en service, qui relance resco.service s'il utilise encore des
+# fichiers remplacés (SRV-12). Sans cela, un correctif d'OpenSSL ou de Python n'agissait qu'au redémarrage suivant de
+# l'application. Le SERVEUR n'est jamais redémarré automatiquement (décision de la DSI) : seulement signalé.
+ecrire_relance_apres_paquets() {
+    local script="$RESCO_PREFIX/current/scripts/relance_apres_paquets.sh"
+    install -d -m 0755 "$(dirname "$APT_RELANCE_FILE")"
+    {
+        printf '// Écrit par Rendevo (deploy/assistant.sh, deploy/upgrade.sh) : après chaque installation de paquets, relance resco.service\n'
+        printf "// s'il utilise encore des fichiers remplacés par la mise à jour. Ne redémarre jamais le serveur.\n"
+        printf 'DPkg::Post-Invoke { "if [ -x %s ]; then %s || true; fi"; };\n' "$script" "$script"
+    } >"$APT_RELANCE_FILE"
+    chmod 0644 "$APT_RELANCE_FILE"
+    log_info "Relance automatique de l'application après les mises à jour des paquets : activée (jamais de redémarrage du serveur)."
+}
+
+# mises_a_jour_auto_actives : 0 si les correctifs de sécurité de Debian s'installent automatiquement (unattended-upgrades).
+mises_a_jour_auto_actives() { grep -qE 'Unattended-Upgrade[[:space:]]+"1"' "$APT_AUTO_UPGRADES_FILE" 2>/dev/null; }
 
 # --- Versions installées ----------------------------------------------------------
 current_release() {

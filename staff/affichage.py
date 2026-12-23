@@ -9,16 +9,22 @@ Règles à garder :
 - L'affichage d'origine reste celui de l'agenda sans réglage : sans ligne, AgendaLook donne exactement les valeurs
   d'avant (couleur de chaque professeur, tout écrit dans les cases, 8 h – 19 h, toute la semaine, vue Semaine,
   annulations masquées, hauteur normale), et la page ne charge aucune feuille de plus. Seule exception, voulue
-  (relecture de la version 0.7.0-rc2) : avec la hauteur « Normale », une semaine qui compte des rendez-vous ou des
-  créneaux de moins de 25 minutes (créneaux de 15 minutes) est dessinée en « Très grande » (AgendaLook.week_scale),
-  pour que le nom de l'élève se lise dans la case et que chaque case ait 44 px au doigt. « Grande » ou « Très
-  grande », choisies par l'agent, sont toujours gardées telles quelles. « Normale, sans agrandissement » (valeur
-  « fixe », choix du propriétaire du 1er décembre 2026) garde l'échelle normale toutes les semaines : ce n'est pas une
-  échelle de staff.agenda.SCALES, AgendaLook la dessine en « normal » (jamais SCALES["fixe"], jamais de classe
-  « agenda-scale-fixe »).
+  (relecture de la version 0.7.0-rc2, puis audit du 21 décembre 2026, constat DES-01) : avec la hauteur « Normale »,
+  une semaine qui compte des rendez-vous ou des créneaux de moins de 25 minutes (créneaux de 15 minutes) est
+  agrandie en « Très grande » SUR UN ÉCRAN TACTILE seulement (classe « agenda-scale-doigt », AgendaLook.touch_enlarged,
+  règle @media (pointer:coarse) de la feuille produite), pour que chaque case ait 44 px au doigt. À la souris,
+  la semaine reste à l'échelle normale (avant : « Très grande » partout, et un ordinateur ne montrait que 2 cases sur
+  9 à l'arrivée) ; les cases courtes y sont en version compacte, leur détail dans la bulle au
+  survol, au clic, et en entier au focus clavier.
+  « Grande » ou « Très grande », choisies par l'agent, sont toujours gardées telles quelles.
+  « Normale, sans agrandissement » (valeur « fixe », choix du propriétaire du 1er décembre 2026) garde l'échelle
+  normale toutes les semaines : ce n'est pas une échelle de staff.agenda.SCALES, AgendaLook la dessine en
+  « normal » (jamais SCALES["fixe"], jamais de classe « agenda-scale-fixe »).
 - Ces réglages ne changent QUE la présentation : jamais ce que l'agent voit ni ce qu'il peut faire (les droits restent
-  ceux de core.permissions). Une information masquée dans les cases reste dans l'info-bulle, dans le nom lu par les
-  lecteurs d'écran (aria-label : la phrase complète, `summary` des lignes de staff/display.py) et dans le détail.
+  ceux de core.permissions). Une information masquée dans les cases reste dans l'info-bulle (la phrase complète,
+  `summary` des lignes de staff/display.py), dans le nom lu par les lecteurs d'écran (le texte visible de la case puis
+  des précisions, span sr-only : `case_details` et les informations masquées ; constat ACC-02 de l'audit du
+  21 décembre 2026) et dans le détail.
 - Couleurs : jamais d'attribut « style » (CSP). La feuille du compte (/gestion/agenda/mes-couleurs.css, vue
   staff.personnaliser.agenda_display_css) ne contient que des variables CSS calculées ici à partir de couleurs
   revérifiées (#rrggbb) : fond choisi, texte lisible dessus (4,5:1 au moins), bordure visible sur le blanc (3:1),
@@ -42,7 +48,7 @@ from django.urls import reverse
 from core import teacher_colors, timeutils
 from core.models import AGENDA_OTHER_KINDS, AGENDA_STATUS_KINDS, AgendaDisplay
 from core.services import categories
-from staff.agenda import DEFAULT_END_MINUTE, DEFAULT_START_MINUTE, SCALES, has_short_cases
+from staff.agenda import DEFAULT_END_MINUTE, DEFAULT_START_MINUTE, SCALES, TOUCH_SCALE_CLASS, has_short_cases
 from staff.display import STATUS_ICONS, list_entries
 
 NBSP = "\u00a0"
@@ -54,7 +60,7 @@ STATUS_LABELS = {
     "confirmed": "À venir",
     "pending": "En attente de confirmation",
     "unrecorded": "À renseigner",
-    "attended": "Honoré",
+    "attended": "Venu",
     "absent": "Absent",
     "cancelled": "Annulé",
 }
@@ -229,16 +235,31 @@ class AgendaLook:
         return "" if scale == AgendaDisplay.Scale.NORMAL else f"agenda-scale-{scale}"
 
     def week_scale(self, rows):
-        """Hauteur des heures de la grille d'une semaine (nom de staff.agenda.SCALES), d'après ses cases `rows`.
+        """Hauteur des heures DESSINÉE pour une semaine (nom de staff.agenda.SCALES), d'après le choix de l'agent.
 
         « Grande » ou « Très grande », choisies par l'agent dans « Personnaliser mon agenda », sont gardées telles
-        quelles. Avec « Normale » (l'origine), une semaine qui compte un rendez-vous ou un créneau de moins de
-        25 minutes passe en « Très grande » : à l'échelle d'origine, un rendez-vous de 15 minutes faisait 36 px, son
-        nom d'élève était coupé sur la tablette en portrait et les cases libres faisaient 36 px au doigt. Avec
-        « Normale, sans agrandissement » (« fixe »), la semaine garde toujours l'échelle normale."""
-        if self.scale == AgendaDisplay.Scale.NORMAL and has_short_cases(rows):
-            return AgendaDisplay.Scale.XLARGE
+        quelles ; « Normale » et « Normale, sans agrandissement » (« fixe ») donnent l'échelle normale. Depuis l'audit
+        du 21 décembre 2026 (constat DES-01), une semaine de rendez-vous courts n'est plus dessinée en « Très grande »
+        partout : seulement au doigt (touch_enlarged). `rows` est gardé pour les appels existants."""
         return drawn_scale(self.scale)
+
+    def touch_enlarged(self, rows):
+        """Vrai si la grille de cette semaine s'agrandit en « Très grande » sur un écran tactile seulement.
+
+        Avec « Normale » (l'origine), une semaine qui compte un rendez-vous ou un créneau de moins de 25 minutes :
+        à l'échelle normale, une case de 15 minutes fait 36 px, trop peu au doigt (44 px). La feuille produite
+        (staff.agenda.grid_stylesheet, classe « agenda-scale-doigt ») ne l'applique que sous @media (pointer:coarse) :
+        à la souris, l'échelle reste normale et la semaine tient à l'écran. Jamais avec « Normale, sans
+        agrandissement » (« fixe »), « Grande » ou « Très grande »."""
+        return self.scale == AgendaDisplay.Scale.NORMAL and has_short_cases(rows)
+
+    def grid_scale_class(self, rows):
+        """Classe de hauteur du cadre de la grille pour une semaine : celle de l'échelle choisie, ou
+        « agenda-scale-doigt » pour une semaine de rendez-vous courts en hauteur « Normale » ; "" sinon."""
+        scale_class = self.class_of_scale(self.week_scale(rows))
+        if not scale_class and self.touch_enlarged(rows):
+            return TOUCH_SCALE_CLASS
+        return scale_class
 
     @property
     def status_legend(self):

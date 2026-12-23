@@ -142,7 +142,7 @@ class JsonTests(ExportTestCase):
         self.assertIn("rendevo-export-complet", response["Content-Disposition"])
         self.assertTrue(response["Content-Disposition"].rstrip('"').endswith(".json"))
         self.assertEqual(data["format"], "resco-export")
-        self.assertEqual(data["format_version"], 2)  # en-têtes CSV renommés en 0.7.0 (test_export_en_tetes)
+        self.assertEqual(data["format_version"], 3)  # listes ajoutées, export complet (test_export_complet)
         self.assertEqual(data["timezone"], "Europe/Paris")
         self.assertTrue(data["contains_personal_data"])
         self.assertEqual(data["exported_by"], f"{self.admin.full_name} <{self.admin.email}>")
@@ -154,7 +154,8 @@ class JsonTests(ExportTestCase):
             {"format", "format_version", "exported_at", "exported_by", "timezone", "contains_personal_data", "counts",
              "settings", "teachers", "instruments", "classes", "staff_accounts", "weekly_availabilities",
              "availability_exceptions", "bookings", "booking_events", "saved_reports", "personal_slots",
-             "agenda_categories", "calendar_feeds"},
+             "agenda_categories", "calendar_feeds", "profiles", "site_texts", "blocked_emails", "family_requests",
+             "privacy_requests"},
         )
         self.assertEqual(data["counts"]["bookings"], 12)
         self.assertEqual(len(data["bookings"]), 12)
@@ -200,7 +201,8 @@ class JsonTests(ExportTestCase):
             self.assertEqual(
                 set(account),
                 {"id", "email", "full_name", "role", "teacher_id", "all_teachers", "contacts_scope", "is_active",
-                 "auth_source", "mfa_confirmed_at", "created_at", "perimeter_teacher_ids", "extra_managed_teacher_ids"},
+                 "auth_source", "mfa_confirmed_at", "created_at", "perimeter_teacher_ids", "extra_managed_teacher_ids",
+                 "profile_id"},
             )
 
     def test_jetons_et_file_d_e_mails_non_exportes(self):
@@ -246,7 +248,8 @@ class CsvZipTests(ExportTestCase):
             {"LISEZMOI.txt", "professeurs.csv", "instruments.csv", "classes.csv", "comptes-agents.csv",
              "horaires-hebdomadaires.csv", "ouvertures-et-fermetures.csv", "rendez-vous.csv", "historique.csv",
              "rapports-enregistres.csv", "creneaux-personnels.csv", "categories-agenda.csv",
-             "abonnements-outlook.csv", "parametres.csv"},
+             "abonnements-outlook.csv", "profils-de-droits.csv", "textes-du-site.csv", "adresses-bloquees.csv",
+             "demandes-des-familles.csv", "demandes-rgpd-traitees.csv", "parametres.csv"},
         )
 
     def test_rendez_vous_csv(self):
@@ -328,7 +331,7 @@ class AgendaVersion060Tests(ExportTestCase):
         self.assertEqual(data["calendar_feeds"], [])
         self.assertEqual(data["counts"]["calendar_feeds"], 0)
         self.assertEqual(data["counts"]["agenda_categories"], 2)
-        self.assertEqual(data["format_version"], 2)
+        self.assertEqual(data["format_version"], 3)
         for secret in (self.feed.salt, self.feed.token_hash, "token_hash", "salt", "last_used"):
             self.assertNotIn(secret, text)
 
@@ -392,7 +395,8 @@ class DumpUnitTests(ExportTestCase):
         with CaptureQueriesContext(connection) as large:
             fulldump.collect()
         self.assertEqual(len(small), len(large))
-        self.assertLess(len(large), 20)
+        # Une requête par liste, plus les paramètres et les deux tables de liaison des comptes.
+        self.assertLessEqual(len(large), len(fulldump.SECTIONS) + 4)
 
 
 # Identifiant d'entrée d'annuaire reconnaissable : ni lui, ni son préfixe ne doivent sortir.
@@ -440,7 +444,8 @@ class AnnuaireTests(ExportTestCase):
         self.assertEqual(
             set(account),
             {"id", "email", "full_name", "role", "teacher_id", "all_teachers", "contacts_scope", "is_active",
-             "auth_source", "mfa_confirmed_at", "created_at", "perimeter_teacher_ids", "extra_managed_teacher_ids"},
+             "auth_source", "mfa_confirmed_at", "created_at", "perimeter_teacher_ids", "extra_managed_teacher_ids",
+             "profile_id"},
         )
 
     def test_csv_comptes_agents_avec_mode_de_connexion(self):
@@ -502,8 +507,8 @@ class ClasseEtInstrumentsTests(ExportTestCase):
         Instrument.objects.create(name="Ocarina", position=2, active=False, retired=True)
         data, _ = self.json_export()
         # Colonne ajoutée à la fin : la version ne change pas pour cela (elle est passée à 2 en 0.7.0, pour des
-        # en-têtes CSV renommés).
-        self.assertEqual(data["format_version"], 2)
+        # en-têtes CSV renommés, puis à 3 pour l'export devenu complet, constat EXP-07).
+        self.assertEqual(data["format_version"], fulldump.FORMAT_VERSION)
         self.assertIn("class_name", data["bookings"][0])
         rows = {row["name"]: row for row in data["instruments"]}
         self.assertEqual((rows["Piano"]["retired"], rows["Ocarina"]["retired"]), (False, True))

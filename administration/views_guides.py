@@ -1,17 +1,16 @@
-"""Administration : les guides d'utilisation, lisibles depuis l'application (« Que voulez-vous faire ? », groupe
-« Aide »).
+"""Administration : les guides d'utilisation dans « Que voulez-vous faire ? », groupe « Aide ».
 
-Les guides sont les fichiers docs/utilisateur/guide-*.md, livrés avec l'application (archive d'installation) : la page
-les sert tels quels, en texte, pour qu'un nouvel administrateur trouve le mode d'emploi dans l'outil lui-même, sans
-accès au serveur. Rien n'est lu en dehors de cette liste fermée.
+Depuis le chantier 20 de l'audit du 21/12/2026 (constat UTI-01), les guides se lisent en page lisible dans l'aide de
+l'espace agents (staff/aide.py, core/guides.py), ouverte à tous les agents depuis « Mon compte » → « Aide ».
+L'ancienne adresse /gestion/administration/guides/<nom> (texte brut) renvoie vers cette page : favoris et liens déjà
+transmis continuent de fonctionner. Rien n'est lu ici.
 """
 
-from django.conf import settings
-from django.http import Http404, HttpResponse
+from django.http import Http404
+from django.shortcuts import redirect
 from django.views.decorators.http import require_safe
 
-from administration.decorators import admin_access
-
+# Libellés des tâches du groupe « Aide » (administration.views_admin.task_groups), dans cet ordre.
 GUIDES = {
     "administrateur": ("guide-administrateur.md", "Lire le guide de l'administrateur"),
     "gestionnaire": ("guide-gestionnaire.md", "Lire le guide du gestionnaire"),
@@ -20,19 +19,9 @@ GUIDES = {
 }
 
 
-def guide_path(name):
-    return settings.BASE_DIR / "docs" / "utilisateur" / GUIDES[name][0]
-
-
-@admin_access(None)
 @require_safe
 def guide(request, name):
+    """Ancienne adresse : renvoie vers le guide dans l'aide (qui revérifie qui peut le lire)."""
     if name not in GUIDES:
         raise Http404
-    try:
-        content = guide_path(name).read_bytes()
-    except FileNotFoundError as exc:
-        raise Http404 from exc
-    response = HttpResponse(content, content_type="text/plain; charset=utf-8")
-    response["Content-Disposition"] = f'inline; filename="{GUIDES[name][0]}"'
-    return response
+    return redirect("staff:guide", name=name)

@@ -41,6 +41,13 @@ if RESCO_ENV not in {"production", "recette", "dev", "test"}:
 IS_PRODUCTION_LIKE = RESCO_ENV in {"production", "recette"}
 
 DEBUG = env_bool("RESCO_DEBUG", RESCO_ENV == "dev")
+# Sur un serveur, le mode de débogage afficherait aux visiteurs le détail des erreurs (réglages, requêtes SQL,
+# données des familles) : on refuse de démarrer, comme pour une clé secrète absente.
+if DEBUG and IS_PRODUCTION_LIKE:
+    raise ImproperlyConfigured(
+        "RESCO_DEBUG ne doit jamais valoir vrai en production ni en recette : retirez-le du fichier "
+        "d'environnement (ou mettez RESCO_DEBUG=false). En développement, définissez RESCO_ENV=dev."
+    )
 
 SECRET_KEY = env("RESCO_SECRET_KEY")
 if not SECRET_KEY:
@@ -50,6 +57,10 @@ if not SECRET_KEY:
             "(en développement, définissez RESCO_ENV=dev)."
         )
     SECRET_KEY = "dev-seulement-cle-non-secrete-a-ne-jamais-utiliser-en-production"
+# Anciennes clés encore acceptées pour VÉRIFIER (jamais pour signer) sessions, liens de réinitialisation et jetons
+# signés, le temps d'un changement de clé par prudence (docs/exploitation/configuration.md, RESCO_SECRET_KEY_FALLBACKS).
+# Vide par défaut. Après une FUITE, ne jamais y mettre la clé qui a fuité : elle resterait utilisable par un tiers.
+SECRET_KEY_FALLBACKS = env_list("RESCO_SECRET_KEY_FALLBACKS", "")
 
 ALLOWED_HOSTS = env_list("RESCO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1],testserver")
 
@@ -193,7 +204,21 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
     {"NAME": "accounts.validators.CharacterClassesValidator"},
+    # Listes française et de mots de passe divulgués (hors ligne), mots du site, suites de clavier, nom et adresse de
+    # l'agent contenus dans le mot de passe (constat d'audit AUT-02, accounts/validators.py).
+    {"NAME": "accounts.validators.WeakPasswordValidator"},
 ]
+# Mots interdits en plus dans les mots de passe des agents (accounts/validators.py) : noms propres au site que les
+# réglages ne contiennent pas (quartier, salle, sigle…), séparés par des virgules. Vide par défaut.
+RESCO_PASSWORD_FORBIDDEN_WORDS = env_list("RESCO_PASSWORD_FORBIDDEN_WORDS", "")
+# Adresse e-mail d'un compte d'agent changée par un tiers (constat d'audit DRO-02, accounts/services.py) :
+# - RESCO_EMAIL_CHANGE_ALERT_HOURS : pendant ce nombre d'heures après le changement, tout lien de mot de passe,
+#   d'invitation ou d'activation du téléphone envoyé à ce compte, et toute réinitialisation de sa double
+#   authentification, sont signalés aux administrateurs (journal et e-mail). 0 : pas d'alerte ;
+# - RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS : pendant ce nombre d'heures, ces envois sont refusés à tout autre qu'un
+#   administrateur (et « Mot de passe oublié » n'envoie rien). 0 (par défaut) : pas de blocage, fonctionnement inchangé.
+RESCO_EMAIL_CHANGE_ALERT_HOURS = int(env("RESCO_EMAIL_CHANGE_ALERT_HOURS", "24"))
+RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS = int(env("RESCO_LINKS_BLOCK_AFTER_EMAIL_CHANGE_HOURS", "0"))
 
 LANGUAGE_CODE = "fr-fr"
 TIME_ZONE = "Europe/Paris"
@@ -227,6 +252,14 @@ RESCO_LINK_KEY = env("RESCO_LINK_KEY", "")
 RESCO_TOTP_KEY = env("RESCO_TOTP_KEY", "")
 RESCO_TOTP_OLD_KEYS = env_list("RESCO_TOTP_OLD_KEYS", "")
 
+# Alerte « échecs de connexion inhabituels » de l'onglet « À traiter » (core/login_alerts.py, constat EXP-10) : nombre
+# d'échecs de connexion (mot de passe, code de double authentification, tous comptes confondus) sur 24 heures qui ouvre
+# l'alerte. 0 : pas d'alerte. À ajuster avec la DSI selon le nombre d'agents (docs/exploitation/configuration.md).
+try:
+    RESCO_LOGIN_ALERT_FAILURES = max(int(env("RESCO_LOGIN_ALERT_FAILURES", "20")), 0)
+except ValueError as error:
+    raise ImproperlyConfigured("RESCO_LOGIN_ALERT_FAILURES doit être un nombre entier (exemple : 20).") from error
+
 # --- Sessions et cookies -------------------------------------------------
 SESSION_COOKIE_NAME = "resco_session"
 SESSION_COOKIE_HTTPONLY = True
@@ -251,6 +284,13 @@ CSRF_FAILURE_VIEW = "core.views.csrf_failure"
 if IS_PRODUCTION_LIKE:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    # Préfixe « __Host- » (constat d'audit AUT-11, ASVS 3.4.4) : le navigateur n'accepte ces cookies que posés par ce
+    # site même, en HTTPS, sur le chemin « / » et sans attribut Domain. Un autre sous-domaine de la collectivité ne peut
+    # donc pas imposer une session ou un jeton de formulaire du même nom (HSTS ne couvre pas les sous-domaines). Les
+    # conditions sont remplies : Secure ci-dessus, chemin « / » et aucun domaine (réglages par défaut de Django). En
+    # développement et en test (HTTP), les noms restent sans préfixe, que le navigateur refuserait sans HTTPS.
+    SESSION_COOKIE_NAME = "__Host-resco_session"
+    CSRF_COOKIE_NAME = "__Host-resco_csrf"
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = env_bool("RESCO_SSL_REDIRECT", True)
     SECURE_HSTS_SECONDS = int(env("RESCO_HSTS_SECONDS", "31536000"))
@@ -274,7 +314,33 @@ EMAIL_HOST_USER = env("RESCO_SMTP_USER", "")
 EMAIL_HOST_PASSWORD = env("RESCO_SMTP_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("RESCO_SMTP_STARTTLS", EMAIL_PORT == 587)
 EMAIL_USE_SSL = env_bool("RESCO_SMTP_SSL", EMAIL_PORT == 465)
-EMAIL_TIMEOUT = 20
+# Délai d'attente de chaque commande SMTP (MET-04) : 20 s ne suffisaient pas à un relais lent, qui gardait le message
+# (et le remettait) pendant que l'application notait un échec puis le renvoyait. Un délai dépassé arrête aussi l'envoi
+# pour l'exécution en cours (notifications/services.py, _send_batch).
+EMAIL_TIMEOUT = 60
+
+# --- Alertes par e-mail (audit EXP-02 et EXP-04) -------------------------------------------------------------------
+# Adresses qui reçoivent les alertes EN PLUS des administrateurs actifs, séparées par des virgules (vide par défaut :
+# administrateurs actifs seulement). Aucune adresse n'est fixée par l'application : à donner par la DSI et le RSSI.
+# - RESCO_SECURITY_ALERT_EMAILS : événements de sécurité graves (core/security_alerts.py), mis en file d'e-mails ;
+# - RESCO_OPS_ALERT_EMAILS : tâche planifiée en échec (sauvegarde, envoi des e-mails, purge), envoyé directement par
+#   le relais SMTP ci-dessus, sans passer par la file (manage.py unit_failure_alert, unité resco-alerte@.service).
+RESCO_SECURITY_ALERT_EMAILS = env_list("RESCO_SECURITY_ALERT_EMAILS")
+RESCO_OPS_ALERT_EMAILS = env_list("RESCO_OPS_ALERT_EMAILS")
+
+
+def _env_count(name, default):
+    """Nombre entier positif ou nul lu dans resco.env ; une valeur illisible vaut la valeur par défaut (le site
+    démarre toujours)."""
+    try:
+        return max(0, int(env(name, str(default))))
+    except ValueError:
+        return default
+
+
+# Plafond d'alertes de sécurité envoyées par heure (les suivantes restent comptées dans /sante et au journal).
+RESCO_SECURITY_ALERT_MAX_PER_HOUR = _env_count("RESCO_SECURITY_ALERT_MAX_PER_HOUR", 20)
+
 if RESCO_ENV == "dev" and not env("RESCO_SMTP_HOST"):
     # En développement, les e-mails sont écrits dans var/mail au lieu d'être envoyés.
     EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
@@ -346,5 +412,9 @@ LOGGING = {
 }
 
 if RESCO_ENV == "test":
+    # Tests : la console n'affiche que les messages ERROR (racine, django.security, django.request…), pour que les
+    # échecs ressortent du résultat. Le seuil est posé sur le gestionnaire et non sur les journaux : les tests qui
+    # captent un message (assertLogs ou gestionnaire ajouté) le reçoivent toujours.
+    LOGGING["handlers"]["console"]["level"] = "ERROR"
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
     EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"

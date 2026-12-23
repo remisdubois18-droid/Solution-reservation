@@ -16,7 +16,8 @@ L'option `--skip-checks` évite de répéter chaque minute les contrôles de Dja
 resco.W101 d'un réglage d'annuaire fautif), déjà faits à l'installation et à chaque mise à jour.
 
 Enchaîne : annulation des réservations non confirmées à temps (étape 0,
-confirmation par e-mail) → envoi de la file → mise en file des rappels → mise en
+confirmation par e-mail) → liens personnels redemandés par les familles (étape 0 bis)
+→ envoi de la file → mise en file des rappels → mise en
 file des récapitulatifs → nouvel envoi (pour que les messages créés à l'instant partent
 sans attendre la minute suivante). Chaque étape est isolée : si l'une échoue,
 l'erreur est journalisée et les suivantes sont quand même exécutées. Le code de
@@ -30,7 +31,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
 
-from core.services import confirmation
+from core.services import confirmation, link_resend
 from notifications import services
 from notifications.management.base import NotificationCommand
 
@@ -57,6 +58,7 @@ class Command(NotificationCommand):
                 return
             failures = []
             self.expire_unconfirmed(failures)
+            self.resend_links(failures)
             for position, (name, label) in enumerate(STEPS, start=1):
                 try:
                     call_command(name, verbosity=self.verbosity, stdout=self.stdout, stderr=self.stderr)
@@ -89,6 +91,24 @@ class Command(NotificationCommand):
             return
         if count:
             self.say(f"Réservations non confirmées annulées : {count}.")
+
+    def resend_links(self, failures):
+        """Étape 0 bis : demandes « Recevoir de nouveau mes liens » (core/services/link_resend.py).
+
+        Faite ici, hors de la requête de la famille, pour que la page réponde la même chose, dans le même temps,
+        que l'adresse soit connue ou non. Avant l'envoi : les e-mails mis en file partent dans la même minute. Sans
+        demande en attente, une seule requête. Isolée comme les autres étapes.
+        """
+        try:
+            count = link_resend.process_requests()
+        except Exception as exc:  # même règle que les étapes suivantes
+            failures.append("0 bis. resend_links")
+            logger.error("Étape « resend_links » (renvoi des liens personnels) en échec : %s.", type(exc).__name__)
+            self.stderr.write(f"Échec de l'étape « resend_links » (renvoi des liens personnels) : {type(exc).__name__}")
+            self.reset_connection_if_broken()
+            return
+        if count:
+            self.say(f"Liens personnels renvoyés à la demande des familles : {count}.")
 
     @staticmethod
     def reset_connection_if_broken():

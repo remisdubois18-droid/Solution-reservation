@@ -10,20 +10,26 @@
     {{ form.version }}
     {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
     {% if link_active %}
-      <h2>Révoquer le lien personnel</h2>
-      <p>Après la révocation, l'ancien lien (dans l'e-mail de confirmation) ne fonctionne plus. Utilisez cette action si le lien a été transmis à une mauvaise personne.</p>
-      {% include "staff/_checkbox.html" with field=form.nouveau_lien %}
+      {% comment %} Audit UTI-02 : avant, une seule action « Révoquer », avec une case « Envoyer un nouveau lien » décochée : un agent
+         qui validait sans la cocher coupait l'accès de la famille sans rien lui envoyer. {% endcomment %}
+      <h2>Envoyer un nouveau lien ou désactiver le lien</h2>
+      <p>Dans les deux cas, l'ancien lien (dans l'e-mail de confirmation) ne fonctionne plus.</p>
+      <ul>
+        <li><strong>La famille a perdu son e-mail</strong>, ou ne le retrouve plus&nbsp;: envoyez-lui un nouveau lien.</li>
+        <li><strong>Le lien a été transmis à une mauvaise personne</strong>&nbsp;: envoyez un nouveau lien si l'adresse de la famille est la bonne, sinon désactivez le lien sans en envoyer.</li>
+      </ul>
       <div class="button-row end">
-        <a class="button secondary" href="{{ detail_url }}">Conserver le lien</a>
-        <button class="button danger" type="submit">Révoquer le lien</button>
+        <a class="button secondary" href="{{ detail_url }}">Revenir sans enregistrer</a>
+        <button class="button danger-quiet" type="submit" name="nouveau_lien" value="">Désactiver le lien sans en envoyer</button>
+        <button class="button" type="submit" name="nouveau_lien" value="on">Envoyer un nouveau lien à la famille</button>
       </div>
     {% else %}
       <h2>Envoyer un nouveau lien</h2>
-      <p>Le lien précédent a été révoqué. La famille reçoit un e-mail contenant un nouveau lien personnel.</p>
+      <p>Le lien précédent a été désactivé. La famille reçoit un e-mail contenant un nouveau lien personnel.</p>
       <input type="hidden" name="nouveau_lien" value="on">
       <div class="button-row end">
         <a class="button secondary" href="{{ detail_url }}">Retour au rendez-vous</a>
-        <button class="button" type="submit">Envoyer un nouveau lien</button>
+        <button class="button" type="submit">Envoyer un nouveau lien à la famille</button>
       </div>
     {% endif %}
   </form>

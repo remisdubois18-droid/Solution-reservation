@@ -4,6 +4,21 @@
 > complète le [guide du professeur](guide-professeur.md), dont les écrans sont les mêmes : lisez-le d'abord. Ici, les
 > différences et les tâches propres au gestionnaire.
 
+## L'essentiel en une page
+
+- **Les écrans sont ceux du professeur** (connexion, agenda, rendez-vous) : lisez d'abord le guide du professeur.
+- **Vos agendas** sont ceux que l'administrateur vous a confiés (« Tous les agendas » ou « Ces agendas seulement ») :
+  vous ne voyez et ne gérez rien en dehors.
+- **Les coordonnées des familles** sont un droit distinct : « Accès restreint » est normal si vous ne l'avez pas.
+- **Suivre l'activité** : **Agenda** (un professeur ou « Tous les professeurs ») et **Réservations** (période,
+  professeur, statut, recherche d'un élève).
+- **Prendre un rendez-vous pour une famille** : **« Nouveau rendez-vous »**, le professeur, un créneau libre, l'élève.
+- **Absence d'un professeur** : **Disponibilités** du professeur → **« Fermer une période »**, puis prévenir les
+  familles (« Absence d'un professeur : fermer et prévenir les familles »).
+- **Réservations parasites** : **Réservations → « Annulation en masse »** plutôt qu'une annulation une par une.
+- **Administration** : professeurs, comptes (ceux d'administrateur et de DPO en consultation seule), e-mails et
+  réglages. « Consultation seule » : votre profil permet de voir la page, pas de la modifier.
+
 ## Ce qui change par rapport à un professeur
 
 | | Professeur | Gestionnaire |
@@ -119,7 +134,7 @@ compté dans « Non annulés ». Pour **empêcher ces adresses de réserver à n
 
 ### Noter la présence
 
-Après le rendez-vous, ouvrez-le et choisissez **« Honoré »** ou **« Absent »**. Les rendez-vous passés non renseignés
+Après le rendez-vous, ouvrez-le et choisissez **« Venu »** ou **« Absent »**. Les rendez-vous passés non renseignés
 apparaissent avec le statut **« À renseigner »** : parcourez-les régulièrement (filtre « Statut » de la liste) pour
 garder des taux de présence fiables dans les rapports.
 
@@ -127,10 +142,11 @@ garder des taux de présence fiables dans les rapports.
 
 Ouvrez le rendez-vous, rubrique **« Lien personnel de la famille »** :
 
-- **« Révoquer le lien personnel »** : l'ancien lien (dans l'e-mail de confirmation) ne fonctionne plus. Cochez
-  l'option d'envoi pour que la famille reçoive **un nouveau lien** par e-mail.
-- Si le lien est déjà révoqué : **« Envoyer un nouveau lien »**.
-- Un lien révoqué **sans** nouvel envoi le reste : un déplacement ou une annulation ne le recrée pas. La famille est
+- **« Envoyer un nouveau lien à la famille »** (la famille a perdu son e-mail, par exemple) : en un clic, l'ancien
+  lien (dans l'e-mail de confirmation) ne fonctionne plus et la famille reçoit **un nouveau lien** par e-mail.
+- **« Désactiver le lien sans en envoyer »** (lien transmis à une mauvaise personne, adresse de la famille à
+  corriger) : l'ancien lien ne fonctionne plus et rien n'est envoyé.
+- Un lien désactivé **sans** nouvel envoi le reste : un déplacement ou une annulation ne le recrée pas. La famille est
   prévenue sans lien (l'e-mail l'invite à contacter le conservatoire) ; une réservation en attente de confirmation ne
   reçoit rien. Envoyez un nouveau lien quand la situation est réglée.
 
@@ -242,7 +258,7 @@ chaque professeur, ou une couleur par statut), couleur des autres cases, informa
 du professeur, utile en vue « Tous les professeurs », peut rester ; la case n'est pas proposée à qui ne voit qu'un
 agenda), heures et jours de la grille (avec des heures choisies, les créneaux libres et les heures fermées en dehors
 ne sont pas dessinés dans la grille mais nommés sous le titre, avec « Afficher toutes les heures » ; la vue « Liste »
-et le téléphone les montrent toujours), présentation à l'ouverture et hauteur des heures (« Normale, agrandie les
+et le téléphone les montrent toujours), présentation à l'ouverture et hauteur des heures (« Normale, agrandie au doigt les
 semaines de créneaux courts » au départ ; « Normale, sans agrandissement » pour garder la même hauteur toutes les
 semaines ; « Grande » ou « Très grande »). « Enregistrer » vous ramène à l'agenda. Ces choix
 ne valent que pour vous ; « Revenir à l'affichage d'origine… » les efface, après confirmation. La feuille imprimée
@@ -309,7 +325,7 @@ C'est la situation la plus délicate, car elle touche des familles réelles. Ava
 
    **Chacun de ces deux boutons enregistre la fermeture tout de suite** : il n'y a pas d'autre étape. « Fermer ET
    annuler… » annule aussitôt les rendez-vous et envoie les e-mails aux familles. Pour revenir en arrière avant de
-   choisir : **« Modifier la période ou le motif »**, ou **« Annuler, ne rien enregistrer »**. Si aucun rendez-vous
+   choisir : **« Modifier la période ou le motif »**, ou **« Revenir sans enregistrer »**. Si aucun rendez-vous
    n'est concerné, un seul bouton s'affiche : **« Enregistrer la fermeture »**.
 
 Si la liste a changé entre-temps (une famille a réservé ou annulé), le site vous le dit et n'enregistre rien tant que
@@ -318,6 +334,29 @@ vous n'avez pas revu la liste à jour.
 Pour retirer une fermeture (absence annulée), utilisez **« Rouvrir »** dans la partie « Fermetures » de la page
 Disponibilités (ou **« Ajouter ou modifier »** → **« Les fermetures (rouvrir) »**). Les rendez-vous déjà annulés ne
 sont pas rétablis.
+
+### Jours fériés et vacances : fermer l'établissement
+
+Si vous gérez les disponibilités de **tous** les professeurs, la partie « Fermetures » de la page Disponibilités
+propose un lien **« fermetures de l'établissement »**. Une seule saisie ferme la période pour tous les professeurs :
+
+- **« Fermer une période »** : vacances, fermeture exceptionnelle. Même formulaire et mêmes choix que pour un
+  professeur ; l'aperçu montre les rendez-vous de tous les professeurs (élève, professeur, date, heure). Sans motif,
+  l'e-mail aux familles indique « Fermeture de l'établissement ».
+- **« Fermer les jours fériés »** : les jours fériés des 12 prochains mois sont calculés par le site (Pâques,
+  Ascension et Pentecôte compris) et cochés d'office. Décochez ceux où le conservatoire reste ouvert. Le motif est
+  « Jour férié : … ».
+- **« Rouvrir pour tous »** retire la fermeture chez tous les professeurs (les fermetures saisies pour un seul
+  professeur ne sont pas touchées ; les rendez-vous déjà annulés ne sont pas rétablis).
+
+Un professeur ajouté après coup est fermé lui aussi pendant les fermetures de l'établissement en cours ou à venir : un
+message le dit à sa création. La liste signale un professeur qui n'est pas concerné (période rouverte pour lui) :
+enregistrez de nouveau la même période pour le fermer aussi ; les professeurs déjà fermés ne reçoivent pas de seconde
+fermeture.
+
+Annuler les rendez-vous en même temps demande le droit « Annulation en masse » de votre profil, et compte dans les
+mêmes limites par heure. Sans ce droit, vous pouvez fermer sans toucher aux rendez-vous existants.
+Fermer un seul professeur, depuis ses disponibilités, ne le demande pas.
 
 ## Rapports
 

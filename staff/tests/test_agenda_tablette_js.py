@@ -17,18 +17,16 @@ Ce test rend les vraies pages de l'agenda (heure figée, données fictives) pour
 semaine chargée, ouvertures et fermetures, quatre rappels à traiter), un professeur limité à son agenda et un lecteur,
 avec la liste des rappels que le script relit, puis les fait vérifier par e2e/agenda-tablette.cjs (Chromium piloté par
 Playwright, sans serveur) en tablette paysage et portrait au doigt, à l'ordinateur (souris et clavier) et au téléphone.
-Il est ignoré si Node, Playwright ou Chromium manquent (les tests Django n'en dépendent pas).
+Il est ignoré si Node, Playwright ou Chromium manquent (les tests Django n'en dépendent pas),
+sauf avec RESCO_NAVIGATEUR_REQUIS=1 qui fait alors échouer le test (core/tests/navigateur.py).
 """
 
 import datetime as dt
 import json
-import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 from unittest import mock
 
-from django.conf import settings
 from django.urls import reverse
 
 from core import timeutils
@@ -40,10 +38,10 @@ from core.models import (
     StaffUser,
     WeeklyAvailability,
 )
+from core.tests import navigateur
 from core.tests.factories import make_teacher, make_user
 from staff.tests.helpers import FAR_MONDAY, StaffTestCase, far
 
-SCRIPT = Path(settings.BASE_DIR) / "e2e" / "agenda-tablette.cjs"
 NOW = far(1, 13, 45)  # mardi de la semaine affichée, 13:45
 
 
@@ -115,11 +113,13 @@ class AgendaOnTabletInBrowserTests(StaffTestCase):
         expected = {
             # « edits » : le menu « Ajouter ou modifier » (gestionnaire en vue « Tous les professeurs », professeur sur
             # son agenda ; jamais un lecteur). « creates » : « Nouveau rendez-vous », ouvert au lecteur depuis la
-            # version 0.7.0-rc3 (créneau libre d'un agenda qu'il consulte).
+            # version 0.7.0-rc3 (créneau libre d'un agenda qu'il consulte). « adds_teacher » : « Un professeur » dans ce
+            # menu (fiches des professeurs et comptes en Modification : le gestionnaire depuis la version 1.4.0).
             "1-gestionnaire": {
                 "creates": True,
                 "chooses": True,
                 "edits": True,
+                "adds_teacher": True,
                 "order": ["Tom Girard – Guitare", "Léa Durand – Piano", "Réunion pédagogique", "Répétition de l'orchestre"],
             },
             "2-professeur": {"creates": True, "chooses": False, "edits": True},
@@ -142,22 +142,8 @@ class AgendaOnTabletInBrowserTests(StaffTestCase):
         (folder / "attendu.json").write_text(json.dumps(expected, ensure_ascii=False), encoding="utf-8")
 
     def test_agenda_utilisable_sur_tablette_au_doigt_et_au_clavier(self):
-        node = shutil.which("node")
-        if node is None or not SCRIPT.exists():
-            self.skipTest("Node ou le scénario e2e/agenda-tablette.cjs est absent")
-        probe = subprocess.run(  # noqa: S603 (Node du poste, arguments fixes)
-            [node, "-e", "require.resolve('playwright'); require.resolve('axe-core')"],
-            cwd=SCRIPT.parent, capture_output=True, timeout=60,
-        )
-        if probe.returncode != 0:
-            self.skipTest("Playwright ou axe-core n'est pas installé")
+        node = navigateur.node_for(self, "agenda-tablette.cjs", modules=("playwright", "axe-core"))
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
             self.render(folder)
-            result = subprocess.run(  # noqa: S603 (idem)
-                [node, str(SCRIPT), str(folder)], cwd=SCRIPT.parent, capture_output=True, text=True, timeout=900
-            )
-        output = result.stdout + result.stderr
-        if result.returncode == 2 and "Executable doesn't exist" in output:
-            self.skipTest("Chromium n'est pas installé pour Playwright")
-        self.assertEqual(result.returncode, 0, output)
+            navigateur.run(self, node, "agenda-tablette.cjs", folder, timeout=900)

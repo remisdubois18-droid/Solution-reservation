@@ -22,6 +22,7 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, Min
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -30,7 +31,7 @@ from django.views.decorators.http import require_http_methods
 from administration.common import confirmation_page, log, page, posted_data
 from administration.decorators import admin_access
 from administration.forms_admin import AccessibleFormMixin
-from core import access_log
+from core import access_log, permissions
 from core.models import BlockedEmail, Booking, BulkCancellation, SiteSettings, StaffUser, Teacher
 from core.services import blocklist
 from notifications.services import blocklist_removal_day
@@ -61,7 +62,8 @@ class BlockedEmailForm(AccessibleFormMixin, forms.Form):
         label="Adresse e-mail ou domaine",
         max_length=254,
         help_text="Une adresse (nom@exemple.fr\u00a0: ses variantes nom+1@exemple.fr sont bloquées aussi) "
-        "ou un domaine (exemple.fr\u00a0: ses sous-domaines sont bloqués aussi).",
+        "ou un domaine, c'est-à-dire la partie après «\u00a0@\u00a0» (exemple.fr\u00a0: ses sous-domaines sont bloqués "
+        "aussi).",
         error_messages={"required": "Indiquez l'adresse ou le domaine à bloquer."},
         widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
     )
@@ -617,10 +619,24 @@ def operation_values(operation):
     return addresses, domains, blocked
 
 
+def operation_in_perimeter(user, operation):
+    """Tous les rendez-vous de l'opération sont-ils dans le périmètre de l'agent ? Toujours vrai sans limite."""
+    if not permissions.limited_to_perimeter(user):
+        return True
+    visible = permissions.perimeter_teacher_ids(user)
+    return not (
+        Booking.objects.filter(pk__in=operation.cancelled_ids or []).exclude(teacher_id__in=visible).exists()
+    )
+
+
 @admin_access("settings_admin", write=True)
 @require_http_methods(["GET", "POST"])
 def blocklist_from_operation(request, pk):
     operation = get_object_or_404(BulkCancellation, pk=pk)
+    if not operation_in_perimeter(request.user, operation):
+        # Audit du 21/12/2026, DRO-01 : même règle que la page de résultat (staff.bulk.bulk_result), un agent limité
+        # à certains agendas ne bloque pas les adresses de rendez-vous qu'il ne voit pas.
+        raise Http404("Opération introuvable.")
     addresses, domains, blocked = operation_values(operation)
     if request.method == "GET":
         # À l'affichage, on ne propose que ce qui n'est pas déjà bloqué. À l'envoi, toutes les valeurs de

@@ -15,7 +15,7 @@ const OUT = process.env.E2E_OUT || __dirname + '/shots';
 const REPO = path.resolve(__dirname, '..');
 const DB = process.env.E2E_DB || 'resco_e2e';
 const CHROMIUM = process.env.E2E_CHROMIUM || undefined;
-const AXE = fs.readFileSync(__dirname + '/node_modules/axe-core/axe.min.js', 'utf8');
+const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 fs.mkdirSync(OUT, { recursive: true });
 
 const problems = [];

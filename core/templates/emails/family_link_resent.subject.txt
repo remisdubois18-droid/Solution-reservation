@@ -1,0 +1,1 @@
+Votre lien personnel pour le rendez-vous du {{ day_label }}

@@ -39,8 +39,8 @@ COMMON_DEFINITION = (
 STATUS_DEFINITION = (
     "«\u00a0À venir\u00a0»\u00a0: rendez-vous futur confirmé. "
     "«\u00a0À renseigner\u00a0»\u00a0: rendez-vous commencé dont la présence n'a pas encore été saisie. "
-    "Le taux de présence est le nombre de rendez-vous honorés divisé par la somme des honorés et des absents\u00a0; "
-    "les rendez-vous à venir ou à renseigner n'y entrent pas."
+    "Le taux de présence est le nombre de rendez-vous où l'élève est venu, divisé par la somme des venus et des "
+    "absents\u00a0; les rendez-vous à venir ou à renseigner n'y entrent pas."
 )
 
 
@@ -76,7 +76,7 @@ def _count_columns(first_label, first_kind=TEXT):
         Column("total", "Rendez-vous", INT, bar=True),
         Column("upcoming", "À venir"),
         Column("unrecorded", "À renseigner"),
-        Column("attended", "Honorés"),
+        Column("attended", "Venus"),
         Column("absent", "Absents"),
         Column("hours", "Durée totale (h)", HOURS),
         Column("rate", "Taux de présence", PERCENT),
@@ -112,10 +112,13 @@ def _rate_text(counts):
     return _percent_text(percent(counts["attended"], counts["attended"] + counts["absent"]))
 
 
-def _scope_note(filters):
+def _scope_note(ctx, *, by_day_or_week=False, all_statuses=False):
+    filters = ctx.filters
     if not filters.teacher_ids:
         return ["Aucun professeur ne fait partie de vos agendas\u00a0: aucun chiffre n'est disponible."]
-    return []
+    return queries.anonymized_notes(
+        filters, ctx.now, by_day_or_week=by_day_or_week, all_statuses=all_statuses
+    )
 
 
 def _aggregate(ctx, dimension_keys):
@@ -144,7 +147,7 @@ def report_period(ctx):
         rows.append({**counts, "label": label})
     name = GROUPING_NAMES[grouping]
     table = _count_table(f"Rendez-vous par {name}", name.capitalize(), rows, DAY if grouping == "day" else TEXT)
-    notes = _scope_note(ctx.filters)
+    notes = _scope_note(ctx, by_day_or_week=grouping in ("day", "week"))
     first = ctx.filters.first_day
     if (grouping == "week" and first.weekday() != 0) or (grouping == "month" and first.day != 1):
         notes.append("La première période est partielle\u00a0: seuls les jours de la période choisie sont comptés.")
@@ -161,7 +164,7 @@ def report_teachers(ctx):
             continue
         rows.append({**(counts or _zero_counts()), "label": teacher.display_name})
     table = _count_table("Rendez-vous par professeur", "Professeur", rows)
-    return ReportResult(tables=[table], notes=_scope_note(ctx.filters))
+    return ReportResult(tables=[table], notes=_scope_note(ctx))
 
 
 def _report_by_text(ctx, key, first_label, caption):
@@ -171,7 +174,7 @@ def _report_by_text(ctx, key, first_label, caption):
         rows.append({**row, "label": label})
     # Les plus fréquents d'abord ; à égalité, ordre alphabétique.
     rows.sort(key=lambda row: (-row["total"], dimensions.collation_key(row["label"])))
-    return ReportResult(tables=[_count_table(caption, first_label, rows)], notes=_scope_note(ctx.filters))
+    return ReportResult(tables=[_count_table(caption, first_label, rows)], notes=_scope_note(ctx))
 
 
 def report_instruments(ctx):
@@ -179,7 +182,7 @@ def report_instruments(ctx):
 
 
 def report_attendance(ctx):
-    """Honorés, absents, à renseigner, par professeur."""
+    """Venus, absents, à renseigner, par professeur."""
     rows_by_teacher = {row["keys"][0]: row for row in _aggregate(ctx, ["teacher"])}
     total = queries.sum_rows(rows_by_teacher.values())
 
@@ -200,7 +203,7 @@ def report_attendance(ctx):
     columns = [
         Column("label", "Professeur", TEXT),
         Column("unrecorded", "À renseigner"),
-        Column("attended", "Honorés"),
+        Column("attended", "Venus"),
         Column("absent", "Absents"),
         Column("rate", "Taux de présence", PERCENT, bar=True),
     ]
@@ -213,12 +216,12 @@ def report_attendance(ctx):
     }
     table = Table("Présence par professeur", columns, rows, total_row, bar_max=100)
     kpis = [
-        Kpi("Taux de présence", _rate_text(total), "Honorés ÷ (honorés + absents)", featured=True),
-        Kpi("Honorés", format_int(total["attended"]), "Présence constatée", "green-text"),
+        Kpi("Taux de présence", _rate_text(total), "Venus ÷ (venus + absents)", featured=True),
+        Kpi("Venus", format_int(total["attended"]), "Présence constatée", "green-text"),
         Kpi("Absents", format_int(total["absent"]), "Absence constatée", "red-text"),
         Kpi("À renseigner", format_int(total["unrecorded"]), "Passés sans présence saisie"),
     ]
-    return ReportResult(kpis=kpis, tables=[table], notes=_scope_note(ctx.filters))
+    return ReportResult(kpis=kpis, tables=[table], notes=_scope_note(ctx))
 
 
 def report_cancellations(ctx):
@@ -264,7 +267,7 @@ def report_cancellations(ctx):
         Kpi("Annulés par la famille", format_int(total_row["by_family"]), "Depuis le lien personnel"),
         Kpi("Annulés par un agent", format_int(total_row["by_staff"]), "Depuis l'espace agents"),
     ]
-    return ReportResult(kpis=kpis, tables=[table], notes=_scope_note(ctx.filters))
+    return ReportResult(kpis=kpis, tables=[table], notes=_scope_note(ctx, all_statuses=True))
 
 
 def report_occupancy(ctx):
@@ -325,7 +328,7 @@ def report_occupancy(ctx):
         Kpi("Rendez-vous pris", format_int(booked), "Hors annulés"),
         Kpi("Créneaux proposés", format_int(offered), "Libres + pris, selon les horaires"),
     ]
-    return ReportResult(kpis=kpis, tables=[summary_table, detail_table], export_index=1, notes=_scope_note(ctx.filters))
+    return ReportResult(kpis=kpis, tables=[summary_table, detail_table], export_index=1, notes=_scope_note(ctx))
 
 
 # ---------------------------------------------------------------------------
@@ -359,7 +362,7 @@ STANDARD_REPORTS = [
     StandardReport(
         "presence",
         "Présence",
-        "Rendez-vous honorés, absences et présences restant à renseigner.",
+        "Élèves venus, absences et présences restant à renseigner.",
         (COMMON_DEFINITION, STATUS_DEFINITION),
         report_attendance,
     ),
@@ -417,9 +420,9 @@ def overview(filters, now):
     cancelled = queries.filtered_bookings(filters, now, all_statuses=True).filter(status="cancelled").count()
     return [
         Kpi("Rendez-vous", format_int(counts["total"]), "Hors annulés", featured=True),
-        Kpi("Honorés", format_int(counts["attended"]), "Présence constatée", "green-text"),
+        Kpi("Venus", format_int(counts["attended"]), "Présence constatée", "green-text"),
         Kpi("Absents", format_int(counts["absent"]), "Absence constatée", "red-text"),
         Kpi("Annulés", format_int(cancelled), "Rendez-vous annulés"),
         Kpi("À renseigner", format_int(counts["unrecorded"]), "Passés sans présence saisie"),
-        Kpi("Taux de présence", _rate_text(counts), "Honorés ÷ (honorés + absents)"),
+        Kpi("Taux de présence", _rate_text(counts), "Venus ÷ (venus + absents)"),
     ]

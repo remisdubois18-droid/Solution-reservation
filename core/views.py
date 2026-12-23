@@ -2,6 +2,7 @@
 
 import datetime as dt
 import time
+from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import DisallowedHost
@@ -13,9 +14,17 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_safe
 
-from core import antirobot, retention, security, teacher_colors
+from core import antirobot, retention, security, security_alerts, teacher_colors
 from core import third_party as third_party_list
-from core.models import OutboundEmail, SecurityEvent
+from core.models import OutboundEmail, SecurityEvent, StaffUser
+
+# Fichier posé par Debian quand une mise à jour demande un redémarrage du SERVEUR (noyau, bibliothèque C…). /sante le
+# signale à la supervision (SRV-12), sans changer « status » : rien n'est jamais redémarré automatiquement, la DSI le
+# planifie. Lisible par le service malgré son bac à sable (ProtectSystem=strict : lecture seule).
+REBOOT_REQUIRED_FILE = Path("/run/reboot-required")
+# Adresses différentes refusées en 24 heures à partir desquelles /sante passe à « degraded » : ce n'est plus une faute
+# de frappe isolée, plutôt un relais qui refuse à tort ou une vague de réservations avec de fausses adresses.
+MANY_REFUSED_ADDRESSES = 5
 
 
 @never_cache
@@ -23,6 +32,7 @@ from core.models import OutboundEmail, SecurityEvent
 def health(request):
     """Contrôle de santé pour la supervision : base de données et file d'e-mails.
 
+    Ajoute le nombre d'alertes de sécurité des 15 dernières minutes (security_alerts_15min), à titre d'information.
     Si la connexion par l'annuaire LDAP est activée, ajoute le nombre d'incidents d'annuaire des
     15 dernières minutes, à titre d'information (aucune connexion à l'annuaire n'est ouverte ici).
     """
@@ -39,14 +49,37 @@ def health(request):
         status=OutboundEmail.Status.PENDING,
         next_attempt_at__lt=timezone.now() - dt.timedelta(minutes=15),
     ).count()
-    failed = OutboundEmail.objects.filter(
-        status=OutboundEmail.Status.FAILED,
-        created_at__gt=timezone.now() - dt.timedelta(days=1),
-    ).count()
+    all_failed = OutboundEmail.objects.filter(
+        status=OutboundEmail.Status.FAILED, created_at__gt=timezone.now() - dt.timedelta(days=1)
+    )
+    # Adresse de destinataire refusée définitivement (faute de frappe d'une famille) : le message est abandonné avant
+    # le nombre maximal d'essais (notifications.services._record_failure). L'envoi fonctionne : information seulement,
+    # sauf si beaucoup d'adresses différentes sont refusées.
+    refused = all_failed.filter(attempts__lt=OutboundEmail.MAX_ATTEMPTS)
+    refused_addresses = refused.values("to_address").distinct().count()
+    failed = all_failed.filter(attempts__gte=OutboundEmail.MAX_ATTEMPTS).count()
     checks["mail_queue_late"] = late
     checks["mail_failed_24h"] = failed
-    if late or failed:
+    checks["mail_refused_24h"] = refused_addresses
+    if late or failed or refused_addresses >= MANY_REFUSED_ADDRESSES:
         healthy = False
+    # Alertes de sécurité des 15 dernières minutes (core/security_alerts.py), envoyées ou plafonnées. Information pour
+    # la supervision de la DSI : ne change pas « status » (le site fonctionne).
+    checks["security_alerts_15min"] = security_alerts.recent_count(15)
+    # Adresses IP qui ont atteint la limite des échecs de connexion ou de code (accounts/ip_limits.py, constat d'audit
+    # AUT-03) dans les 15 dernières minutes : information, sans changer « status » (le site fonctionne ; c'est peut-être
+    # une attaque, ou un relais mal déclaré qui fait paraître tous les visiteurs venir de la même adresse).
+    checks["ip_limit_reached_15min"] = (
+        SecurityEvent.objects.filter(kind="ip_limit_reached", at__gte=timezone.now() - dt.timedelta(minutes=15))
+        .values("ip")
+        .distinct()
+        .count()
+    )
+    # Comptes préparés sur le serveur (createadmin, resetmfa --mot-de-passe-suffit) pour lesquels le mot de passe seul
+    # suffit encore à enregistrer un téléphone (constat d'audit AUT-10) : information, sans changer « status ».
+    checks["password_only_enrollment_open"] = StaffUser.objects.filter(
+        is_active=True, auth_source=StaffUser.AuthSource.LOCAL, password_enrollment_until__gt=timezone.now()
+    ).count()
     if settings.RESCO_LDAP_URI:
         # Ne change PAS « status » : une panne de l'annuaire ne doit pas déclencher l'alerte « site en panne »
         # (les comptes locaux et le site public fonctionnent toujours). Clé absente si la fonction est désactivée.
@@ -63,6 +96,10 @@ def health(request):
         expires = _oidc_secret_days_left(settings.RESCO_OIDC_SECRET_EXPIRES)
         if expires is not None:
             checks["oidc_secret_days_left"] = expires
+    # Information seulement (clé absente quand aucun redémarrage n'est demandé) : les correctifs concernés n'agissent
+    # qu'après le redémarrage du serveur, que la DSI planifie.
+    if REBOOT_REQUIRED_FILE.exists():
+        checks["reboot_required"] = True
     return JsonResponse({"status": "ok" if healthy else "degraded", "checks": checks}, status=200)
 
 

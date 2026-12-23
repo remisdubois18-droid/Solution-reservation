@@ -214,6 +214,77 @@
 .agenda-event.is-cancelled .event-status {
   text-decoration:none;
 }
+/* Hauteur des cases : la durée donne une hauteur MINIMALE ; si le texte
+   ne tient pas (texte agrandi à 200 %, nom long, catégorie), la case s'allonge au lieu de rogner son texte. La case qui
+   suit (plus loin dans la page) passe par-dessus ; survolée ou avec le focus, une case passe devant les autres. Le nom
+   de l'élève (ou le titre d'un créneau personnel) passe à la ligne : plus de points de suspension sur le nom. */
+.agenda-grid-body .agenda-event:not(.compact-event) {
+  height:auto;
+  padding-block:1px; /* quatre lignes de texte tiennent alors dans les 72 px d'un rendez-vous de 30 minutes */
+  min-height:calc((var(--ag-dh,0) * 60 + var(--ag-dm,0)) * var(--ag-ppm,.15rem));
+}
+.agenda-grid-body .agenda-event > strong {
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-overflow:clip;
+}
+/* Case courte à l'échelle normale (moins de 25 minutes, 36 px pour 15 minutes) : version compacte
+   sur deux lignes, l'heure et le statut puis le nom, dans la hauteur de la durée. Son détail complet : dans l'info-bulle au
+   survol, au clic (fenêtre du détail) et au focus clavier (la case s'agrandit alors par-dessus ses voisines ; pas au
+   survol, pour ne pas couvrir la case suivante sous la souris). */
+.agenda-grid-body .agenda-event.compact-event {
+  padding:1px 6px;
+  line-height:1.15;
+}
+.agenda-grid-body .agenda-event.compact-event > strong {
+  white-space:nowrap;
+}
+/* Première ligne de la case compacte : l'heure et le statut sur une seule ligne, sinon le nom sortait de la case dans
+   une colonne étroite (fenêtre de 900 px). */
+.agenda-grid-body .agenda-event.compact-event > span.event-head:not(.sr-only) {
+  flex-wrap:nowrap;
+  overflow:hidden;
+}
+/* Lignes suivantes (instrument, professeur, catégorie) : hors de la hauteur de la case, rendues transparentes pour
+   qu'un bout de ligne ne dépasse pas ; elles restent dans le nom lu et paraissent au focus. */
+.agenda-grid-body .agenda-event.compact-event > :not(.event-head):not(strong):not(.sr-only) {
+  opacity:0;
+}
+.agenda-grid-body .agenda-event.compact-event:focus-visible > :not(.event-head):not(strong):not(.sr-only) {
+  opacity:1;
+}
+.agenda-grid-body .agenda-event.compact-event:focus-visible {
+  height:auto;
+  min-height:calc((var(--ag-dh,0) * 60 + var(--ag-dm,0)) * var(--ag-ppm,.15rem));
+  z-index:6;
+}
+.agenda-grid-body .agenda-event.compact-event:focus-visible > strong {
+  white-space:normal;
+}
+.agenda-grid-body .agenda-event.compact-event:focus-visible > span.event-head:not(.sr-only) {
+  flex-wrap:wrap;
+  overflow:visible;
+}
+/* Au doigt, la semaine de rendez-vous courts est agrandie (classe agenda-scale-doigt, feuille agenda-grille.css) : les
+   cases courtes y ont la hauteur d'une case ordinaire (60 px pour 15 minutes) et retrouvent sa présentation. */
+@media (pointer:coarse) {
+  .agenda-scale-doigt .agenda-grid-body .agenda-event.compact-event {
+    height:auto;
+    min-height:calc((var(--ag-dh,0) * 60 + var(--ag-dm,0)) * var(--ag-ppm,.15rem));
+    padding:3px 6px;
+    line-height:1.25;
+  }
+  .agenda-scale-doigt .agenda-grid-body .agenda-event.compact-event > strong {
+    white-space:normal;
+  }
+  .agenda-scale-doigt .agenda-grid-body .agenda-event.compact-event > span.event-head:not(.sr-only) {
+    flex-wrap:wrap;
+    overflow:visible;
+  }
+  .agenda-scale-doigt .agenda-grid-body .agenda-event.compact-event > :not(.event-head):not(strong):not(.sr-only) {
+    opacity:1;
+  }
+}
 .agenda-event:focus-visible,
 .agenda-list-event:focus-visible {
   outline:3px solid var(--focus);
@@ -609,7 +680,7 @@
 }
 /* Pas de soulignement (règle commune des liens d'une liste) : une entrée de menu se reconnaît à son icône, à sa place
    dans le menu et, sans script, à sa bordure ; son nom se souligne au survol. */
-.agenda-toolbar .agenda-edit-entries li a.agenda-edit-link {
+.agenda-actions .agenda-edit-entries li a.agenda-edit-link {
   text-decoration:none;
 }
 .agenda-edit-link:hover {
@@ -790,7 +861,7 @@
   background:linear-gradient(to left,#28202b33,#28202b00);
 }
 .agenda-surface.more-left::before {
-  left:54px;
+  left:3.375rem; /* largeur de la colonne des heures */
   background:linear-gradient(to right,#28202b33,#28202b00);
 }
 .agenda-side-days {
@@ -1670,4 +1741,313 @@ a.agenda-event.agenda-free-slot:hover {
 }
 .repeat-fields {
   margin-top:12px;
+}
+/* Ordinateur (souris) : moins de hauteur avant la grille, pour qu'elle montre plus d'heures sur un écran
+   de 900 px. Les boutons de la ligne du nombre de rendez-vous et « Ajouter » sous le nom de chaque jour font
+   32 px de haut à la souris (24 px au moins, WCAG 2.5.8) ; au doigt, ils gardent 44 px. Marges resserrées. */
+@media (hover:hover) and (pointer:fine) {
+  .agenda-page .page.internal-page {
+    padding-top:12px;
+  }
+  .agenda-page .internal-heading {
+    margin-bottom:10px;
+  }
+  .agenda-page .agenda-toolbar {
+    padding-top:10px;
+    padding-bottom:10px;
+    margin-bottom:8px;
+  }
+  .agenda-page .agenda-options {
+    margin-top:8px;
+  }
+  .agenda-page .agenda-caption {
+    min-height:32px;
+    margin-bottom:6px;
+  }
+  .internal-page .agenda-caption .agenda-more-below {
+    min-height:32px;
+    padding-top:4px;
+    padding-bottom:4px;
+  }
+  .agenda-scroll .agenda-day-heading {
+    padding:5px 4px;
+  }
+  .agenda-day-heading .agenda-day-tools {
+    margin-top:2px;
+  }
+  .agenda-day-add {
+    min-height:32px;
+  }
+  .agenda-day-more {
+    margin-top:3px;
+  }
+}
+/* --- Tailles de texte de l'espace agents ----------------------------------------------------------------------
+   Texte courant et tableaux : 15 px (0,9375 rem) ; boutons, onglets et menus : 14 px au moins (0,875 rem) ;
+   12 à 13 px seulement pour le secondaire (aides, mentions, compteurs, étiquettes de statut, légende). Les pages
+   publiques des familles ne chargent pas cette feuille. */
+.internal-page table,
+.internal-page .cell-primary {
+  font-size:.9375rem;
+}
+.internal-page th {
+  font-size:.875rem;
+}
+.internal-page .button,
+.internal-page .button.small-button,
+.internal-page .text-button,
+.internal-page .side-nav a,
+.internal-page .side-nav button,
+.internal-page .admin-tabs button,
+.internal-page .admin-tabs a,
+.internal-page .agenda-day-add,
+.internal-page .agenda-list-cue {
+  font-size:.875rem;
+}
+.internal-page input,
+.internal-page select,
+.internal-page textarea,
+.internal-page .checkbox-row,
+.internal-page .agenda-check {
+  font-size:.9375rem;
+}
+.internal-page .field label,
+.internal-page .field-label,
+.internal-page .filter-bar label {
+  font-size:.875rem;
+}
+.internal-page .page-heading p,
+.internal-page .summary-list > div,
+.internal-page .modal-booking-meta,
+.internal-page .audit-action,
+.internal-page .empty-state p,
+.internal-page .dialog-body > p,
+.internal-page .explainer,
+.internal-page .rule-description p,
+.internal-page .view-title p,
+.internal-page .inline-error,
+.internal-page .inline-notice,
+.internal-page .inline-warning,
+.internal-page .reference,
+.internal-page .errorlist {
+  font-size:.9375rem;
+}
+.internal-page .role-badge,
+.internal-page .stat-label,
+.internal-page .stat-context {
+  font-size:.8125rem;
+}
+/* Agenda : cases à 13 px (le nom de l'élève à 14 px), en-têtes des jours et heures à 13 px, vue Liste à 14 et 15 px. */
+.agenda-event,
+.agenda-event .event-category {
+  font-size:.8125rem;
+}
+.agenda-event > strong {
+  font-size:.875rem;
+}
+.agenda-day-heading,
+.agenda-day-heading small,
+.agenda-corner,
+.agenda-hours > span,
+.agenda-list-time small {
+  font-size:.8125rem;
+}
+.agenda-day-heading strong {
+  font-size:.9375rem;
+}
+.agenda-list-description,
+.agenda-list-event .event-category {
+  font-size:.875rem;
+}
+.agenda-list-description strong {
+  font-size:.9375rem;
+}
+/* En-tête de l'espace agents (« Réserver », nom de l'agent, « Mon compte », « Se déconnecter ») : 14 px sur un écran
+   assez large ; sur téléphone, l'en-tête garde ses tailles (sinon il passe sur trois lignes). */
+@media (min-width:801px) {
+  .header-nav:has(.account-menu) {
+    font-size:.875rem;
+  }
+}
+/* Texte agrandi (200 %) : la colonne du menu de gauche s'élargit avec le texte au lieu de rogner « Disponibilités » ou
+   « Administration » (192 px à la taille d'origine, comme avant). */
+@media (min-width:1051px) {
+  .internal-page .management-layout {
+    grid-template-columns:fit-content(12rem) minmax(0,1fr);
+  }
+}
+/* Tablette en portrait, fenêtre étroite : avec les boutons à 14 px, la barre de l'agenda garde deux lignes de
+   commandes grâce à des marges intérieures plus courtes. */
+@media (max-width:1000px) {
+  .agenda-toolbar {
+    padding-left:8px;
+    padding-right:8px;
+  }
+  .agenda-toolbar-top {
+    gap:8px 6px;
+  }
+  .agenda-toolbar .button,
+  .agenda-toolbar .agenda-menu-toggle {
+    padding-left:8px;
+    padding-right:8px;
+  }
+  .agenda-toolbar .agenda-actions,
+  .agenda-toolbar .agenda-week-nav {
+    gap:6px;
+  }
+}
+/* Aide intégrée : un guide d'utilisation en page lisible.
+   Texte à 1 rem au moins, lignes de 75 caractères environ, liens du sommaire et des guides de 44 px de haut. */
+.guide-switch ul {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:0 0 18px;
+  padding:0;
+  list-style:none;
+}
+.guide-switch a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  padding:8px 14px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--white);
+  color:var(--plum-dark);
+  font-size:1rem;
+  text-decoration:none;
+}
+.guide-switch a[aria-current="page"] {
+  border-color:var(--plum);
+  background:var(--plum-wash);
+  font-weight:600;
+}
+.guide-switch a:hover,.guide-switch a:focus-visible {
+  text-decoration:underline;
+}
+.guide-own {
+  margin-left:4px;
+  color:var(--muted);
+  font-weight:400;
+}
+.guide-essential {
+  max-width:760px;
+  margin:0 0 22px;
+  padding:16px 20px;
+  background:var(--plum-wash);
+  border:1px solid #dccbd7;
+  border-left:5px solid var(--plum);
+  border-radius:var(--radius);
+  font-size:1rem;
+}
+.guide-essential h2 {
+  margin:0 0 8px;
+  font-size:1.25rem;
+}
+.guide-essential ul,.guide-essential ol {
+  margin:0;
+  padding-left:1.25rem;
+}
+.guide-essential li + li {
+  margin-top:6px;
+}
+.guide-toc {
+  max-width:760px;
+  margin:0 0 26px;
+  padding:14px 20px;
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  background:var(--white);
+}
+.guide-toc h2 {
+  margin:0 0 6px;
+  font-size:1.25rem;
+}
+.guide-toc ul {
+  margin:0;
+  padding-left:0;
+  list-style:none;
+}
+.guide-toc ul ul {
+  padding-left:1.25rem;
+}
+.guide-toc a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  color:var(--plum-dark);
+  font-size:1rem;
+}
+.guide-body {
+  font-size:1rem;
+  line-height:1.6;
+}
+.guide-body h2,.guide-body h3,.guide-body h4 {
+  /* Un lien du sommaire n'amène pas le titre sous le bord de la fenêtre. */
+  scroll-margin-top:16px;
+}
+.guide-body h3 {
+  margin-top:1.25rem;
+}
+.guide-intro {
+  font-size:1rem;
+}
+.guide-intro blockquote,.guide-body blockquote {
+  margin:0 0 16px;
+  padding:10px 16px;
+  border-left:4px solid var(--line);
+  color:var(--ink);
+  background:var(--white);
+}
+.guide-body code {
+  overflow-wrap:anywhere;
+}
+.guide-body pre {
+  overflow-x:auto;
+  padding:10px 12px;
+  border-radius:8px;
+  background:var(--white);
+  border:1px solid var(--line);
+}
+.guide-table:focus-visible {
+  outline:3px solid var(--focus);
+  outline-offset:2px;
+}
+.guide-table {
+  max-width:100%;
+  margin:0 0 16px;
+}
+.guide-table table {
+  font-size:1rem;
+}
+.guide-table th,.guide-table td {
+  vertical-align:top;
+}
+@media print {
+  .guide-switch,.guide-toc {
+    display:none;
+  }
+}
+
+/* Fiche d'un rendez-vous : sur un écran de 1440 px, chaque valeur était à 1 000 px de son libellé. La
+   liste garde au plus 40 rem (640 px) ; les actions sont sous le titre. */
+.summary-list.booking-summary,
+.button-row.booking-summary {
+  max-width:40rem;
+}
+.detail-actions.detail-actions-top {
+  margin-top:8px;
+}
+/* Boutons d'action de l'agenda déplacés sous la liste des jours sur téléphone. */
+.agenda-actions-slot:empty {
+  display:none;
+}
+.agenda-actions-slot {
+  padding:12px 0 18px;
+}
+.agenda-actions-slot .agenda-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
 }

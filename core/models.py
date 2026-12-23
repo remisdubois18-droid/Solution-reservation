@@ -100,7 +100,7 @@ class Teacher(models.Model):
     default_duration = models.PositiveSmallIntegerField(
         "durée habituelle d'un rendez-vous (minutes)",
         default=30,
-        validators=[MinValueValidator(5), MaxValueValidator(240)],
+        validators=[MinValueValidator(SLOT_DURATION_MIN), MaxValueValidator(SLOT_DURATION_MAX)],
     )
     color = models.CharField(
         "couleur",
@@ -120,6 +120,15 @@ class Teacher(models.Model):
 
     class Meta:
         ordering = ["position", "display_name"]
+        # Règles vérifiées aussi par la base (MET-05) : une durée nulle faisait tourner sans fin le calcul des
+        # créneaux. Données existantes vérifiées par la migration 0045_controles_en_base.
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(default_duration__gte=SLOT_DURATION_MIN, default_duration__lte=SLOT_DURATION_MAX),
+                name="teacher_default_duration_bounds",
+            ),
+            models.CheckConstraint(condition=Q(digest_hour__lte=23), name="teacher_digest_hour_valid"),
+        ]
         verbose_name = "professeur"
 
     def __str__(self):
@@ -217,6 +226,13 @@ class Profile(models.Model):
     )
     reports = models.CharField("statistiques", max_length=8, choices=Level.choices, default=Level.READ)
     bulk_cancel = models.BooleanField("annuler plusieurs rendez-vous en une fois", default=False)
+    # Constat d'audit DRO-03 : saisir un rendez-vous sur un créneau libre (staff.actions.booking_create). Cochée par
+    # défaut, comme le comportement d'avant (tout agent qui consulte un agenda pouvait y saisir un rendez-vous) ;
+    # décochée, le profil ne fait que consulter (accueil, contrôle interne, remplaçant). Forcée par normalize : vraie en
+    # Modification, fausse sans accès aux rendez-vous ; seul un profil en Lecture la choisit.
+    can_book = models.BooleanField(
+        "saisir un rendez-vous sur un créneau libre", default=True, db_default=True
+    )
     agendas = models.CharField(
         "agendas qu'il modifie", max_length=8, choices=Agendas.choices, default=Agendas.SEEN
     )
@@ -266,6 +282,7 @@ class Profile(models.Model):
         if self.is_admin:
             self.bookings = self.availability = self.reports = self.Level.WRITE
             self.bulk_cancel = True
+            self.can_book = True
             self.agendas = self.Agendas.SEEN
             for field in ADMIN_ELEMENTS:
                 setattr(self, field, self.Level.WRITE)
@@ -278,6 +295,10 @@ class Profile(models.Model):
                 self.availability = self.Level.READ  # qui voit l'agenda voit ses créneaux : Lecture au minimum
             if self.bookings != self.Level.WRITE:
                 self.bulk_cancel = False  # annuler en masse, c'est modifier des rendez-vous
+            if self.bookings == self.Level.WRITE:
+                self.can_book = True  # qui modifie les rendez-vous en saisit
+            elif self.bookings == self.Level.NONE:
+                self.can_book = False  # sans accès aux rendez-vous, aucune saisie
 
     @property
     def derived_role(self):
@@ -357,7 +378,9 @@ class Profile(models.Model):
 ADMIN_ELEMENTS = ("teachers_admin", "accounts_admin", "settings_admin", "privacy_admin")
 
 # Réglages de droits d'un profil (hors nom, description et coordonnées).
-PROFILE_RIGHTS = ("is_admin", "bookings", "availability", "reports", "bulk_cancel", "agendas", *ADMIN_ELEMENTS)
+PROFILE_RIGHTS = (
+    "is_admin", "bookings", "availability", "reports", "bulk_cancel", "can_book", "agendas", *ADMIN_ELEMENTS
+)
 
 # Les profils de départ. Version 1.2.0 : exactement les droits des quatre rôles des versions 1.1.0 et antérieures
 # (administration/roles.py de la version 1.1.0). Version 1.4.0 (choix du propriétaire, 18/12/2026) : cinq profils,
@@ -379,6 +402,7 @@ DEFAULT_PROFILES = {
         "availability": "write",
         "reports": "write",
         "bulk_cancel": True,
+        "can_book": True,
         "agendas": "seen",
         "teachers_admin": "write",
         "accounts_admin": "write",
@@ -397,6 +421,7 @@ DEFAULT_PROFILES = {
         "availability": "write",
         "reports": "write",
         "bulk_cancel": True,
+        "can_book": True,
         "agendas": "seen",
         "teachers_admin": "write",
         "accounts_admin": "write",
@@ -412,6 +437,7 @@ DEFAULT_PROFILES = {
         "availability": "write",
         "reports": "read",
         "bulk_cancel": False,
+        "can_book": True,
         "agendas": "own",
         "teachers_admin": "none",
         "accounts_admin": "none",
@@ -427,6 +453,7 @@ DEFAULT_PROFILES = {
         "availability": "read",
         "reports": "read",
         "bulk_cancel": False,
+        "can_book": True,  # constat d'audit DRO-03 : cochée pour garder le fonctionnement d'avant
         "agendas": "seen",
         "teachers_admin": "read",
         "accounts_admin": "none",
@@ -453,6 +480,7 @@ DPO_PROFILE = {
     "availability": "none",
     "reports": "none",
     "bulk_cancel": False,
+    "can_book": False,
     "agendas": "seen",
     "teachers_admin": "none",
     "accounts_admin": "none",
@@ -766,6 +794,7 @@ class WeeklyAvailability(models.Model):
         ordering = ["teacher", "weekday", "start_time"]
         constraints = [
             models.CheckConstraint(condition=Q(end_time__gt=F("start_time")), name="weekly_end_after_start"),
+            models.CheckConstraint(condition=Q(weekday__lte=6), name="weekly_weekday_valid"),
             slot_duration_constraint("weekly"),
         ]
         verbose_name = "horaire habituel"
@@ -817,6 +846,11 @@ class AvailabilityException(models.Model):
     # Créneaux ponctuels ou prioritaires : durée d'un rendez-vous ; vide : durée habituelle du professeur. Sans objet
     # pour une fermeture (toujours vide).
     duration = slot_duration_field()
+    # Fermeture de l'établissement (MET-02) : même valeur sur les fermetures de tous les professeurs créées ensemble
+    # pour une même période (administration/views_school_closure.py) ; vide pour une fermeture d'un seul professeur.
+    # Chaque fermeture reste une ligne ordinaire du professeur : le calcul des créneaux n'en tient pas compte.
+    school_closure = models.UUIDField("fermeture de l'établissement", null=True, blank=True, editable=False,
+                                      db_index=True)
 
     class Meta:
         ordering = ["starts_at"]
@@ -900,7 +934,7 @@ def new_reference():
 class Booking(models.Model):
     class Status(models.TextChoices):
         CONFIRMED = "confirmed", "À venir"
-        ATTENDED = "attended", "Honoré"
+        ATTENDED = "attended", "Venu"
         ABSENT = "absent", "Absent"
         CANCELLED = "cancelled", "Annulé"
         # Réservation en ligne qui attend que la famille clique sur le lien reçu par e-mail
@@ -997,19 +1031,27 @@ class Booking(models.Model):
         ]
         constraints = [
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="booking_end_after_start"),
+            # Statut parmi les valeurs permises (MET-05) ; liste tenue égale à Status.values (test core/tests).
+            models.CheckConstraint(
+                condition=Q(status__in=["confirmed", "attended", "absent", "cancelled", "pending", "claim"]),
+                name="booking_status_valid",
+            ),
             item_color_constraint("booking"),
             # Garantie physique : jamais deux rendez-vous actifs qui se chevauchent
             # pour un même professeur (ENF-05). Intervalles semi-ouverts [début, fin).
             # Une demande prioritaire à confirmer (« claim ») n'occupe pas le créneau : elle est laissée de côté,
             # comme un rendez-vous annulé. Elle ne devient un rendez-vous qu'après l'annulation de celui qu'elle
             # remplace, dans la même transaction (core/services/priority.py).
+            # Un rendez-vous anonymisé est aussi laissé de côté (audit RGP-06) : son début est ramené au premier jour
+            # du mois (notifications.services._blur_booking), il n'occupe plus aucun créneau réel. Il est toujours
+            # passé ou annulé (l'effacement annule d'abord les rendez-vous à venir).
             ExclusionConstraint(
                 name="booking_no_overlap",
                 expressions=[
                     ("teacher", RangeOperators.EQUAL),
                     (TsTzRange("starts_at", "ends_at", RangeBoundary()), RangeOperators.OVERLAPS),
                 ],
-                condition=~Q(status__in=["cancelled", "claim"]),
+                condition=~Q(status__in=["cancelled", "claim"]) & Q(anonymized_at__isnull=True),
             ),
         ]
         verbose_name = "rendez-vous"
@@ -1086,13 +1128,15 @@ class BookingEvent(models.Model):
         MOVED = "moved", "Déplacement"
         CANCELLED = "cancelled", "Annulation"
         ATTENDANCE = "attendance", "Présence"
-        LINK_REVOKED = "link_revoked", "Révocation du lien personnel"
+        LINK_REVOKED = "link_revoked", "Désactivation du lien personnel"
         LINK_SENT = "link_sent", "Envoi d'un nouveau lien personnel"
         ANONYMIZED = "anonymized", "Anonymisation (durée de conservation)"
         # Confirmation par e-mail des réservations en ligne (core/services/confirmation.py).
         CONFIRMED = "confirmed", "Confirmation par la famille"
         EXPIRED = "expired", "Annulation faute de confirmation"
         CONFIRMATION_SENT = "confirm_sent", "Nouvel envoi de l'e-mail de confirmation"
+        # « Recevoir de nouveau mes liens » (core/services/link_resend.py) : le lien actif, inchangé, est renvoyé.
+        LINK_RESENT = "link_resent", "Lien personnel renvoyé à la demande de la famille"
 
     booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="events")
     at = models.DateTimeField(default=timezone.now)
@@ -1107,7 +1151,15 @@ class BookingEvent(models.Model):
         # Le récapitulatif des professeurs cherche chaque minute les événements des dernières 24 heures
         # (notifications.services._recent_changes) : sans index, toute la table était relue, et elle grossit avec les
         # années (l'historique des rendez-vous anonymisés est gardé).
-        indexes = [models.Index(fields=["at"], name="core_bookingevent_at_idx")]
+        # Second index : la purge de nuit cherche, pour chaque rendez-vous, les historiques qui citent sa référence
+        # (notifications.services._blur_booking).
+        indexes = [
+            models.Index(fields=["at"], name="core_bookingevent_at_idx"),
+            # Sans file d'attente (fastupdate) : elle serait relue en entier à chaque recherche.
+            GinIndex(
+                fields=["changes"], name="bookingevent_changes_gin", opclasses=["jsonb_path_ops"], fastupdate=False
+            ),
+        ]
 
 
 class BulkCancellation(models.Model):
@@ -1197,6 +1249,10 @@ class OutboundEmail(models.Model):
         FAILED = "failed", "En échec"
         CANCELLED = "cancelled", "Annulé"
 
+    # Essais d'envoi au plus. Un message « en échec » qui en a moins a été refusé définitivement par le serveur du
+    # destinataire (notifications.services._record_failure ; /sante distingue les deux cas).
+    MAX_ATTEMPTS = 8
+
     kind = models.CharField(max_length=40)
     dedupe_key = models.CharField(max_length=200, unique=True)
     booking = models.ForeignKey(Booking, null=True, blank=True, on_delete=models.SET_NULL, related_name="emails")
@@ -1218,6 +1274,12 @@ class OutboundEmail(models.Model):
     class Meta:
         ordering = ["created_at"]
         indexes = [models.Index(fields=["status", "next_attempt_at"])]
+        # Statut parmi les valeurs permises (MET-05) ; liste tenue égale à Status.values (test core/tests).
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=["pending", "sent", "failed", "cancelled"]), name="outbound_email_status_valid"
+            )
+        ]
 
 
 # ---------------------------------------------------------------------------
@@ -1311,6 +1373,13 @@ class SiteSettings(models.Model):
     family_cutoff_hours = models.PositiveSmallIntegerField(
         "délai limite de modification par la famille (heures)", default=0, validators=[MaxValueValidator(720)]
     )
+    # Audit MET-03 : délai minimal entre la réservation en ligne et le début du rendez-vous. 0 (défaut) : aucun délai,
+    # comportement d'avant ce réglage. Familles seulement (core.services.availability.free_slots_by_day, family=True).
+    booking_min_notice_hours = models.PositiveSmallIntegerField(
+        "délai minimal avant un rendez-vous réservé en ligne (heures)",
+        default=0,
+        validators=[MaxValueValidator(720)],
+    )
     max_active_bookings_per_email = models.PositiveSmallIntegerField(
         "rendez-vous à venir par e-mail (0 = sans limite)", default=0
     )
@@ -1327,6 +1396,18 @@ class SiteSettings(models.Model):
         "conservation du journal des consultations (mois)",
         default=12,
         validators=[MinValueValidator(1), MaxValueValidator(60)],
+    )
+    # Lien personnel (audit RGP-15) : nombre de jours, après la fin du rendez-vous, pendant lesquels le lien envoyé à
+    # la famille s'ouvre encore (core.services.tokens.link_expired). Vide : jusqu'à l'anonymisation du rendez-vous,
+    # comme avant ce réglage. La valeur est une durée de conservation : à fixer avec le délégué à la protection des
+    # données.
+    personal_link_days = models.PositiveSmallIntegerField(
+        "validité du lien personnel après le rendez-vous (jours)",
+        null=True,
+        blank=True,
+        default=None,
+        db_default=None,
+        validators=[MinValueValidator(1), MaxValueValidator(3660)],
     )
     # Liste de blocage (EF-24) : une ADRESSE bloquée est retirée automatiquement après cette durée (purge de nuit) ;
     # les domaines restent jusqu'à leur retrait par un administrateur (audit rgpd-donnees#5).
@@ -1424,6 +1505,24 @@ class SiteSettings(models.Model):
     accessibility_plan_url = models.URLField(
         "adresse du plan d'action de l'année", max_length=500, blank=True, default="", db_default=""
     )
+    # Mentions du modèle de déclaration du RGAA 4.1 (audit ACC-01) : qui a fait l'audit, contenus non accessibles,
+    # environnement de test, outils, pages vérifiées. Vides par défaut : l'administrateur les remplit après l'audit,
+    # rien n'est inventé ; tant qu'ils manquent, la page du réglage dit ce qui reste à compléter.
+    accessibility_auditor = models.CharField(
+        "auditeurs (personnes ou organisme)", max_length=300, blank=True, default="", db_default=""
+    )
+    accessibility_non_compliant = models.TextField(
+        "contenus non accessibles", blank=True, default="", db_default=""
+    )
+    accessibility_test_environment = models.TextField(
+        "environnement de test (navigateurs et aides techniques)", blank=True, default="", db_default=""
+    )
+    accessibility_tools = models.TextField(
+        "outils utilisés pour évaluer l'accessibilité", blank=True, default="", db_default=""
+    )
+    accessibility_pages = models.TextField(
+        "pages ayant fait l'objet de la vérification", blank=True, default="", db_default=""
+    )
     # Ancien lien avec Outlook (abonnement d'agenda, invitations jointes aux e-mails des professeurs, nom de l'élève),
     # retiré en version 0.7.0-rc2 : le code ne lit plus ces trois réglages, même s'ils valent « activé » dans une base
     # venue d'une version précédente. Colonnes gardées pour un retour arrière simple ; une version suivante pourra les
@@ -1475,6 +1574,35 @@ class SiteSettings(models.Model):
         de bord, contrôle resco.W201 de core/checks.py).
         """
         return bool((self.contact_email or "").strip() or self.contact_phone_href)
+
+    def accessibility_missing(self):
+        """Mentions de la déclaration d'accessibilité qui restent à remplir, dans l'ordre de la page du réglage.
+
+        Liste de (nom du réglage, libellé). Le modèle de déclaration du RGAA 4.1 attend les résultats de l'audit, les
+        contenus non accessibles (sauf site totalement conforme), l'environnement de test, les outils, les pages
+        vérifiées, et les liens vers le schéma pluriannuel et le plan d'action de l'année de la collectivité (la même
+        adresse si le plan est publié sur la page du schéma). Les auteurs de l'audit sont demandés avec les
+        résultats. Rien n'est bloqué : la page du réglage affiche la liste ; la page publique n'affiche que ce qui est
+        rempli et n'affirme rien sur le reste.
+        """
+        missing = []
+        if not self.accessibility_results.strip():
+            missing.append(("accessibility_results", "les résultats de l'audit (taux de conformité)"))
+        if not self.accessibility_auditor.strip():
+            missing.append(("accessibility_auditor", "le nom des auditeurs ou de l'organisme"))
+        if self.accessibility_status != self.Accessibility.FULL and not self.accessibility_non_compliant.strip():
+            missing.append(("accessibility_non_compliant", "la liste des contenus non accessibles"))
+        if not self.accessibility_test_environment.strip():
+            missing.append(("accessibility_test_environment", "l'environnement de test"))
+        if not self.accessibility_tools.strip():
+            missing.append(("accessibility_tools", "les outils utilisés"))
+        if not self.accessibility_pages.strip():
+            missing.append(("accessibility_pages", "les pages vérifiées"))
+        if not self.accessibility_schema_url.strip():
+            missing.append(("accessibility_schema_url", "l'adresse du schéma pluriannuel"))
+        if not self.accessibility_plan_url.strip():
+            missing.append(("accessibility_plan_url", "l'adresse du plan d'action de l'année"))
+        return missing
 
 
 def phone_href(phone):
@@ -1536,6 +1664,13 @@ class SecurityEvent(models.Model):
 
     class Meta:
         ordering = ["-at"]
+        # La purge de nuit cherche, pour chaque rendez-vous, les lignes de la famille qui portent son numéro
+        # (notifications.services._blur_booking).
+        indexes = [
+            GinIndex(
+                fields=["detail"], name="securityevent_detail_gin", opclasses=["jsonb_path_ops"], fastupdate=False
+            )
+        ]
 
     @classmethod
     def without_agent(cls):
@@ -1558,6 +1693,33 @@ class SecurityEvent(models.Model):
         return self.user.email if self.user is not None else self.user_email
 
 
+class LoginFailureAlert(models.Model):
+    """Alerte « échecs de connexion inhabituels » (constat d'audit EXP-10), montrée aux administrateurs (« À traiter »).
+
+    Ouverte par core.login_alerts quand le nombre d'échecs de connexion sur 24 heures atteint le seuil
+    (RESCO_LOGIN_ALERT_FAILURES) ; elle reste affichée, même après ces 24 heures, jusqu'à ce qu'un administrateur la
+    marque comme vue (`seen_at`, et l'événement « login_alert_seen » du journal de sécurité, qui dit qui l'a vue).
+    Une seule alerte ouverte à la fois (contrainte). Ne contient aucune donnée personnelle : seulement des dates ; les
+    nombres de comptes et d'adresses IP sont recalculés depuis le journal de sécurité. Purgée avec ce journal.
+    """
+
+    opened_at = models.DateTimeField("ouverte le", default=timezone.now)
+    window_start = models.DateTimeField("échecs comptés depuis")
+    seen_at = models.DateTimeField("marquée comme vue le", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-opened_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["seen_at"],
+                condition=Q(seen_at__isnull=True),
+                nulls_distinct=False,
+                name="loginalert_one_open",
+            )
+        ]
+        verbose_name = "alerte d'échecs de connexion"
+
+
 class RateLimitBucket(models.Model):
     """Compteur de limitation de débit (fenêtre fixe)."""
 
@@ -1567,6 +1729,19 @@ class RateLimitBucket(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["key", "window_start"], name="ratelimit_unique_window")]
+
+
+class LinkResendRequest(models.Model):
+    """Demande « Recevoir de nouveau mes liens » en attente (core/services/link_resend.py).
+
+    La page n'enregistre que cette ligne, de la même façon pour toute adresse : la recherche des rendez-vous et la
+    mise en file des e-mails sont faites par la tâche planifiée (run_scheduled, chaque minute), hors de la requête de
+    la famille. Seule une empreinte (HMAC) de l'adresse est gardée, jamais l'adresse ; la ligne est supprimée dès
+    qu'elle est traitée.
+    """
+
+    address_key = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class UsedChallenge(models.Model):
@@ -1623,7 +1798,8 @@ class AgendaDisplay(models.Model):
       (8 h – 19 h), un créneau libre ou des heures fermées en dehors ne sont pas dessinés : l'agenda les nomme, avec un
       lien pour afficher toutes les heures. Avec les heures d'origine, la grille s'agrandit aussi pour eux.
     - Hauteur des heures (`scale`) : « normal » (la valeur d'origine) passe d'elle-même à « Très grande » les semaines
-      de rendez-vous ou de créneaux de moins de 25 minutes (staff.affichage.AgendaLook.week_scale) ; « fixe »
+      de rendez-vous ou de créneaux de moins de 25 minutes, sur un écran tactile seulement depuis l'audit du
+      21 décembre 2026, constat DES-01 (staff.affichage.AgendaLook.touch_enlarged) ; « fixe »
       (« Normale, sans agrandissement », choix du propriétaire du 1er décembre 2026) garde l'échelle normale toutes
       les semaines. « fixe » n'est PAS une échelle de staff.agenda.SCALES : seule AgendaLook la traduit en « normal ».
       Le code de la version 0.7.0-rc1 ne la connaît pas : la migration qui l'ajoute la remet à « normal » au retour.
@@ -1638,7 +1814,7 @@ class AgendaDisplay(models.Model):
         LIST = "liste", "Liste"
 
     class Scale(models.TextChoices):
-        NORMAL = "normal", "Normale, agrandie les semaines de créneaux courts"
+        NORMAL = "normal", "Normale, agrandie au doigt les semaines de créneaux courts"
         FIXED = "fixe", "Normale, sans agrandissement"
         LARGE = "large", "Grande"
         XLARGE = "xlarge", "Très grande"
@@ -1650,7 +1826,7 @@ class AgendaDisplay(models.Model):
     color_confirmed = _agenda_color_field("couleur « à venir »")
     color_pending = _agenda_color_field("couleur « en attente de confirmation »")
     color_unrecorded = _agenda_color_field("couleur « à renseigner »")
-    color_attended = _agenda_color_field("couleur « honoré »")
+    color_attended = _agenda_color_field("couleur « venu »")
     color_absent = _agenda_color_field("couleur « absent »")
     color_cancelled = _agenda_color_field("couleur « annulé »")
     color_free = _agenda_color_field("couleur des créneaux libres")
@@ -1983,12 +2159,17 @@ class PrivacyRequest(models.Model):
         ordering = ["-created_at", "-id"]
         verbose_name = "demande RGPD traitée"
 
+    # Reçu d'un effacement fait sur le serveur par la commande erase_personal_data (audit RGP-12) : aucun compte.
+    COMMAND_LABEL = "Commande erase_personal_data (serveur)"
+
     @property
     def created_by_label(self):
         """Qui l'a traitée : le nom noté à l'enregistrement, suivi de « (compte supprimé) » si le compte n'existe plus.
         Le reçu, gardé sans limite de durée, ne garde pas l'adresse e-mail d'un compte supprimé."""
         if self.created_by is not None:
             return self.created_by_name or self.created_by.full_name or self.created_by.email
+        if self.created_by_name == self.COMMAND_LABEL:
+            return self.COMMAND_LABEL
         return deleted_account_label(self.created_by_name)
 
 
@@ -2003,7 +2184,9 @@ class FamilyRequest(models.Model):
 
     Les précisions sont un texte libre de la famille : elles sont effacées dès que la demande est traitée. La demande
     elle-même est supprimée quand le rendez-vous est anonymisé (notifications.services._anonymize_booking) : le reçu
-    de l'extrait ou de l'effacement (PrivacyRequest) reste la preuve du traitement.
+    de l'extrait ou de l'effacement (PrivacyRequest) reste la preuve du traitement. La purge de nuit n'anonymise pas
+    un rendez-vous dont une demande attend encore (audit RGP-08, notifications.services.held_for_requests) : elle le
+    reprend après le traitement ; seul un effacement à la demande la supprime avant.
     """
 
     class Kind(models.TextChoices):
@@ -2016,6 +2199,10 @@ class FamilyRequest(models.Model):
     booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="family_requests")
     kind = models.CharField("demande", max_length=16, choices=Kind.choices)
     message = models.TextField("précisions de la famille", blank=True, default="")
+    # Adresse de la fiche visée par la demande : si un agent corrige ensuite l'adresse du rendez-vous, les autres
+    # rendez-vous de la fiche restent gardés jusqu'au traitement (held_for_requests). Effacée avec les précisions.
+    email = models.EmailField("adresse e-mail au moment de la demande", max_length=254, blank=True, default="",
+                              db_default="")
     created_at = models.DateTimeField("reçue le", default=timezone.now, db_index=True)
     handled_at = models.DateTimeField("traitée le", null=True, blank=True)
     handled_by = models.ForeignKey(StaffUser, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

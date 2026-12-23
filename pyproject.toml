@@ -3,7 +3,7 @@
 # Ce fichier ne décrit PAS l'installation de l'application (il n'y a volontairement pas de
 # section [project] : le dépôt n'est pas un paquet à installer avec pip). Les dépendances
 # d'exécution sont dans requirements.in / requirements.txt, celles de développement dans
-# requirements-dev.txt.
+# requirements-dev.in / requirements-dev.txt.
 #
 # Licence du code : PROPRIÉTAIRE, avec droit d'utilisation gratuit concédé à la collectivité (ni libre, ni
 # cédé). Le texte est dans le fichier LICENSE ; la convention est dans docs/juridique/. Comme il n'y a pas de
@@ -33,7 +33,8 @@ extend-exclude = ["var", "static_collected", "dist"]
 #   S     : failles classiques (bandit)
 #   DJ    : bonnes pratiques Django
 #   T20   : pas de print() oublié
-select = ["E", "W", "F", "I", "B", "UP", "C4", "DTZ", "S", "DJ", "T20"]
+#   C901  : complexité des fonctions (seuil ci-dessous, [tool.ruff.lint.mccabe])
+select = ["E", "W", "F", "I", "B", "UP", "C4", "DTZ", "S", "DJ", "T20", "C901"]
 ignore = [
     "DJ001",  # champs texte « null=True » : jugé au cas par cas dans les modèles
     "DJ008",  # __str__ des modèles : l'interface d'administration de Django n'est pas utilisée
@@ -45,6 +46,13 @@ ignore = [
     "B905",   # zip() sans strict= : style
     "C408",   # dict()/list() avec arguments nommés : style
 ]
+
+[tool.ruff.lint.mccabe]
+# Garde-fou contre l'aggravation : aucune fonction ne doit dépasser une complexité de 25 (mesure de ruff, qui ne
+# compte pas les opérateurs « and » / « or » comme radon). Au réglage de la règle, la plus complexe était
+# core/services/booking.py:move_booking, à 25 tout juste. Découper plutôt que relever le seuil ; un dépassement
+# justifié se signale par « # noqa: C901 » suivi de sa raison.
+max-complexity = 25
 
 [tool.ruff.lint.per-file-ignores]
 # Les tests ont le droit d'utiliser assert, de faux mots de passe et des chaînes longues.

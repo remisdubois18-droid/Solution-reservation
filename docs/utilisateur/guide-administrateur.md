@@ -3,10 +3,26 @@
 > Pour le **responsable fonctionnel** de l'application (titulaire du profil Administrateur). Il explique comment mettre
 > le service en route, puis le faire vivre. Aucune compétence technique n'est nécessaire ; les opérations sur le
 > serveur sont l'affaire de la DSI ([guides d'exploitation](../exploitation/installation.md)).
-> La connexion des agents par l'**annuaire de la collectivité** (facultative, mise en service par la DSI) est
-> expliquée au [§2.6](#26-les-comptes-reliés-à-lannuaire-de-la-collectivité-facultatif).
-> Ce guide se lit aussi dans l'administration : **Que voulez-vous faire ?** → **Aide**, avec ceux des gestionnaires,
-> des professeurs et des familles (à leur transmettre).
+> La connexion des agents par l'**annuaire de la collectivité** (facultative, mise en service par la DSI) est <!-- connexion:annuaire -->
+> expliquée au [§2.6](#26-les-comptes-reliés-à-lannuaire-de-la-collectivité-facultatif). <!-- connexion:annuaire -->
+> Ce guide se lit aussi dans l'application : menu **Mon compte** → **Aide** (ou, dans l'administration, **Que
+> voulez-vous faire ?** → **Aide**), avec ceux des gestionnaires, des professeurs et des familles (à leur transmettre).
+
+## L'essentiel en une page
+
+- **Votre rôle** : vous avez tous les droits sur une application qui contient des données de mineurs. Ne partagez
+  jamais votre compte, accordez le strict nécessaire, désactivez sans attendre le compte d'une personne qui part.
+- **Mise en route**, dans cet ordre (§1) : vous connecter et activer la double authentification, faire les réglages du
+  site, relire la liste des instruments, ajouter les professeurs, saisir leurs disponibilités, créer les comptes des
+  agents, placer la réservation sur le site de la ville, faire un essai complet.
+- **Les onglets de l'administration** : **À traiter** (la page d'arrivée : seulement ce qui demande une action),
+  **Que voulez-vous faire ?**, **Professeurs**, **Comptes**, **E-mails**, **Réglages**, **Données et sécurité**.
+- **Les comptes** : un profil par agent (§2.1) ; renvoyer une invitation, débloquer, réinitialiser le mot de passe ou
+  la double authentification depuis la fiche du compte (§2.4). Créez dès le départ un second compte administrateur.
+- **Suivre** : les e-mails envoyés (§3), le journal de sécurité (§4), les réservations parasites (§4 bis).
+- **Données personnelles** : demandes des familles, fiche d'un inscrit, journal des consultations (§7).
+- **Vos tâches régulières** (chaque semaine, chaque mois, chaque trimestre, chaque année) : §8.
+- **Au moindre doute**, prévenez la DSI, le RSSI et le délégué à la protection des données.
 
 ## Votre rôle
 
@@ -59,7 +75,7 @@ Avant d'ouvrir le service au public, faites ces huit étapes **dans cet ordre**.
 La DSI crée votre compte. Allez sur **[adresse du site]/gestion/**, saisissez votre e-mail et votre mot de passe,
 puis **activez la double authentification** : installez une application d'authentification sur votre téléphone
 (par exemple FreeOTP ou Aegis), scannez le code QR affiché, saisissez le code à six chiffres. Le compte créé par la
-DSI sur le serveur permet cette première activation avec le seul mot de passe pendant 7 jours ; au-delà, la page vous
+DSI sur le serveur permet cette première activation avec le seul mot de passe pendant 24 heures ; au-delà, la page vous
 envoie un lien d'activation par e-mail. La page suivante affiche **vos 10 codes de secours**, une seule fois :
 imprimez-les (bouton « Imprimer les codes » : l'impression ne contient que les codes) ou recopiez-les, et rangez-les à
 part de votre téléphone (pour un administrateur, idéalement au coffre convenu avec la DSI). Chacun vous connecte une fois sans
@@ -105,13 +121,14 @@ immédiats.
 | Adresse e-mail et téléphone de contact (Établissement et contact) | Ceux du secrétariat | **À renseigner avant l'ouverture (au moins l'un des deux).** Proposés aux familles pour toute question et chaque fois qu'elles ne peuvent pas réserver ou modifier en ligne (aucun professeur, aucun créneau, réservation refusée, délai dépassé, lien personnel inutilisable, e-mails) : le téléphone est un lien d'appel, l'e-mail un lien d'écriture. Vides, ces pages disent seulement « adressez-vous directement au conservatoire », l'onglet « À traiter » le signale (bouton « Renseigner le contact »), et la vérification de l'installation par la DSI le rappelle aussi. |
 | Réservations ouvertes à l'avance (jours) (Réservation et rappels) | 180 (de 1 à 730) | Jusqu'à quand une famille peut réserver. |
 | Rendez-vous à venir par adresse e-mail (Réservation et rappels) | 0 (sans limite) | **Laissez 0** : une famille peut avoir plusieurs enfants. Si vous fixez une limite, les variantes « prenom+lea@… » comptent avec « prenom@… », et deux demandes simultanées ne peuvent pas la dépasser. |
+| Délai minimal avant un rendez-vous réservé en ligne (heures) (Réservation et rappels) | 0 = aucun délai | Une famille ne peut pas réserver en ligne (ni déplacer par son lien personnel) un rendez-vous qui commence dans moins de ce nombre d'heures : ces créneaux ne lui sont plus proposés. Un agent peut toujours saisir un rendez-vous dans ce délai depuis l'agenda. |
 | Délai limite de modification par la famille (heures) (Réservation et rappels) | 0 = jusqu'au dernier moment | Par exemple 24 pour empêcher les annulations de dernière minute. |
 | Rappel avant le rendez-vous (heures) (Réservation et rappels) | 24 (0 = aucun rappel) | Une réservation trop tardive pour son rappel reçoit seulement sa confirmation. |
 | Exiger la confirmation par e-mail des réservations en ligne (Réservation et rappels) | **Décoché** (par défaut) | À cocher si des réservations parasites (robots, fausses adresses) se répètent. Une réservation faite en ligne reste « En attente de confirmation » jusqu'à ce que la famille clique sur le lien reçu par e-mail : le créneau est bloqué, mais le professeur n'est prévenu (et le rendez-vous n'entre dans les rapports) qu'à la confirmation. Sans confirmation à temps, elle est annulée automatiquement. Les rendez-vous saisis par un agent ne sont jamais concernés. Voir §4 bis. |
 | Délai de confirmation (minutes) (Réservation et rappels) | 30 (de 10 à 1440 ; vide = 30) | Temps laissé aux familles pour confirmer, jamais au-delà du début du rendez-vous. Plus long : moins de familles prises de court ; plus court : un créneau bloqué par un robot est libéré plus vite. |
 | Créneaux prioritaires : délai de remplacement proposé (heures) (Réservation et rappels) | 48 (de 1 à 720 ; vide = 48) | Valeur proposée dans le formulaire des **créneaux prioritaires** : un élève prioritaire peut prendre la place d'un élève qui a répondu « Non » jusqu'à ce nombre d'heures avant le rendez-vous. Le professeur ou le gestionnaire la règle pour chaque ajout (ou choisit « Pas de remplacement ») ; la changer ici ne modifie pas les créneaux prioritaires déjà enregistrés. |
 | Sites autorisés à afficher la réservation (Intégration) | Voir §6 | Une adresse par ligne, en https. |
-| Déclaration d'accessibilité | État « non conforme » tant qu'aucun audit n'a été fait | Après un audit : choisissez l'état qu'il donne, la date, collez les résultats (taux, contenus non accessibles, dérogations) et les adresses du schéma pluriannuel et du plan d'action de la collectivité. La page « Accessibilité » et la mention « Accessibilité : … » du pied de page suivent aussitôt. Tant que la collectivité n'a publié ni schéma ni plan d'action, laissez ces deux adresses vides : la page dit qu'ils ne sont pas encore publiés. |
+| Déclaration d'accessibilité | État « non conforme » tant qu'aucun audit n'a été fait ; toutes les autres mentions vides | Après un audit RGAA (fait par un prestataire ou par la collectivité, pas par le logiciel), recopiez ce que donne son rapport : l'état, la date, les résultats (taux de conformité), le nom des auditeurs, les contenus non accessibles (non-conformités, dérogations pour charge disproportionnée, contenus non soumis), l'environnement de test (navigateurs et aides techniques), les outils et les pages vérifiées ; puis les adresses du schéma pluriannuel et du plan d'action de l'année publiés par la collectivité (la même adresse deux fois si le plan est publié sur la page du schéma). Environnement de test, outils et pages : un élément par ligne, affiché en liste. N'inventez rien : une mention vide n'est pas affichée, ou la page dit qu'elle sera publiée. Tant qu'il manque une mention exigée par le modèle de déclaration du RGAA 4.1, la page du réglage l'indique en haut (« La déclaration d'accessibilité est incomplète », avec un lien vers chaque champ) et la liste des réglages affiche « N mentions à compléter ». La page « Accessibilité » et la mention « Accessibilité : … » du pied de page suivent aussitôt. |
 | Conservation des données personnelles (mois) (Conservation des données) | 12 | Durée retenue par le délégué à la protection des données : ne la changez qu'avec son accord. Chaque nuit, les rendez-vous terminés depuis ce délai sont rendus anonymes automatiquement : noms, e-mails et téléphones sont effacés ; les statistiques anonymes restent (instrument, statut, dates). |
 | Conservation des journaux (mois) (Conservation des données) | 12 | Durée retenue par le délégué à la protection des données. |
 | Conservation du journal des consultations (mois) (Conservation des données) | 12 (de 1 à 60 ; vide = 12) | Durée retenue par le délégué à la protection des données. Durée pendant laquelle on garde la trace des agents qui ont consulté les coordonnées des familles (§7.3). |
@@ -236,11 +253,13 @@ commencer par là. Quatre groupes de champs.
   rendez-vous. Si la DSI a mis en service la connexion par l'annuaire ou par le compte Microsoft, choisissez aussi le
   **« Mode de connexion »**, comme pour « Créer un compte » (§2.3 et §2.6) :
   - **Compte local** : le professeur reçoit une **invitation** pour choisir son mot de passe ;
+  <!-- connexion:annuaire -->
   - **Annuaire de la collectivité** : laissez **« Adresse dans l'annuaire »** vide si c'est l'adresse e-mail saisie
     au-dessus. L'application cherche le professeur dans l'annuaire ; le message de confirmation donne le nom de
     l'entrée trouvée (**vérifiez que c'est bien lui**). Il reçoit un **e-mail d'activation** : il y saisit le mot de
     passe de sa session, puis active sa double authentification ;
-  - **Compte Microsoft de la collectivité** : saisissez son « ID d'objet » (§2.7). Il reçoit un e-mail d'activation.
+  <!-- /connexion:annuaire -->
+  - **Compte Microsoft de la collectivité** : saisissez son « ID d'objet » (§2.7). Il reçoit un e-mail d'activation. <!-- connexion:microsoft -->
 
   Sans annuaire ni Microsoft, le compte est un compte local, avec une invitation. **La personne a déjà un compte** (même
   adresse e-mail, par exemple un administrateur qui enseigne aussi) : la page le dit, avec le nom et le profil du
@@ -401,10 +420,10 @@ le profil DPO (aucun compte ne l'a au départ) :
 
 | Profil | En bref |
 |---|---|
-| **Administrateur** | Tous les droits, y compris ce qui n'est qu'à lui : profils, comptes d'administrateur et de DPO, textes du site, sécurité des connexions, « Voir comme », export complet. |
+| **Administrateur** | Tous les droits, y compris ce qui n'est qu'à lui : profils, comptes d'administrateur et de délégué à la protection des données (DPO), textes du site, sécurité des connexions, « Voir comme », export complet. |
 | **Gestionnaire** | Tous les agendas (rendez-vous, disponibilités, rapports), les professeurs (ajouter, modifier, retirer, supprimer), les comptes des agents (créer, modifier, désactiver, supprimer, aider) et les réglages du site, e-mails et adresses bloquées. Il voit les comptes d'administrateur et de DPO sans pouvoir y toucher, ne touche pas à son propre compte et ne donne jamais un profil qui a plus de droits que le sien. Ni textes du site, ni profils, ni données personnelles. |
 | **Professeur** | Modifie son agenda ; consulte ceux de ses collègues, tous ou ceux choisis dans son compte, et peut y réserver un créneau libre. |
-| **Lecteur** | Consulte tout en lecture (agendas, statistiques, fiches des professeurs) et peut réserver un créneau libre. |
+| **Lecteur** | Consulte tout en lecture (agendas, statistiques, fiches des professeurs) et peut réserver un créneau libre. Pour une consultation seule (accueil, contrôle interne, remplaçant), créez un profil en Lecture avec « Saisir un rendez-vous sur un créneau libre » sur Non. |
 | **DPO** | Délégué à la protection des données : demandes des familles (copie, effacement), fiche d'un inscrit, anonymisation, conservation des données, informations aux familles, journal des consultations. Ni agenda, ni réservations, ni rapports, ni journal de sécurité ; toutes les coordonnées. Seul un administrateur crée ou modifie un compte DPO. |
 
 Vous pouvez renommer ces profils, changer leurs réglages ou en créer d'autres (par exemple « Accueil » : rendez-vous
@@ -428,6 +447,11 @@ rendez-vous reste à qui modifie les rendez-vous de l'agenda. L'historique du re
   (conseillé, et valeur de départ) : il ne voit **que son agenda** et ceux qu'il gère en plus ; « Tous les agendas » :
   il voit aussi, sans les modifier, tous les agendas, donc les noms des élèves de ses collègues. Son propre agenda
   n'est pas proposé dans les listes : il le voit toujours. Les longues explications sont derrière « En savoir plus ».
+  Dans l'administration, « Ces agendas seulement » limite aussi ce que la personne voit et touche : les e-mails des
+  rendez-vous et des professeurs de ces agendas (pas ceux des comptes d'agents), les fiches de ces professeurs, les
+  comptes dont tous les agendas sont parmi les siens, et le blocage des adresses d'une annulation en masse dont tous
+  les rendez-vous sont dans ces agendas. Un professeur qu'elle ajoute entre dans ses agendas. Changer l'ordre des
+  professeurs, que voient toutes les familles, demande « Tous les agendas ».
 - **Droits de départ d'un compte de professeur** : par « Ajouter un professeur » comme par le bouton « Créer un
   compte » de sa fiche, le compte part avec son agenda seulement et un profil qui ne modifie que le sien.
 - **Agendas qu'il gère en plus** (profil qui modifie « Le sien ») : agendas de collègues dont il peut aussi modifier
@@ -447,12 +471,13 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 **Rendez-vous des familles**
 
-- Aucun accès : Ni agenda, ni liste des rendez-vous, ni disponibilités : la personne ne travaille que dans l'administration (par exemple le DPO).
-- Lecture : Voir les rendez-vous (agenda, liste, fiche) et réserver un créneau libre, comme le ferait une famille.
+- Aucun accès : Ni agenda, ni liste des rendez-vous, ni disponibilités : la personne ne travaille que dans l'administration (par exemple le délégué à la protection des données, ou DPO).
+- Lecture : Voir les rendez-vous (agenda, liste, fiche), et réserver un créneau libre comme le ferait une famille si « Saisir un rendez-vous sur un créneau libre » est sur Oui.
 - Modification : En plus : modifier, déplacer, annuler un rendez-vous et noter la présence.
 
 **Disponibilités**
 
+- Aucun accès : Seulement quand « Rendez-vous des familles » est en Aucun accès : sans agenda, pas de disponibilités.
 - Lecture : Voir les créneaux libres, les fermetures et les créneaux personnels dans l'agenda.
 - Modification : En plus : ajouter, modifier, supprimer les horaires habituels, les créneaux ponctuels ou prioritaires, les fermetures, la durée des rendez-vous et les créneaux personnels.
 
@@ -465,6 +490,11 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 - Oui : Annulation en masse, sur les agendas où il modifie les rendez-vous.
 - Non : Les rendez-vous s'annulent un par un.
+
+**Saisir un rendez-vous sur un créneau libre**
+
+- Oui : Bouton « Nouveau rendez-vous » sur les agendas qu'il voit. Toujours Oui avec les rendez-vous en Modification.
+- Non : Consultation seule (accueil, contrôle interne, remplaçant) : ni bouton, ni saisie. Toujours Non sans accès aux rendez-vous.
 
 **Coordonnées des familles**
 
@@ -500,7 +530,7 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 
 - Aucun accès : Le journal des consultations et les pages sur les données personnelles n'apparaissent pas.
 - Lecture : Voir le journal des consultations, la conservation des données et les informations aux familles.
-- Modification : En plus : les demandes des familles (copie, effacement), la fiche d'un inscrit, l'anonymisation, les durées de conservation et la page Confidentialité. Demande aussi « Toutes » les coordonnées.
+- Modification : En plus : les demandes des familles (copie, effacement), la fiche d'un inscrit, l'anonymisation (effacer le nom et les coordonnées), les durées de conservation et la page Confidentialité. Demande aussi « Toutes » les coordonnées.
 
 **Administrateur (tous les droits)**
 
@@ -510,7 +540,7 @@ compte, sous « Profil »). Chaque ligne du tableau est un réglage du profil ; 
 **Pour tous les comptes**
 
 - Chaque compte voit les agendas choisis dans sa fiche (« Tous les agendas » ou une liste) ; un compte relié à un professeur voit toujours son agenda.
-- Effacer les données d'une famille demande « Données personnelles » en Modification avec « Toutes » les coordonnées (DPO, administrateur) ; l'export complet des données est réservé à l'administrateur qui a « Toutes » les coordonnées.
+- Effacer les données d'une famille demande « Données personnelles » en Modification avec « Toutes » les coordonnées (délégué à la protection des données ou DPO, administrateur) ; l'export complet des données est réservé à l'administrateur qui a « Toutes » les coordonnées.
 - Modifier les textes du site demande en plus la case « Modifier les textes du site » dans la fiche d'un compte d'administrateur.
 - Un compte qui gère les comptes des agents ne donne jamais un profil qui a plus de droits que le sien.
 - Chacun change son mot de passe (compte local), sa double authentification et ferme ses sessions. Un compte dont le profil modifie « Le sien » règle les e-mails reçus pour son agenda (Mes notifications).
@@ -559,7 +589,7 @@ compte ?** (seulement les actions utiles dans son état, chacune avec sa situati
 | Besoin | Bouton |
 |---|---|
 | La personne n'a pas reçu son invitation, ou son lien n'est plus valable (compte local, de l'annuaire ou Microsoft) | **Renvoyer l'invitation** (le nouveau lien remplace l'ancien, qui cesse de fonctionner) |
-| L'adresse e-mail du compte était fausse | Corrigez-la dans « Identité et droits », puis **« Enregistrer les modifications »**. Les liens envoyés à l'ancienne adresse cessent de fonctionner, et une activation commencée avec l'un d'eux s'arrête. Si la personne n'a pas fini son activation, le message affiché dit sur quel bouton cliquer pour lui envoyer un lien à la nouvelle adresse |
+| L'adresse e-mail du compte était fausse | Corrigez-la dans « Identité et droits », puis **« Enregistrer les modifications »**. Les liens envoyés à l'ancienne adresse cessent de fonctionner, et une activation commencée avec l'un d'eux s'arrête. Si la personne n'a pas fini son activation, le message affiché dit sur quel bouton cliquer pour lui envoyer un lien à la nouvelle adresse. L'**ancienne adresse reçoit un avis** (date, auteur, nouvelle adresse masquée). Si un lien de mot de passe, d'invitation ou d'activation part vers ce compte, ou si sa double authentification est réinitialisée, dans les 24 heures qui suivent un changement d'adresse fait par une autre personne que son titulaire, **les administrateurs reçoivent une alerte** par e-mail |
 | L'invitation est partie à une mauvaise adresse, ou l'e-mail a été transféré | **Annuler l'invitation** (ou, pour le lien du téléphone, **Annuler le lien d'activation du téléphone**) : le lien déjà envoyé ne fonctionne plus, et une activation commencée avec ce lien s'arrête (le téléphone ne peut plus être enregistré) ; vous pourrez en renvoyer un à tout moment. Si la personne qui a reçu l'e-mail par erreur a déjà fini l'activation (la fiche indique un téléphone enregistré), corrigez l'adresse si besoin, puis cliquez sur **Réinitialiser la double authentification** : ses sessions sont fermées et un nouveau lien part à l'adresse du compte |
 | Compte local : la personne a choisi son mot de passe mais n'a pas enregistré son téléphone (ou n'a pas reçu l'e-mail après une réinitialisation) | **Envoyer le lien d'activation du téléphone** (situation « Téléphone pas encore enregistré ») : elle y saisit son mot de passe, puis scanne le code QR. Elle peut aussi le demander elle-même : après son mot de passe, la page propose « M'envoyer le lien d'activation » |
 | Mot de passe oublié | **Réinitialiser le mot de passe** (vous ne voyez jamais le mot de passe ; la personne reçoit un lien pour en choisir un nouveau). Comptes locaux seulement : le mot de passe d'un compte de l'annuaire se règle avec la DSI |
@@ -626,6 +656,7 @@ qui ne serviront plus peuvent être supprimés (§2.4 bis). Notez la date de la 
 Si des comptes sont reliés à l'annuaire de la collectivité, ajoutez à cette revue la **revue des départs** et
 l'**exercice du compte de secours** (§2.6).
 
+<!-- connexion:annuaire -->
 ### 2.6 Les comptes reliés à l'annuaire de la collectivité (facultatif)
 
 Cette partie ne vous concerne que si la DSI a mis en service la connexion par l'annuaire (LDAP / Active Directory).
@@ -753,8 +784,8 @@ l'annuaire reste en panne longtemps.
 1. Ouvrez la fiche du compte, **« Changer le mode de connexion »**, puis **« Repasser en compte local »** : cliquez
    sur **« Repasser en local… »**.
 2. Lisez « Avant de confirmer », puis cliquez sur **« Repasser en compte local »**.
-3. Message : « Le compte de … n'est plus relié à l'annuaire : c'est de nouveau un compte local. Une invitation a été
-   mise en file d'envoi […] ».
+3. Message : « Le compte de … n'est plus relié à l'annuaire : c'est de nouveau un compte local. Une invitation part
+   dans quelques minutes […] ».
 
 Ce qui change : le lien avec l'entrée de l'annuaire est effacé ; la personne reçoit une **invitation** pour choisir un
 mot de passe propre à l'application ; d'ici là, elle ne peut pas se connecter. Sa double authentification est
@@ -894,6 +925,8 @@ Liste complète des motifs : [annuaire-ldap.md, §14](../exploitation/annuaire-l
 
 Autres cas, côté serveur : [annuaire-ldap.md, §15](../exploitation/annuaire-ldap.md#15-dépannage).
 
+<!-- /connexion:annuaire -->
+<!-- connexion:microsoft -->
 ### 2.7 Les comptes reliés au compte Microsoft de la collectivité (facultatif)
 
 Cette partie ne vous concerne que si la DSI a mis en service la connexion par le compte Microsoft (Microsoft
@@ -969,6 +1002,7 @@ lance `resco-manage oidc_check --comptes`, qui liste les comptes Microsoft sans 
 | « Activation avec un autre compte Microsoft » | La personne s'est connectée avec un compte qui n'est pas celui relié (poste partagé, erreur d'ID d'objet). |
 | « Compte relié à un autre compte Microsoft » | Un administrateur a changé l'identifiant relié. |
 
+<!-- /connexion:microsoft -->
 ## 3. Suivre les e-mails
 
 Administration → **E-mails**. Les e-mails attendent leur tour avant de partir : une panne du relais d'envoi **ne fait
@@ -1009,7 +1043,18 @@ jamais perdre une réservation**, les messages partent dès que le service est r
 
 Administration → **Données et sécurité** → **Journal de sécurité**. Il liste, du plus récent au plus ancien, les connexions et leurs échecs,
 les changements de droits, les créations de comptes, les téléchargements d'export, etc. : date et heure, événement,
-compte concerné, adresse IP, détails. Filtrez par type d'événement.
+compte concerné, adresse IP, détails, 200 événements par page. Filtrez par type d'événement (dont « Tous les échecs
+de connexion (hors pannes) », les mêmes que ceux de l'alerte ci-dessous), par compte (les événements qui le concernent et ceux qu'il a faits), par adresse IP et par période.
+**Exporter ces événements (CSV)** télécharge les événements filtrés (au plus 50 000 : filtrez sur une période plus
+courte au besoin). Le fichier contient des données personnelles (adresses IP, noms et adresses e-mail des agents,
+numéros de rendez-vous) : ne le transmettez qu'aux personnes chargées de l'enquête et supprimez-le quand il ne sert
+plus. Chaque export est noté dans le journal (« Export du journal de sécurité »).
+
+**Échecs de connexion inhabituels.** Quand les échecs de connexion dépassent un seuil sur 24 heures (20 par défaut,
+réglé par la DSI), une ligne apparaît dans **À traiter** : nombre d'échecs, de comptes visés et d'adresses IP. Elle
+reste affichée jusqu'à ce que vous cliquiez sur **Marquer comme vu**, après avoir regardé les échecs dans le journal
+(lien de la ligne). L'agent qui se connecte voit lui aussi, en haut de la page, le nombre de tentatives qui ont échoué
+sur son compte depuis sa dernière connexion : s'il ne les reconnaît pas, il vous prévient.
 
 À consulter **une fois par semaine** et à chaque doute. Signaux à prendre au sérieux : nombreux échecs de connexion
 sur un compte ou depuis une même adresse, connexion à une heure inhabituelle, compte créé ou droits modifiés sans
@@ -1155,7 +1200,17 @@ agent a choisies pour lui seul et ses rappels ne sont pas exportés.
 notes, vus seulement des agents (voir le guide du professeur, « Créneaux personnels dans l'agenda »). Vous les voyez
 et les gérez dans tous les agendas. Ils sont supprimés automatiquement quand ils sont terminés depuis la durée
 « Conservation des données personnelles » (comme les rendez-vous anciens sont anonymisés). Le journal de sécurité
-note chaque ajout, modification et suppression (heures et blocage, jamais le titre ni la note).
+note chaque ajout, modification et suppression (heures et blocage, jamais le titre ni la note). Les **fermetures et
+créneaux ponctuels** terminés depuis la même durée sont supprimés de même ; dans leur motif, n'indiquez jamais la
+raison d'une absence (santé, vie privée).
+
+**Rendez-vous anonymisés** : ils ne gardent plus leur référence, leur jour ni leur heure (ramenés au premier jour du
+mois), ni leur historique. Ils ne sont plus dessinés dans l'agenda et restent comptés dans les rapports, **au mois** :
+un rapport par jour ou par semaine qui couvre une période anonymisée les compte tous le 1er du mois (ou dans la
+semaine qui le contient), et une période qui coupe un mois anonymisé le compte en entier ou pas du tout. Le rapport le
+signale : choisissez alors des mois entiers et le regroupement par mois. Un rendez-vous rattaché à une
+demande de la famille encore en attente (et les autres rendez-vous de la même adresse) n'est anonymisé qu'après le
+traitement de la demande : « À traiter » le signale.
 
 ## 6. Afficher la réservation sur le site de la ville
 
@@ -1289,11 +1344,14 @@ faits depuis sa date sont perdus, **et leurs reçus aussi** : c'est pourquoi le 
 être gardé **hors de l'application**, au dossier du délégué à la protection des données. Il liste les références des rendez-vous effacés, qui
 permettent de refaire l'effacement par référence ([sauvegarde-restauration.md](../exploitation/sauvegarde-restauration.md)).
 
-L'exploitant peut toujours effacer en ligne de commande, sur le serveur (même traitement, sans reçu dans l'interface) :
+L'exploitant peut toujours effacer en ligne de commande, sur le serveur (même traitement). Le numéro du dossier du
+délégué à la protection des données est obligatoire : la commande crée le même reçu que la page (visible dans la liste
+des demandes traitées, « traitée par : Commande erase_personal_data (serveur) ») et affiche les références d'origine,
+à garder au dossier pour refaire l'effacement après une restauration :
 
 ```
-resco-manage erase_personal_data --reference ABCD2345
-resco-manage erase_personal_data --email famille@exemple.fr [--cancel-future]
+resco-manage erase_personal_data --dossier DEM-2026-014 --reference ABCD2345
+resco-manage erase_personal_data --dossier DEM-2026-014 --email famille@exemple.fr [--cancel-future]
 ```
 
 ### 7.2 Répondre à une demande d'accès (extrait des données)

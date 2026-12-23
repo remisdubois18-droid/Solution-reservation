@@ -3,14 +3,16 @@
 Une famille qui a ouvert son lien personnel peut demander une copie de ses données, la correction d'une information
 ou leur effacement (personal/views_privacy.py). La demande :
 - vise la fiche de l'inscrit, c'est-à-dire tous les rendez-vous non anonymisés de la même adresse e-mail
-  (notifications.services.erasure_queryset), comme la fiche de l'administration (administration/families.py) ;
+  (core.services.erasure.erasure_queryset), comme la fiche de l'administration (administration/families.py) ;
 - n'est pas enregistrée deux fois : une demande du même type encore en attente pour la même fiche suffit ;
-- prévient par e-mail les administrateurs qui ont toutes les coordonnées, seuls à pouvoir la traiter. Le message ne
-  donne ni nom ni coordonnée : le type de demande, sa date, la date limite de réponse et l'adresse de l'administration.
+- prévient par e-mail les comptes qui peuvent la traiter (core.permissions.can_handle_privacy_requests : DPO,
+  administrateur qui a toutes les coordonnées). Le message ne donne ni nom ni coordonnée : le type de demande, sa
+  date, la date limite de réponse et l'adresse de l'administration.
 
 Elle est traitée par un administrateur (« Marquer comme traitée » sur la fiche), ou d'elle-même quand l'extrait des
 données de la fiche est produit (demande de copie). Une fois traitée, elle perd ses précisions (texte libre de la
-famille). Elle disparaît quand ses rendez-vous sont anonymisés, à la demande ou à la fin de la durée de conservation.
+famille). Elle disparaît quand son rendez-vous est anonymisé : par un effacement à la demande, ou par la purge de
+nuit à la fin de la durée de conservation, mais seulement une fois traitée (audit RGP-08 : la purge attend).
 """
 
 import calendar
@@ -20,9 +22,10 @@ import secrets
 from django.conf import settings
 from django.db import transaction
 
-from core import timeutils
+from core import permissions, timeutils
 from core.models import Booking, FamilyRequest, SiteSettings, StaffUser
 from core.services import mail
+from core.services.erasure import erasure_queryset
 
 STAFF_KIND = "staff_family_request"
 
@@ -39,9 +42,6 @@ def answer_by(created_at):
 
 def family_bookings(booking):
     """Rendez-vous de la fiche de l'inscrit : ceux, non anonymisés, de la même adresse e-mail que `booking`."""
-    # Import ici : le module des notifications s'appuie sur les services de core, pas l'inverse au chargement.
-    from notifications.services import erasure_queryset
-
     return erasure_queryset(email=booking.email)
 
 
@@ -76,16 +76,21 @@ def submit(booking, kind, message="", now=None):
         existing = of_family(booking).filter(kind=kind, handled_at__isnull=True).first()
         if existing is not None:
             return existing, False
-        request = FamilyRequest.objects.create(booking=booking, kind=kind, message=message, created_at=now)
+        request = FamilyRequest.objects.create(
+            booking=booking, email=booking.email, kind=kind, message=message, created_at=now
+        )
         _notify_administrators(request)
     return request, True
 
 
 def recipients():
-    """Administrateurs actifs qui ont toutes les coordonnées : ceux qui voient la rubrique et peuvent traiter."""
-    return StaffUser.objects.filter(
-        is_active=True, role=StaffUser.Role.ADMIN, contacts_scope=StaffUser.ContactsScope.ALL
-    ).order_by("pk")
+    """Comptes actifs qui peuvent traiter la demande : même règle que l'accès à la page (« Données personnelles des
+    familles » en Modification ET toutes les coordonnées : profil DPO, administrateur qui les a). Audit RGP-10 : le
+    profil DPO, qui n'est pas un profil d'administration, n'était jamais prévenu."""
+    users = StaffUser.objects.filter(is_active=True, contacts_scope=StaffUser.ContactsScope.ALL).select_related(
+        "profile"
+    )
+    return [user for user in users.order_by("pk") if permissions.can_handle_privacy_requests(user)]
 
 
 def _notify_administrators(request):
@@ -105,7 +110,7 @@ def _notify_administrators(request):
 
 
 def mark_handled(queryset, user, now=None):
-    """Marque comme traitées les demandes en attente de `queryset` ; leurs précisions sont effacées.
+    """Marque comme traitées les demandes en attente de `queryset` ; leurs précisions et leur adresse sont effacées.
 
     Renvoie le nombre de demandes marquées. Le nom de l'agent est noté : la ligne dit toujours qui l'a traitée.
     """
@@ -114,6 +119,7 @@ def mark_handled(queryset, user, now=None):
         handled_by=user,
         handled_by_name=(user.full_name or user.email)[:150],
         message="",
+        email="",
     )
 
 

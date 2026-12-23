@@ -15,8 +15,9 @@
       {% if next_url %}<input type="hidden" name="suite" value="{{ next_url }}">{% endif %}
       {% include "accounts/_field.html" with field=form.email %}
       {% include "accounts/_field.html" with field=form.password %}
+      {% if ldap_enabled %}<p class="form-note">Votre compte est relié à l'annuaire de la collectivité&nbsp;? Saisissez le mot de passe de votre session (celui de votre poste de travail) et, ci-dessous, le code de votre téléphone ou un code de secours.</p>
+      {% include "accounts/_field.html" with field=form.code %}{% endif %}
       <button class="button full" type="submit">Se connecter {% icon "arrow" %}</button>
-      {% if ldap_enabled %}<p class="form-note">Votre compte est relié à l'annuaire de la collectivité&nbsp;? Saisissez le mot de passe de votre session (celui de votre poste de travail).</p>{% endif %}
       <p class="form-note">Une double authentification vous sera demandée à l'étape suivante. Après plusieurs essais infructueux, la connexion est suspendue quelques minutes.</p>
     </form>
     {% if oidc_enabled %}

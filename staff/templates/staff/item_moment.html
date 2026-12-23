@@ -6,7 +6,7 @@
   <form class="panel panel-padded moment-form" method="post" action="{{ action_url }}"{% if auto_submit %} data-auto-submit{% endif %}>
     {% include "staff/_item_moment_form.html" %}
     <div class="button-row end mt20">
-      <a class="button secondary" href="{{ back_url }}">Annuler</a>
+      <a class="button secondary" href="{{ back_url }}">Revenir sans enregistrer</a>
       <button class="button" type="submit"{% if conflict %} name="confirmer" value="1"{% endif %}>{% icon "check" %} {% if conflict %}{{ verb }} quand même{% elif copying %}Dupliquer{% else %}Confirmer le déplacement{% endif %}</button>
     </div>
   </form>

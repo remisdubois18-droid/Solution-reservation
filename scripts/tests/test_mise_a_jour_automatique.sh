@@ -12,13 +12,15 @@
 #   2. rien n'est touché (ni Debian, ni Rendevo) si le kit manque, s'il n'a pas l'empreinte attendue (abîmé ou
 #      remplacé, même sous le bon nom), ou si Rendevo n'est pas installé ;
 #   3. kit trouvé à côté du script, ou dans /root (dossier du kit décompressé) ; le bon gardé quand une copie abîmée traîne ;
-#   4. sans aucune question, une seule partie à la fois : l'application (deploy/upgrade.sh --oui du kit) sans jamais
+#   4. sans question (pas d'écran), une seule partie à la fois : l'application (deploy/upgrade.sh --oui du kit) sans jamais
 #      toucher à Debian ; le système (téléchargement, sauvegarde, installation) sans jamais toucher à Rendevo ; sources
 #      de Debian injoignables : rien d'installé, code 1 ;
 #   5. codes de sortie de l'outil repris (0, 1, 2) ;
 #   6. redémarrage seulement par le script du système, si Debian le demande, sauf avec --sans-redemarrage, jamais
 #      après une intervention ; jamais par celui de l'application ;
-#   7. dossier de travail chez root retiré à la fin, même celui d'un lancement interrompu.
+#   7. dossier de travail chez root retiré à la fin, même celui d'un lancement interrompu ;
+#   8. adresse des alertes : demandée à l'écran, par le script de l'application seulement, sur un serveur qui n'a jamais eu
+#      ce réglage ; la réponse est transmise à deploy/upgrade.sh.
 #
 # Prérequis : bash, coreutils, tar, util-linux (flock), être root (le script l'exige). Ni réseau, ni base.
 # Usage :  sudo scripts/tests/test_mise_a_jour_automatique.sh
@@ -109,6 +111,7 @@ make_kit() {
 #!/usr/bin/env bash
 echo "upgrade.sh $* depuis $PWD" >>"$FAKE_LOG"
 [[ -t 0 ]] && echo "UPGRADE AVEC UN ÉCRAN" >>"$FAKE_LOG"
+[[ -v RESCO_ALERTES_REPONSE ]] && echo "alertes=[$RESCO_ALERTES_REPONSE]" >>"$FAKE_LOG"
 exit "${FAKE_UPGRADE_RC:-0}"
 SH
     chmod 755 "$build/resco-$VERSION/deploy/upgrade.sh" "$build/resco-$VERSION/scripts/"*.sh
@@ -150,6 +153,19 @@ auto() {
         RESCO_MAJ_LOG_DIR="$WORK/journaux" RESCO_REBOOT_FLAG="$WORK/reboot-required" RESCO_BOOT_DIR="$WORK/boot" \
         RESCO_RUNNING_KERNEL="6.12.1-amd64" RESCO_KERNEL_BUILD="#1 SMP PREEMPT_DYNAMIC Debian 6.12.1-1 (2026-01-01)" \
         bash "$script" "$@" </dev/null 2>&1)"
+    RC=$?
+}
+# auto_ecran <réponses tapées> <script> [options] : la même chose avec un vrai écran (pseudo-terminal de util-linux).
+auto_ecran() {
+    local tape="$1" commande
+    shift
+    : >"$WORK/log"
+    printf -v commande '%q ' bash "$@"
+    OUT="$(printf '%b' "$tape" | PATH="$WORK/bin:$PATH" FAKE_LOG="$WORK/log" FAKE_BACKUPS="$WORK/backups" RESCO_PREFIX="$PREFIX" \
+        RESCO_ETC="$WORK/etc" RESCO_USER=root RESCO_KIT_DIRS="$WORK/root" RESCO_MAJ_WORK="$WORK/travail" \
+        RESCO_MAJ_LOG_DIR="$WORK/journaux" RESCO_REBOOT_FLAG="$WORK/reboot-required" RESCO_BOOT_DIR="$WORK/boot" \
+        RESCO_RUNNING_KERNEL="6.12.1-amd64" RESCO_KERNEL_BUILD="#1 SMP PREEMPT_DYNAMIC Debian 6.12.1-1 (2026-01-01)" \
+        FAKE_APT_SIM="" timeout 60 script -qec "$commande" /dev/null 2>&1)"
     RC=$?
 }
 logged() { grep -qF -- "$1" "$WORK/log"; }
@@ -310,6 +326,41 @@ FAKE_APT_SIM="" auto "$AUTO" --sans-redemarrage
 [[ "$RC" -eq 0 ]] && no_work_left && ok "dossier d'un lancement interrompu retiré" || fail "ancien dossier : $RC $OUT"
 [[ -e "$WORK/travail/rendevo-$VERSION.garde/.intervention" ]] && ok "kit gardé pour une intervention laissé en place" ||
     fail "kit d'intervention retiré"
+
+echo "== 8. Adresse des alertes : une seule question, la première fois"
+QUESTION="Adresse e-mail prévenue des pannes et des alertes de sécurité"
+nouveau_serveur() {
+    reset_server
+    put_kit "$KIT_DIR/$KIT_NAME"
+    make_installed 0.7.0-rc2
+    mkdir -p "$WORK/etc"
+    printf 'RESCO_ENV=production\n' >"$WORK/etc/resco.env"
+}
+nouveau_serveur
+auto_ecran 'faux\nexploitation@ville.fr\n' "$AUTO"
+[[ "$RC" -eq 0 && "$OUT" == *"$QUESTION"*"[dsiinfra@mairie-montlucon.fr]"*"invalide"* ]] && logged "alertes=[exploitation@ville.fr]" &&
+    ok "demandée à l'écran (réponse invalide : reposée), réponse transmise à deploy/upgrade.sh" || fail "question : $RC $OUT $(cat "$WORK/log")"
+! logged "UPGRADE AVEC UN ÉCRAN" && ok "la suite se fait sans autre question" || fail "écran laissé à upgrade.sh"
+nouveau_serveur
+auto_ecran '\n' "$AUTO"
+logged "alertes=[dsiinfra@mairie-montlucon.fr]" && ok "Entrée : l'adresse proposée" || fail "Entrée : $RC $OUT $(cat "$WORK/log")"
+nouveau_serveur
+auto_ecran 'aucun\n' "$AUTO"
+logged "alertes=[]" && ok "« aucun » : réponse vide transmise" || fail "aucun : $RC $OUT $(cat "$WORK/log")"
+nouveau_serveur
+auto_ecran '' "$SYS"
+[[ "$OUT" != *"$QUESTION"* ]] && ok "script du système : jamais demandée" || fail "système : $OUT"
+nouveau_serveur
+printf 'RESCO_OPS_ALERT_EMAILS=\n' >>"$WORK/etc/resco.env"
+auto_ecran '' "$AUTO"
+[[ "$RC" -eq 0 && "$OUT" != *"$QUESTION"* ]] && ! logged "alertes=" && ok "déjà réglée, même vide : pas de question" || fail "déjà réglée : $RC $OUT"
+nouveau_serveur
+make_installed "$VERSION"
+auto_ecran '' "$AUTO"
+[[ "$OUT" != *"$QUESTION"* ]] && ok "version déjà en service : pas de question" || fail "même version : $OUT"
+nouveau_serveur
+FAKE_APT_SIM="" auto "$AUTO"
+[[ "$RC" -eq 0 && "$OUT" != *"$QUESTION"* ]] && ! logged "alertes=" && ok "sans écran : pas de question, la mise à jour se fait" || fail "sans écran : $RC $OUT"
 
 echo
 if [[ "$FAILURES" -eq 0 ]]; then

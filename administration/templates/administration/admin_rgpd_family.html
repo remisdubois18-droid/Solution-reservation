@@ -66,7 +66,7 @@ depuis son lien personnel (core/services/family_requests.py), avec « Marquer co
 
     <section class="panel panel-padded" aria-labelledby="titre-conservation">
       <h2 id="titre-conservation">Effacement automatique</h2>
-      <p class="mb0">Sans demande de la famille, ses données s'effacent d'elles-mêmes&nbsp;: chaque rendez-vous est anonymisé {{ family.retention_months }}&nbsp;mois après sa date. Si rien ne change, toute la fiche le sera au plus tard le <strong>{{ family.erased_by|local_day }}</strong>. Un nouveau rendez-vous repousse cette date.</p>
+      <p class="mb0">Sans demande de la famille, ses données s'effacent d'elles-mêmes&nbsp;: chaque rendez-vous est anonymisé (nom et coordonnées effacés) {{ family.retention_months }}&nbsp;mois après sa date. Si rien ne change, toute la fiche le sera au plus tard le <strong>{{ family.erased_by|local_day }}</strong>. Un nouveau rendez-vous repousse cette date.</p>
     </section>
   </div>
 {% endblock %}

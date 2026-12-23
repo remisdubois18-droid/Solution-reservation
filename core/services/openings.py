@@ -195,6 +195,11 @@ def reschedule(item_id, *, starts_at, ends_at, teacher_id=None, now=None):
         deadlines_before = _deadlines(pairs, now) if item.kind == Kind.OPEN else {}
         item.starts_at, item.ends_at = starts_at, ends_at
         fields = ["starts_at", "ends_at"]
+        if item.school_closure is not None:
+            # Déplacée ou changée de durée, elle n'est plus la période de la fermeture de l'établissement (MET-02) :
+            # elle devient une fermeture de ce seul professeur (« Rouvrir pour tous » ne la retire plus).
+            item.school_closure = None
+            fields.append("school_closure")
         if target != known:
             item.teacher_id = target
             item.category_id = kept_category(item.category_id, target)
@@ -326,7 +331,7 @@ def series_moments(item, members, starts_at, ends_at, now):
             moment = (starts_at, ends_at)
         elif times_changed:
             shifted = series.series_moment(
-                member.starts_at, member.ends_at, days=days, start_time=start_l.time(), end_time=end_l.time(),
+                member.starts_at, days=days, start_time=start_l.time(), end_time=end_l.time(),
                 span_days=span,
             )
             if shifted is None or utc(shifted[1]) <= now:

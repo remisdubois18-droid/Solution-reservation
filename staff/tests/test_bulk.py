@@ -8,7 +8,7 @@ from django.test import Client
 
 from core import timeutils
 from core.models import Booking, BookingEvent, BulkCancellation, OutboundEmail, SecurityEvent
-from core.services import tokens
+from core.services import bulk_limits, tokens
 from staff.tests.helpers import FAMILY_EMAIL, StaffTestCase
 
 SPAM = "robot@spam.example"
@@ -450,10 +450,8 @@ class HardeningTests(BulkTestCase):
         self.assertEqual(self.refresh(self.spam[0]).status, Booking.Status.CANCELLED)
 
     def test_plafond_horaire_des_e_mails_aux_familles(self):
-        from staff import bulk
-
-        original = bulk.HOURLY_FAMILY_EMAILS
-        bulk.HOURLY_FAMILY_EMAILS = 2
+        original = bulk_limits.HOURLY_FAMILY_EMAILS
+        bulk_limits.HOURLY_FAMILY_EMAILS = 2
         try:
             response = self.confirm(self.review(self.ids), categorie="autre", precision="Concert", prevenir="oui")
             self.assertEqual(response.status_code, 429)
@@ -463,18 +461,16 @@ class HardeningTests(BulkTestCase):
             response = self.confirm(self.review(self.ids))
             self.assertEqual(response.status_code, 302)
         finally:
-            bulk.HOURLY_FAMILY_EMAILS = original
+            bulk_limits.HOURLY_FAMILY_EMAILS = original
 
     def test_plafond_horaire_des_annulations(self):
-        from staff import bulk
-
-        original = bulk.HOURLY_CANCELLATIONS
-        bulk.HOURLY_CANCELLATIONS = 2
+        original = bulk_limits.HOURLY_CANCELLATIONS
+        bulk_limits.HOURLY_CANCELLATIONS = 2
         try:
             self.confirm(self.review(self.ids[:2]))
             response = self.confirm(self.review(self.ids[2:]))
         finally:
-            bulk.HOURLY_CANCELLATIONS = original
+            bulk_limits.HOURLY_CANCELLATIONS = original
         self.assertEqual(response.status_code, 429)
         self.assertEqual(self.refresh(self.spam[2]).status, Booking.Status.CONFIRMED)
 

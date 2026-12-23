@@ -3,6 +3,27 @@
 > Pour les professeurs du conservatoire qui gèrent leur agenda de rendez-vous.
 > Phrases courtes, pas à pas. Si un mot vous échappe, demandez à l'administrateur de l'application.
 
+## L'essentiel en une page
+
+- **Se connecter** : ouvrez **[adresse du site]/gestion/**, saisissez votre e-mail et votre mot de passe, puis le
+  **code à six chiffres** de votre application d'authentification (§2). Téléphone indisponible : « Utiliser un code de
+  secours » (§2.6).
+- **L'agenda** est la page d'accueil : « Semaine » ou « Liste », « Aujourd'hui », **« Nouveau rendez-vous »**,
+  **« Ajouter ou modifier »** et **« Plus d'actions »** (§3).
+- **Un rendez-vous** : cliquez dessus pour l'ouvrir (§4). Pour vos rendez-vous : **« Modifier »**, **« Déplacer »**,
+  **« Annuler le rendez-vous »** (motif obligatoire ; l'annulation est définitive), puis **« Honoré »** ou **« Absent »**
+  une fois le rendez-vous commencé (§5).
+- **Une famille téléphone** : **« Nouveau rendez-vous »**, choisissez le professeur, un créneau libre, puis renseignez
+  l'élève (§6).
+- **Vos disponibilités** : menu **« Disponibilités »** : horaires habituels, créneaux ponctuels et prioritaires,
+  « Fermer une période », durée d'un rendez-vous (§8).
+- **Vos e-mails** : menu **« Mes notifications »** : un e-mail à chaque rendez-vous pris, déplacé ou annulé, un
+  récapitulatif quotidien, ou les deux (§9).
+- **Menu « Mon compte »** (en haut à droite) : codes de secours, changer de téléphone, sessions ouvertes, affichage de
+  l'agenda, et cette aide.
+- **Sécurité** : ne partagez jamais votre mot de passe ni vos codes ; déconnectez-vous en partant ; au moindre doute,
+  prévenez l'administrateur (§11).
+
 ## Ce que vous pouvez faire
 
 - Consulter **votre agenda**, et ceux de vos collègues si l'administrateur vous les a ouverts (en **lecture
@@ -32,11 +53,13 @@ recevez vous dit laquelle :
 | Vous recevez l'e-mail… | Vous avez… | Lisez |
 |---|---|---|
 | « Votre accès à l'espace agents », qui commence par « Un compte a été créé pour vous » | un **compte local** : vous choisissez un mot de passe propre à l'espace agents | §1.1 |
-| « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à l'annuaire de la collectivité » | un **compte de l'annuaire** : vous utilisez le **mot de passe de votre session**, celui qui ouvre votre ordinateur de travail de la collectivité | §1.2 |
-| « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à votre compte Microsoft de la collectivité » | un **compte Microsoft** : vous vous connectez sur la page de Microsoft, comme pour votre messagerie professionnelle | §1.3 |
+| « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à l'annuaire de la collectivité » | un **compte de l'annuaire** : vous utilisez le **mot de passe de votre session**, celui qui ouvre votre ordinateur de travail de la collectivité | §1.2 | <!-- connexion:annuaire -->
+| « Activez votre accès à l'espace agents », qui dit « Votre compte […] est relié à votre compte Microsoft de la collectivité » | un **compte Microsoft** : vous vous connectez sur la page de Microsoft, comme pour votre messagerie professionnelle | §1.3 | <!-- connexion:microsoft -->
 
+<!-- connexion:annuaire -->
 La plupart des professeurs ont un compte local. Le compte de l'annuaire n'existe que si la DSI a mis ce service en
 route. Il convient aux personnes qui ouvrent souvent une session sur un ordinateur de la collectivité.
+<!-- /connexion:annuaire -->
 
 ### 1.1 Compte local
 
@@ -57,6 +80,7 @@ route. Il convient aux personnes qui ouvrent souvent une session sur un ordinate
    ne seront plus jamais affichés. Le bouton **« Imprimer les codes »** n'imprime que les codes (aucune donnée des
    élèves). Cliquez ensuite sur **« J'ai noté mes codes, continuer »**.
 
+<!-- connexion:annuaire -->
 ### 1.2 Compte de l'annuaire de la collectivité
 
 1. Vous recevez l'e-mail **« Activez votre accès à l'espace agents »**. Ouvrez le lien qu'il contient. Il est valable
@@ -88,6 +112,8 @@ l'annuaire ». Votre application d'authentification reste la même : connectez-v
 connexion habituelle, avec le mot de passe de votre session (§2.2). Si votre double authentification n'était pas encore activée, vous recevez à la
 place l'e-mail d'activation : suivez le §1.2.
 
+<!-- /connexion:annuaire -->
+<!-- connexion:microsoft -->
 ### 1.3 Compte Microsoft de la collectivité
 
 1. Vous recevez l'e-mail **« Activez votre accès à l'espace agents »**. Ouvrez le lien qu'il contient (valable trois
@@ -105,6 +131,7 @@ s'affiche ? Vous vous êtes connecté(e) avec un autre compte (celui d'un collè
 personnel). Cliquez de nouveau sur « Continuer avec Microsoft » et choisissez votre propre compte ; si cela continue,
 prévenez l'administrateur.
 
+<!-- /connexion:microsoft -->
 La double authentification est **obligatoire** pour tous : sans elle, aucun accès. Elle protège les données des élèves,
 même si votre mot de passe était découvert.
 
@@ -136,7 +163,9 @@ sur la page et votre saisie est remise dans le formulaire (vérifiez-la, puis en
 - **Nouveau téléphone, ou un second téléphone de secours** : menu **« Mon compte » → « Changer de téléphone »**.
   Saisissez le code de votre téléphone actuel (si vous venez de vous connecter, attendez le code suivant), scannez
   le nouveau code QR (avec les deux appareils si vous en voulez deux), puis saisissez un code du nouveau téléphone.
-  Vos codes de secours ne changent pas ; vous recevez un e-mail d'information. Le code QR est valable 15 minutes :
+  Vos codes de secours ne changent pas ; vos autres sessions ouvertes (autres navigateurs, autres appareils) sont
+  fermées, et vous recevez un e-mail d'information. Il en va de même quand vous générez de nouveaux codes de secours.
+  Le code QR est valable 15 minutes :
   passé ce délai, la page l'annonce. Ressaisissez alors le code de votre téléphone actuel, scannez le nouveau code QR,
   et supprimez dans l'application du nouveau téléphone le compte ajouté avec l'ancien code QR (il ne fonctionne pas).
 - **Téléphone perdu** : connectez-vous avec un code de secours, puis ouvrez « Mon compte → Changer de téléphone » et
@@ -149,19 +178,21 @@ sur la page et votre saisie est remise dans le formulaire (vérifiez-la, puis en
   **« M'envoyer le lien d'activation »**.
 - **Changer votre mot de passe** : menu **« Mon compte »** en haut à droite, puis « Modifier mon mot de passe ».
 
+<!-- connexion:annuaire -->
 ### 2.2 Avec un compte de l'annuaire
 
 Il n'y a qu'**une seule page de connexion** pour tous les agents : la page « Connexion au conservatoire ».
 
 1. Ouvrez l'adresse de l'espace agents : **[adresse du site]/gestion/**.
-2. Saisissez votre **adresse e-mail professionnelle** et le **mot de passe de votre session** (celui de votre ordinateur
-   de travail), puis cliquez sur **« Se connecter »**.
-3. Saisissez le **code à six chiffres** de votre application d'authentification (il change toutes les 30 secondes).
-   Téléphone indisponible : lien « Utiliser un code de secours » (§2.6).
-4. Vous arrivez sur votre agenda.
+2. Sur la même page, saisissez votre **adresse e-mail professionnelle**, le **mot de passe de votre session** (celui de
+   votre ordinateur de travail) **et** le **code à six chiffres** de votre application d'authentification (il change
+   toutes les 30 secondes), dans le champ « Code de double authentification ». Téléphone indisponible : saisissez à la
+   place un de vos codes de secours (§2.6).
+3. Cliquez sur **« Se connecter »** : vous arrivez sur votre agenda.
 
 L'espace agents ne garde jamais le mot de passe de votre session : il le fait vérifier par l'annuaire de la
-collectivité. Après **trois** mots de passe refusés, il cesse de l'envoyer à l'annuaire pendant un moment (35 minutes
+collectivité, et seulement si le code est juste (sans votre téléphone, personne ne peut essayer votre mot de passe
+depuis cette page). Après **trois** mots de passe refusés, il cesse de l'envoyer à l'annuaire pendant un moment (35 minutes
 avec les réglages habituels) : ainsi, votre compte de la collectivité n'est jamais verrouillé à cause de l'espace agents,
 ce qui bloquerait aussi votre ordinateur et votre messagerie.
 
@@ -169,8 +200,8 @@ ce qui bloquerait aussi votre ordinateur et votre messagerie.
 
 | Le site affiche… | Ce que cela veut dire | Que faire |
 |---|---|---|
-| « Identifiants incorrects. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez. » | L'adresse ou le mot de passe de votre session est faux, ou votre compte ne peut pas se connecter pour le moment (première connexion pas encore faite, connexion bloquée après plusieurs mots de passe refusés, compte désactivé ou retiré de l'annuaire). Pour votre sécurité, le site ne dit pas lequel. | Vérifiez votre saisie (touche majuscule, disposition du clavier). **Ne réessayez pas en boucle** : après trois refus, attendez ou demandez à l'administrateur de vous débloquer (il ne peut vous rendre qu'**un seul** essai : assurez-vous d'abord que ce mot de passe ouvre bien votre session sur votre ordinateur de travail). Première connexion : utilisez le lien de l'e-mail (§1.2). Mot de passe expiré ou oublié : §2.4. |
-| « Ce code n'est pas valable ou a déjà été utilisé. […] » (page du code) | Le code à six chiffres est faux ou déjà utilisé. | Attendez un nouveau code. Vérifiez que l'heure de votre téléphone se règle automatiquement. Après plusieurs codes faux, la connexion est bloquée quelques minutes, comme pour un compte local (§2.1). |
+| « Identifiants incorrects. Vérifiez votre adresse e-mail et votre mot de passe, puis réessayez. » | L'adresse, le mot de passe de votre session ou le code est faux (ou le code manque), ou votre compte ne peut pas se connecter pour le moment (première connexion pas encore faite, connexion bloquée après plusieurs mots de passe refusés, compte désactivé ou retiré de l'annuaire). Pour votre sécurité, le site ne dit pas lequel. | Vérifiez votre saisie (touche majuscule, disposition du clavier). **Ne réessayez pas en boucle** : après trois refus, attendez ou demandez à l'administrateur de vous débloquer (il ne peut vous rendre qu'**un seul** essai : assurez-vous d'abord que ce mot de passe ouvre bien votre session sur votre ordinateur de travail). Première connexion : utilisez le lien de l'e-mail (§1.2). Mot de passe expiré ou oublié : §2.4. |
+| Le même message, après un code faux | Le code à six chiffres est faux ou déjà utilisé. | Attendez un nouveau code. Vérifiez que l'heure de votre téléphone se règle automatiquement. Après plusieurs codes faux, la connexion est bloquée quelques minutes, comme pour un compte local (§2.1). |
 | « L'annuaire de la collectivité ne répond pas pour le moment. […] » | L'annuaire ou le réseau de la collectivité est en panne. | Réessayez dans quelques minutes. Si cela dure, prévenez l'administrateur. |
 | « La connexion par l'annuaire est momentanément indisponible. […] » | Un problème de réglage entre l'espace agents et l'annuaire. | Prévenez l'administrateur. |
 | « Trop de tentatives. Patientez quelques minutes avant de réessayer. » | Trop d'essais en peu de temps. | Patientez quelques minutes. |
@@ -196,12 +227,13 @@ Le lien « Modifier mon mot de passe » du menu « Mon compte » n'apparaît pas
 
 ### 2.5 Téléphone perdu ou changé (compte de l'annuaire)
 
-En attendant, vous pouvez vous connecter avec un code de secours : saisissez d'abord le mot de passe de votre session
-sur la page de connexion, puis, à la place du code, cliquez sur « Utiliser un code de secours » (§2.6).
+En attendant, vous pouvez vous connecter avec un code de secours : sur la page de connexion, saisissez le mot de passe de
+votre session et, dans le champ « Code de double authentification », un de vos codes de secours (§2.6).
 
 Demandez à l'administrateur de réinitialiser votre double authentification. Vous recevez aussitôt un e-mail
 d'activation : suivez le §1.2 (mot de passe de votre session, puis nouveau code QR).
 
+<!-- /connexion:annuaire -->
 ### 2.6 Les codes de secours
 
 Les codes de secours vous permettent de vous connecter **sans votre téléphone** (oublié, en panne, perdu). Vous en
@@ -235,6 +267,7 @@ réseau. « Cette session » désigne l'appareil que vous utilisez.
 - **Une session que vous ne reconnaissez pas ?** Fermez-la, changez votre mot de passe (compte local) et prévenez
   l'administrateur.
 
+<!-- connexion:microsoft -->
 ### 2.7 Avec un compte Microsoft : la page « Connexion avec le compte Microsoft »
 
 1. Sur la page de connexion, cliquez sur le lien **« Connexion avec le compte Microsoft »**.
@@ -258,6 +291,7 @@ connectez-vous si besoin avec un code de secours (§2.6), puis prévenez l'admin
 authentification ; vous recevez alors un nouvel e-mail d'activation (§1.3). **Sur un poste partagé**, déconnectez-vous de l'espace agents **et** de votre compte Microsoft
 (messagerie, Teams) avant de partir.
 
+<!-- /connexion:microsoft -->
 ## 3. L'agenda
 
 L'agenda est la page d'accueil. Les heures sont celles de Paris.
@@ -301,7 +335,7 @@ Chaque professeur a sa couleur (vous pouvez choisir à la place une couleur par 
 de votre agenda », plus bas). Deux rendez-vous à la même heure chez deux professeurs s'affichent côte à côte :
 aucun ne cache l'autre. Le nom du professeur n'est écrit dans les cases qu'en vue **« Tous les professeurs »** (quand
 plusieurs agendas sont affichés ensemble) ; dans l'agenda d'un seul professeur, il serait répété partout. Le statut de chaque rendez-vous est écrit en toutes lettres (pas seulement par la couleur) :
-à venir, annulé, honoré, absent, ou **« À renseigner »** quand un rendez-vous est passé et que la présence n'est pas
+à venir, annulé, venu, absent, ou **« À renseigner »** quand un rendez-vous est passé et que la présence n'est pas
 notée.
 
 Dans la vue **« Semaine »**, la première ligne d'un rendez-vous donne l'heure de début et le statut. L'heure de fin
@@ -488,12 +522,12 @@ collègues gardent leur propre affichage, et rien ne change pour les familles.
 
 | Vous pouvez choisir… | Comment |
 |---|---|
-| La couleur des rendez-vous | **« La couleur de chaque professeur »** (au départ) ou **« Une couleur par statut du rendez-vous »** : à venir, en attente de confirmation, à renseigner, honoré, absent, annulé, chacun avec sa couleur (des couleurs claires sont proposées, changez celles que vous voulez). Changer la couleur d'un statut choisit aussi « Une couleur par statut du rendez-vous » ; si votre navigateur ne le fait pas, un message vous le rappelle après l'enregistrement. |
+| La couleur des rendez-vous | **« La couleur de chaque professeur »** (au départ) ou **« Une couleur par statut du rendez-vous »** : à venir, en attente de confirmation, à renseigner, venu, absent, annulé, chacun avec sa couleur (des couleurs claires sont proposées, changez celles que vous voulez). Changer la couleur d'un statut choisit aussi « Une couleur par statut du rendez-vous » ; si votre navigateur ne le fait pas, un message vous le rappelle après l'enregistrement. |
 | La couleur des autres cases | Créneau libre, créneau prioritaire libre, créneau personnel, heures fermées : cochez **« Utiliser ma couleur »** et choisissez-la. Sans cette case, la case garde son apparence de départ. Même avec une couleur foncée, les bordures en tirets (créneau libre) ou en pointillés (créneau personnel) restent visibles. Choisir une couleur coche aussi « Utiliser ma couleur » ; si votre navigateur ne le fait pas, un message vous dit après l'enregistrement que la couleur choisie n'est pas utilisée. |
 | Ce qui est écrit dans les cases | Heure, nom de l'élève, instrument, statut, mention « Prioritaire » et réponse à la question, nom du professeur (proposé seulement si vous pouvez afficher plusieurs agendas ensemble ; décoché, seule la couleur de chaque professeur le distingue dans la grille, et la vue « Liste » ne l'écrit pas), titre d'un créneau personnel : décochez ce que vous ne voulez pas voir. |
 | Les heures de la grille | De 08:00 à 19:00 au départ ; par exemple de 13:00 à 21:00 si vous recevez l'après-midi. Vos créneaux libres et vos heures fermées en dehors de ces heures ne sont alors pas dessinés dans la grille : une phrase sous le titre de l'agenda les nomme (« 16 créneaux libres en dehors de vos heures… »), avec le lien **« Afficher toutes les heures »** (puis **« Revenir à vos heures »**). Un rendez-vous ou un créneau personnel en dehors de vos heures agrandit toujours la grille. Avec 08:00 – 19:00, la grille s'agrandit pour tout montrer, comme au départ. La vue « Liste » et le téléphone, qui n'ont pas de grille, montrent toujours toutes les heures. |
 | Les jours affichés | Toute la semaine au départ ; décochez par exemple le dimanche. L'agenda nomme les jours non affichés, avec un lien vers « Personnaliser mon agenda » pour les cocher de nouveau. |
-| La présentation à l'ouverture | Vue « Semaine » ou « Liste », annulations affichées ou non, et hauteur des heures dans la grille : **« Normale, agrandie les semaines de créneaux courts »** (au départ) : une semaine qui a des rendez-vous ou des créneaux de moins de 25 minutes (créneaux de 15 minutes) s'affiche d'elle-même en très grande, pour que le nom de l'élève se lise dans chaque case ; **« Normale, sans agrandissement »** : la même hauteur toutes les semaines (une case de 15 minutes est alors petite, le nom de l'élève peut y être coupé : il reste dans la bulle au survol et dans le détail) ; **« Grande »** ou **« Très grande »** : plus de place dans chaque case, toutes les semaines. |
+| La présentation à l'ouverture | Vue « Semaine » ou « Liste », annulations affichées ou non, et hauteur des heures dans la grille : **« Normale, agrandie au doigt les semaines de créneaux courts »** (au départ) : sur une tablette ou un écran tactile, une semaine qui a des rendez-vous ou des créneaux de moins de 25 minutes (créneaux de 15 minutes) s'affiche d'elle-même en très grande, pour que chaque case se touche facilement ; à l'ordinateur, la semaine garde la hauteur normale et ces rendez-vous courts sont écrits en petit (heure, statut et nom), leur détail en passant la souris dessus ou en cliquant ; **« Normale, sans agrandissement »** : la même hauteur toutes les semaines (une case de 15 minutes est alors petite, le nom de l'élève peut y être coupé : il reste dans la bulle au survol et dans le détail) ; **« Grande »** ou **« Très grande »** : plus de place dans chaque case, toutes les semaines. |
 | Le son des rappels | Coupé au départ. Cochez « Jouer un petit son à l'arrivée d'un rappel » (partie « Rappels ») ; « Écouter le son » le fait entendre. |
 
 Cliquez sur **« Enregistrer »** : vous revenez à l'agenda (à la même semaine si vous veniez de l'agenda), déjà
@@ -506,7 +540,7 @@ Ce qui reste toujours vrai, quels que soient vos choix :
 - **Le texte reste lisible** : il s'écrit de lui-même en blanc ou en foncé selon la couleur choisie.
 - **La couleur n'est jamais le seul repère** : les mots « Libre », « Fermé », « Bloqué », « Note », les bordures en
   tirets ou en pointillés et les motifs restent. Si vous masquez le statut, une petite icône le remplace dans chaque
-  case (horloge : à venir ; enveloppe : en attente ; point d'interrogation : à renseigner ; coche : honoré ; croix :
+  case (horloge : à venir ; enveloppe : en attente ; point d'interrogation : à renseigner ; coche : venu ; croix :
   absent ; calendrier barré d'une croix : annulé), expliquée sous la grille. Chacune ne sert qu'à ce statut : le
   crayon reste celui d'une « Note », le cercle barré celui de « Fermé ».
 - **Rien n'est caché** : une information que vous ne faites pas écrire dans la case reste dans le détail (cliquez sur
@@ -676,13 +710,14 @@ L'annulation est **définitive** : pour rétablir le rendez-vous, il faut en sai
 
 ### Noter la présence
 
-Une fois le rendez-vous commencé, le détail propose **« Honoré »** ou **« Absent »**. Vous pouvez revenir en arrière
+Une fois le rendez-vous commencé, le détail propose **« Venu »** ou **« Absent »**. Vous pouvez revenir en arrière
 avec **« Remettre à renseigner »**. Ces données alimentent les taux de présence des rapports.
 
 ### Le lien personnel de la famille
 
-Dans le détail, la rubrique **« Lien personnel de la famille »** permet de **révoquer** le lien (si une famille l'a
-transmis à une mauvaise personne) et d'**envoyer un nouveau lien** par e-mail.
+Dans le détail, la rubrique **« Lien personnel de la famille »** propose **« Envoyer un nouveau lien à la famille »**
+(la famille a perdu son e-mail : l'ancien lien est désactivé et le nouveau part aussitôt) et, en second,
+**« Désactiver le lien sans en envoyer »** (lien transmis à une mauvaise personne).
 
 ### Si le site dit « Ce rendez-vous a été modifié entre-temps »
 
@@ -852,7 +887,7 @@ lecteurs ne voient que « Fermé »).
 
 **Chacun de ces deux boutons enregistre la fermeture tout de suite** : il n'y a pas d'autre étape. « Fermer ET
 annuler… » annule aussitôt les rendez-vous et prévient les familles par e-mail ; choisissez-le seulement quand vous
-êtes sûr. Pour revenir en arrière avant de choisir : **« Modifier la période ou le motif »**, ou **« Annuler, ne rien
+êtes sûr. Pour revenir en arrière avant de choisir : **« Modifier la période ou le motif »**, ou **« Revenir sans
 enregistrer »**. Si aucun rendez-vous n'est concerné, un seul bouton s'affiche : **« Enregistrer la fermeture »**.
 
 L'**aperçu**, replié en bas de la page, montre les **créneaux libres des 4 prochaines semaines** : c'est ce que
@@ -893,9 +928,11 @@ Les chiffres sont limités à vos agendas. **Aucun nom d'élève ni coordonnée*
 ## 11. Bonnes pratiques de sécurité
 
 - Ne partagez jamais votre mot de passe ni vos codes à six chiffres. L'administrateur ne vous les demandera pas.
+<!-- connexion:annuaire -->
 - **Compte de l'annuaire** : le mot de passe de votre session ouvre aussi votre ordinateur de travail, et souvent votre
   messagerie. Ne le saisissez que sur la page de connexion, à l'adresse habituelle de l'espace agents.
   L'espace agents ne l'enregistre jamais. Personne ne vous le demandera par e-mail ni par téléphone.
+<!-- /connexion:annuaire -->
 - Verrouillez votre ordinateur et **déconnectez-vous** en partant. Après une période sans activité, l'espace agents
   vous déconnecte de lui-même.
 - Gardez vos **codes de secours** comme une clé : à part du téléphone, jamais dans un e-mail.

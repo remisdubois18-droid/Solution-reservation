@@ -37,8 +37,10 @@ class HeaderStylesheetTests(SimpleTestCase):
         # en bande au-dessus du contenu, comme en 800 px (e2e/agenda-tablette.cjs : deux lignes au plus à 820 et 900).
         bands = [width for width, body in media_blocks() if re.search(r"\.management-layout \{\s*display:block;", body)]
         self.assertIn(1000, bands)
-        body = dict(media_blocks())[1000]
-        self.assertRegex(body, r"\.side-nav \{\s*display:flex;\s*overflow:auto;")
+        # Plusieurs blocs « jusqu'à 1000 px » existent dans la feuille (liste de la cloche, plus bas) : celui de la bande.
+        body = next(text for width, text in media_blocks() if width == 1000 and ".management-layout {" in text)
+        # Le menu passe à la ligne, il ne défile plus.
+        self.assertRegex(body, r"\.side-nav \{\s*display:flex;\s*flex-wrap:wrap;\s*overflow:visible;")
         self.assertRegex(body, r"\.nav-note \{\s*display:none;")
 
 
@@ -51,3 +53,14 @@ class HeaderNameInMenuTests(StaffTestCase):
         page = self.client.get("/gestion/agenda").content.decode()
         self.assertIn('<span class="header-user">Marie-Christine Delaroche-Vasseur</span>', page)
         self.assertIn('<p class="account-menu-name">Marie-Christine Delaroche-Vasseur</p>', page)
+
+
+class ReminderPanelStylesheetTests(SimpleTestCase):
+    def test_liste_de_la_cloche_contre_le_bord_de_l_en_tete_jusqu_a_1000_px(self):
+        # Audit du 21/12/2026 (COD-02, e2e/agenda-tablette.cjs avec axe-core) : alignée sur la cloche, la liste
+        # laissait du lien « Rapports » une bande de 5 px à 800 px (cible trop petite au doigt).
+        bodies = [text for width, text in media_blocks() if width == 1000]
+        self.assertTrue(
+            any(re.search(r"\.reminder-menu \{\s*position:static;", text) for text in bodies)
+            and any(re.search(r"\.reminder-panel \{\s*right:12px;", text) for text in bodies)
+        )

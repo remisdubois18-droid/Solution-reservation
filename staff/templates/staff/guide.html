@@ -1,0 +1,47 @@
+{% extends "staff/base.html" %}
+{% comment %}
+Aide intégrée (chantier 20 de l'audit du 21/12/2026, constat UTI-01 ; staff/aide.py) : un guide d'utilisation en page
+lisible. En tête, les guides que l'agent peut lire (le sien est signalé), la présentation du guide, puis la fiche « L'essentiel en une page », le
+sommaire et le guide. Le HTML du guide vient de core.guides (Markdown converti côté serveur, HTML brut échappé, liens
+filtrés) : aucun script ni style en ligne (CSP).
+{% endcomment %}
+{% block title %}Aide · {{ guide_title }}{% endblock %}
+{% block staff_title %}{{ guide_title }}{% endblock %}
+{% block staff_intro %}<p>Aide de l'espace agents : les guides d'utilisation de Rendevo.</p>{% endblock %}
+{% block staff_content %}
+  <nav class="guide-switch" aria-label="Guides d'utilisation">
+    <ul>
+      {% for other in other_guides %}
+        <li><a href="{{ other.url }}"{% if other.name == guide_name %} aria-current="page"{% endif %}>{{ other.title }}{% if other.own %} <span class="guide-own">(votre guide)</span>{% endif %}</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
+  {% if intro_html %}<div class="guide-intro prose">{{ intro_html }}</div>{% endif %}
+  {% if essential_html %}
+    <section class="guide-essential" aria-labelledby="guide-essentiel-titre">
+      <h2 id="guide-essentiel-titre">{{ essential_title }}</h2>
+      {{ essential_html }}
+    </section>
+  {% endif %}
+  {% if toc %}
+    <nav class="guide-toc" aria-labelledby="guide-sommaire-titre">
+      <h2 id="guide-sommaire-titre">Sommaire</h2>
+      <ul>
+        {% for anchor, text, children in toc %}
+          <li><a href="#{{ anchor }}">{{ text }}</a>
+            {% if children %}
+              <ul>
+                {% for child_anchor, child_text in children %}
+                  <li><a href="#{{ child_anchor }}">{{ child_text }}</a></li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </nav>
+  {% endif %}
+  <article class="guide-body prose" aria-label="{{ guide_title }}">
+    {{ body_html }}
+  </article>
+{% endblock %}

@@ -20,12 +20,14 @@ Principes communs
 """
 
 import calendar
+import copy
 import datetime as dt
 import hashlib
 import logging
 import re
 import secrets
 import smtplib
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
@@ -39,12 +41,16 @@ from django.db.models import F, Max, Q
 from core import access_log, timeutils
 from core.instruments import has_label
 from core.models import (
+    AgendaReminder,
+    AgendaReminderState,
+    AvailabilityException,
     BlockedEmail,
     Booking,
     BookingEvent,
     BulkCancellation,
     FamilyRequest,
     Instrument,
+    LoginFailureAlert,
     OutboundEmail,
     PersonalLink,
     PersonalSlot,
@@ -55,8 +61,9 @@ from core.models import (
     StaffSession,
     Teacher,
     UsedChallenge,
+    new_reference,
 )
-from core.security import log_event
+from core.security import FAMILY_BOOKING_KEYS, log_event
 from core.services import blocklist, mail, priority, tokens
 from core.services.booking import (
     Actor,
@@ -65,6 +72,7 @@ from core.services.booking import (
     notify_teachers_of_erasure,
     record_event,
 )
+from core.services.erasure import erasure_queryset  # définie dans core, toujours importable d'ici
 
 logger = logging.getLogger("resco.notifications")
 
@@ -144,7 +152,19 @@ def _log_activity(task, counters):
 # ---------------------------------------------------------------------------
 
 BATCH_SIZE = 50  # messages traités par lot (une seule connexion SMTP par lot)
-MAX_ATTEMPTS = 8  # au-delà, le message passe en « échec définitif »
+MAX_ATTEMPTS = OutboundEmail.MAX_ATTEMPTS  # au-delà, le message passe en « échec définitif »
+
+# Durée d'envoi d'une exécution (MET-04) : passé ce temps, plus aucun lot ni aucun message n'est commencé ; ceux déjà
+# réservés et pas encore essayés sont rendus à la file, sans compter de tentative. run_scheduled envoie deux fois par
+# exécution (2 × 3 min) ; s'y ajoutent l'ouverture de la connexion et le message en cours. Chaque commande SMTP est
+# bornée par EMAIL_TIMEOUT (60 s) et le premier délai dépassé arrête tout l'envoi (pause de 5 min, _pause_queue) :
+# seul un relais qui répondrait à chaque commande juste avant 60 s pourrait dépasser TimeoutStartSec=15min.
+SEND_TIME_BUDGET_SECONDS = 3 * 60
+
+
+def _clock():
+    """Horloge de la durée d'envoi (remplaçable dans les tests sans toucher à celle du reste du processus)."""
+    return time.monotonic()
 
 # Réservation d'un message avant envoi : si le programme est tué entre l'envoi
 # et l'enregistrement du résultat, le message sera simplement réessayé après ce
@@ -174,6 +194,9 @@ class SendReport:
     cancelled: int = 0  # rappels devenus inutiles, annulés sans envoi
     locked: bool = False  # un autre envoi était déjà en cours
     smtp_down: bool = False  # impossible de joindre le serveur de messagerie
+    timed_out: bool = False  # le serveur de messagerie n'a pas répondu à temps : envoi arrêté pour cette exécution
+    out_of_time: bool = False  # durée d'envoi de l'exécution atteinte : la suite partira à l'exécution suivante
+    paused: bool = False  # pause après un délai dépassé (TIMEOUT_PAUSE) : rien n'est envoyé
     dry_run: bool = False
 
 
@@ -197,20 +220,58 @@ OUTLOOK_ONLY_REASON = (
 )
 
 
-def skip_reason(email, now):
+class SkipContext:
+    """Ce que skip_reason lit en base, lu une seule fois pour toute une page de messages (audit MET-06 : la page
+    « E-mails » de l'administration refaisait ces requêtes pour chaque ligne).
+
+    Domaines autorisés, professeurs destinataires et leur départ, messages des mêmes rendez-vous (pour « un message
+    plus récent le remplace ») : trois ou quatre requêtes en tout, quel que soit le nombre de lignes. Les messages
+    doivent avoir leur rendez-vous et son professeur déjà joints (select_related("booking__teacher")). Le résultat de
+    skip_reason est le même qu'avec une lecture message par message. L'envoi lui-même n'utilise pas ce contexte : il
+    relit tout juste avant de partir.
+    """
+
+    def __init__(self, emails):
+        unsent = (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED)
+        emails = [email for email in emails if email.status in unsent]
+        self.domains = mail.notification_domains()
+        booking_ids = {email.booking_id for email in emails if email.booking_id}
+        self.siblings = {}
+        if booking_ids:
+            others = OutboundEmail.objects.filter(booking_id__in=booking_ids).only(
+                "pk", "booking_id", "kind", "to_address", "dedupe_key"
+            )
+            for other in others:
+                self.siblings.setdefault(other.booking_id, []).append(other)
+        teacher_ids = {mail.teacher_recipient(email) for email in emails if email.kind in mail.TEACHER_KINDS}
+        teacher_ids.discard(None)
+        self.teachers = Teacher.objects.in_bulk(teacher_ids) if teacher_ids else {}
+        self.left = mail.teachers_who_left(self.teachers) if self.teachers else set()
+
+    def superseded(self, email):
+        return mail.superseded_among(email, self.siblings.get(email.booking_id, ()))
+
+
+def _superseded(email, context):
+    return context.superseded(email) if context is not None else mail.superseded(email)
+
+
+def skip_reason(email, now, context=None):
     """Motif pour lequel un message en attente ne doit PAS partir, ou None s'il peut partir.
 
     Appelée juste avant l'envoi (et par l'administration avant « Renvoyer ») : un message réessayé après une panne
     de messagerie, ou remis dans la file par un administrateur, ne part pas s'il est devenu faux (audit
     bugs-fonctionnels#1 et #5), ni, pour un message à un professeur, vers une adresse hors des domaines autorisés,
     après son départ ou vers une adresse qu'il a changée depuis (rgpd-donnees#1).
+    `context` : SkipContext d'une page de messages (lectures faites une fois pour toute la page) ; None : tout est
+    lu ici.
     """
     if email.to_address.lower().endswith("@" + ANONYMIZED_DOMAIN):
         return "Adresse anonymisée : message non envoyé."
     if email.body_text in mail.ERASED_BODIES:
         return "Texte du message déjà effacé : message non envoyé."
     if email.kind in mail.TEACHER_KINDS:
-        reason = teacher_recipient_reason(email)
+        reason = teacher_recipient_reason(email, context)
         if reason:
             return reason
     if email.kind == mail.TEACHER_EVENT_KIND and email.calendar_text and email.subject.startswith(OUTLOOK_ONLY_SUBJECT):
@@ -226,15 +287,15 @@ def skip_reason(email, now):
             return "Délai de confirmation dépassé : demande de confirmation non envoyée."
         if email.to_address.lower() != booking.email.lower():
             return mail.ADDRESS_CHANGED_REASON
-        if mail.superseded(email):
+        if _superseded(email, context):
             return mail.SUPERSEDED_REASON
         return None
     if email.kind in mail.FAMILY_STATE_KINDS or email.kind in mail.FAMILY_CANCELLATION_KINDS:
-        return _stale_family_reason(email, now)
+        return _stale_family_reason(email, now, context)
     if email.kind == mail.FAMILY_PRIORITY_DEADLINE_KIND:
         # Date limite de remplacement repoussée, ou réponse passée à « Non » par un agent : inutile si le rendez-vous
         # n'est plus remplaçable à l'envoi (réponse corrigée en « Oui », date limite passée…).
-        reason = _stale_family_reason(email, now)
+        reason = _stale_family_reason(email, now, context)
         if reason:
             return reason
         state = priority.priority_of(email.booking, now)
@@ -242,7 +303,7 @@ def skip_reason(email, now):
             return "Rendez-vous qui ne peut plus être remplacé : message périmé, non envoyé."
         return None
     if email.kind == mail.TEACHER_EVENT_KIND:
-        return _stale_teacher_reason(email, now)
+        return _stale_teacher_reason(email, now, context)
     if email.kind != "family_reminder":
         return None
     booking = email.booking
@@ -257,7 +318,7 @@ def skip_reason(email, now):
     return None
 
 
-def _stale_family_reason(email, now):
+def _stale_family_reason(email, now, context=None):
     """Confirmation, déplacement, nouveau lien ou annulation devenus faux depuis leur mise en file (ou None)."""
     booking = email.booking
     if booking is None:
@@ -266,7 +327,7 @@ def _stale_family_reason(email, now):
         return "Rendez-vous effacé : message non envoyé."
     if email.to_address.lower() != booking.email.lower():
         return mail.ADDRESS_CHANGED_REASON
-    if mail.superseded(email):
+    if _superseded(email, context):
         return mail.SUPERSEDED_REASON
     if email.kind not in mail.FAMILY_CANCELLATION_KINDS:
         if booking.status == Booking.Status.CANCELLED:
@@ -286,7 +347,7 @@ TEACHER_ADDRESS_CHANGED_REASON = (
 TEACHER_GONE_REASON = "Professeur supprimé depuis : message non envoyé."
 
 
-def teacher_recipient_reason(email):
+def teacher_recipient_reason(email, context=None):
     """Motif pour lequel un message à un professeur ne doit plus partir à son adresse, ou None.
 
     Relecture de rgpd-donnees#1 : la règle « rien ne part vers une adresse hors des domaines autorisés, ni après le
@@ -298,12 +359,16 @@ def teacher_recipient_reason(email):
     teacher_id = mail.teacher_recipient(email)
     if teacher_id is None:
         return None
-    teacher = Teacher.objects.filter(pk=teacher_id).first()
+    if context is not None:
+        teacher = context.teachers.get(teacher_id)
+    else:
+        teacher = Teacher.objects.filter(pk=teacher_id).first()
     if teacher is None:
         return TEACHER_GONE_REASON
-    if mail.teacher_has_left(teacher):
+    has_left = teacher.pk in context.left if context is not None else mail.teacher_has_left(teacher)
+    if has_left:
         return TEACHER_LEFT_REASON
-    domains = mail.notification_domains()
+    domains = context.domains if context is not None else mail.notification_domains()
     if not mail.domain_allowed(email.to_address, domains):
         return (
             f"Adresse du professeur hors des domaines autorisés ({mail.domains_label(domains)}) : message non envoyé. "
@@ -314,7 +379,7 @@ def teacher_recipient_reason(email):
     return None
 
 
-def _stale_teacher_reason(email, now):
+def _stale_teacher_reason(email, now, context=None):
     """Notification au professeur devenue fausse depuis sa mise en file (ou None).
 
     Relecture de bugs-fonctionnels#1 : une annulation en masse ou une annulation par le professeur lui-même
@@ -328,7 +393,7 @@ def _stale_teacher_reason(email, now):
         return None  # message détaché de tout rendez-vous : rien à comparer
     if booking.anonymized_at:
         return "Rendez-vous effacé : message non envoyé."
-    if mail.superseded(email):
+    if _superseded(email, context):
         return mail.SUPERSEDED_REASON
     event, teacher_id = mail.teacher_event(email)
     if event not in mail.TEACHER_SCHEDULE_EVENTS:
@@ -364,6 +429,41 @@ def describe_error(exc):
     return f"{type(exc).__name__} : {text}"[:500]
 
 
+def is_timeout(exc):
+    """Vrai si l'échec vient d'un délai d'attente dépassé (directement, ou enveloppé par smtplib dans
+    SMTPServerDisconnected : « Connection unexpectedly closed: timed out »)."""
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        if isinstance(exc, TimeoutError):  # socket.timeout en est un alias
+            return True
+        seen.add(id(exc))
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
+# Refus définitifs propres au DESTINATAIRE (codes étendus de la RFC 3463) : adresse ou domaine inexistant, adresse mal
+# écrite, boîte fermée. Seuls ceux-là mettent aussitôt le message « en échec ». Tout autre 5xx (sans code étendu,
+# expéditeur refusé, relais refusé 5.7.x, message refusé à l'étape DATA…) peut venir d'un réglage du relais qui
+# toucherait TOUS les messages : il reste retenté comme une panne passagère, sans vider la file d'un coup.
+PERMANENT_RECIPIENT_STATUS = re.compile(r"^\s*5\.(1\.(1|2|3|6|10)|2\.1)\b")
+
+
+def _permanent_recipient(code, detail):
+    if not 500 <= code <= 599:
+        return False
+    if isinstance(detail, bytes):
+        detail = detail.decode("utf-8", errors="replace")
+    return bool(PERMANENT_RECIPIENT_STATUS.match(detail or ""))
+
+
+def is_permanent_refusal(exc):
+    """Vrai pour un refus définitif du destinataire (MET-04) : le réessayer 8 fois ne changerait rien."""
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        refusals = list(exc.recipients.values())
+        return bool(refusals) and all(_permanent_recipient(code, detail) for code, detail in refusals)
+    return False
+
+
 def send_pending_emails(*, limit=None, dry_run=False, now=None):
     """Envoie les messages « en attente » dont l'échéance est arrivée.
 
@@ -394,27 +494,39 @@ def send_pending_emails(*, limit=None, dry_run=False, now=None):
             report.locked = True
             logger.warning("send_emails : un autre envoi est en cours, cette exécution ne fait rien.")
             return report
+        if smtp_paused(run_start):
+            report.paused = True
+            return report
         handled = 0
+        deadline = _clock() + SEND_TIME_BUDGET_SECONDS
         # `run_start` sert de seuil d'échéance pendant toute l'exécution : un message qui vient d'être traité
         # (échéance repoussée) ne peut donc pas être repris dans la même exécution.
         while limit is None or handled < limit:
+            if _clock() >= deadline:
+                report.out_of_time = True
+                break
             size = BATCH_SIZE if limit is None else min(BATCH_SIZE, limit - handled)
             to_send, cancelled = _claim_batch(size, run_start)
             handled += len(to_send) + len(cancelled)
             report.cancelled += len(cancelled)
             if not to_send and not cancelled:
                 break
-            if to_send and not _send_batch(to_send, report, now):
-                break  # serveur de messagerie injoignable : inutile d'insister avec le lot suivant
+            if to_send and not _send_batch(to_send, report, now, deadline):
+                # Serveur injoignable ou trop lent, ou durée d'envoi atteinte : inutile d'insister avec le lot suivant.
+                break
     _log_activity(
         "send_emails",
         {
             "envoyé(s)": report.sent,
             "en attente d'un nouvel essai": report.retry,
-            f"en échec après {MAX_ATTEMPTS} essais": report.failed,
+            f"en échec (après {MAX_ATTEMPTS} essais, ou refus définitif)": report.failed,
             "annulé(s)": report.cancelled,
         },
     )
+    if report.timed_out:
+        logger.warning("send_emails : le serveur de messagerie n'a pas répondu à temps, envoi arrêté pour cette fois.")
+    if report.out_of_time:
+        logger.warning("send_emails : durée d'envoi atteinte, les messages restants partiront à l'exécution suivante.")
     return report
 
 
@@ -464,8 +576,11 @@ def _claim_batch(size, now):
     return to_send, cancelled
 
 
-def _send_batch(emails, report, now):
-    """Envoie un lot avec UNE connexion SMTP. Renvoie False si le serveur est injoignable."""
+def _send_batch(emails, report, now, deadline=None):
+    """Envoie un lot avec UNE connexion SMTP. Renvoie False s'il faut arrêter l'exécution : serveur injoignable,
+    délai d'attente dépassé (MET-04 : un relais lent garde souvent le message alors qu'on croit à un échec ; insister
+    multiplierait les doublons), ou durée d'envoi atteinte. Les messages pas encore essayés sont alors rendus à la file
+    sans compter de tentative."""
     smtp = get_connection()
     try:
         smtp.open()
@@ -476,14 +591,28 @@ def _send_batch(emails, report, now):
         report.smtp_down = True
         return False
     try:
-        for email in emails:
+        for position, email in enumerate(emails):
+            if deadline is not None and _clock() >= deadline:
+                _release(emails[position:], now)
+                report.out_of_time = True
+                return False
             try:
                 message = _message_of(email, smtp)
                 if message.send() != 1:
                     raise RuntimeError("Le serveur de messagerie n'a accepté aucun message.")
-            except Exception as exc:  # idem : l'échec d'un message ne doit jamais arrêter le lot
+            except Exception as exc:  # sauf délai dépassé, l'échec d'un message n'arrête pas le lot
                 _close_quietly(smtp)  # la connexion est peut-être cassée : la suivante repartira de zéro
-                _record_failure(email, describe_error(exc), report, now)
+                error = describe_error(exc)
+                if not is_timeout(exc):
+                    _record_failure(email, error, report, now, permanent=is_permanent_refusal(exc))
+                else:
+                    # Le message a peut-être été remis : son nouvel essai attend plus longtemps qu'après une panne.
+                    error = (UNCERTAIN_NOTE + error)[:500]  # last_error : 500 caractères au plus
+                    _record_failure(email, error, report, now, min_delay=UNCERTAIN_RETRY_MINUTES)
+                    _release(emails[position + 1 :], now)
+                    _pause_queue(now)
+                    report.timed_out = True
+                    return False
             else:
                 # Le texte contient des données personnelles et parfois un lien secret (lien personnel,
                 # invitation, réinitialisation) : une fois le message parti, on ne le garde plus.
@@ -540,18 +669,58 @@ def _close_quietly(smtp):
         logger.debug("Fermeture de la connexion SMTP impossible.", exc_info=True)
 
 
-def _record_failure(email, error, report, now):
-    """Enregistre un échec : nouvelle échéance, ou abandon définitif après MAX_ATTEMPTS tentatives."""
+def _release(emails, now):
+    """Rend à la file des messages réservés mais pas encore essayés : la tentative comptée à la réservation est
+    retirée et le message repart dès l'exécution suivante (échéance : maintenant)."""
+    if emails:
+        OutboundEmail.objects.filter(pk__in=[email.pk for email in emails], status=OutboundEmail.Status.PENDING).update(
+            attempts=F("attempts") - 1, next_attempt_at=_now(now)
+        )
+
+
+# Après un délai dépassé, plus aucun message ne part pendant ce temps (MET-04) : ni le second envoi de la même
+# exécution (run_scheduled), ni les minutes suivantes, y compris pour les messages mis en file entre-temps. Le relais
+# a peut-être gardé le message : le renvoyer une minute plus tard rendrait le doublon probable.
+# Le repère de la pause est une ligne de la table des compteurs de débit (RateLimitBucket : clé SMTP_PAUSE_KEY,
+# window_start = moment du délai dépassé) : partagée entre les exécutions, sans migration, purgée avec les compteurs.
+TIMEOUT_PAUSE = dt.timedelta(minutes=5)
+# Premier nouvel essai du message dont le relais n'a pas répondu à temps : plus tard que la pause, pour laisser au
+# relais le temps de le remettre. L'explication s'affiche dans la page « E-mails » de l'administration.
+UNCERTAIN_RETRY_MINUTES = 15
+UNCERTAIN_NOTE = "Le relais n'a pas répondu à temps : le message a peut-être été remis. "
+SMTP_PAUSE_KEY = "smtp:pause-apres-delai-depasse"
+
+
+def _pause_queue(now):
+    RateLimitBucket.objects.get_or_create(key=SMTP_PAUSE_KEY, window_start=_now(now), defaults={"count": 1})
+
+
+def smtp_paused(now=None):
+    """Vrai pendant TIMEOUT_PAUSE après un délai SMTP dépassé."""
+    since = _now(now) - TIMEOUT_PAUSE
+    return RateLimitBucket.objects.filter(key=SMTP_PAUSE_KEY, window_start__gt=since).exists()
+
+
+def _record_failure(email, error, report, now, permanent=False, min_delay=0):
+    """Enregistre un échec : nouvelle échéance, ou abandon définitif après MAX_ATTEMPTS tentatives ou après un refus
+    définitif du serveur (`permanent` : réponse 5xx propre au message, voir is_permanent_refusal). `min_delay` : attente
+    minimale, en minutes, avant le nouvel essai."""
     # Un message annulé pendant son envoi (remplacé par un plus récent, annulé par un administrateur) reste annulé :
     # son texte est effacé, il ne doit jamais redevenir « en échec » (donc « à renvoyer »).
     still_pending = OutboundEmail.objects.filter(pk=email.pk, status=OutboundEmail.Status.PENDING)
+    if permanent:
+        still_pending.update(status=OutboundEmail.Status.FAILED, last_error=error)
+        report.failed += 1
+        logger.error("E-mail %s (%s) refusé définitivement par le serveur de messagerie.", email.pk, email.kind)
+        log_event("email_failed", email_id=email.pk, mail_kind=email.kind, attempts=email.attempts, permanent=True)
+        return
     if email.attempts >= MAX_ATTEMPTS:
         still_pending.update(status=OutboundEmail.Status.FAILED, last_error=error)
         report.failed += 1
         logger.error("E-mail %s (%s) en échec après %s tentatives.", email.pk, email.kind, email.attempts)
         log_event("email_failed", email_id=email.pk, mail_kind=email.kind, attempts=email.attempts)
         return
-    delay = RETRY_DELAYS_MINUTES[min(email.attempts, len(RETRY_DELAYS_MINUTES)) - 1]
+    delay = max(RETRY_DELAYS_MINUTES[min(email.attempts, len(RETRY_DELAYS_MINUTES)) - 1], min_delay)
     still_pending.update(next_attempt_at=_now(now) + dt.timedelta(minutes=delay), last_error=error)
     report.retry += 1
     logger.warning(
@@ -877,6 +1046,18 @@ SAFE_CHANGE_KEYS = frozenset(
     {"teacher", "starts_at", "ends_at", "avant", "après", "conservation_mois"}
 )
 
+# Référence d'un rendez-vous anonymisé (audit RGP-06) : remplacée par une valeur aléatoire qui commence par ce
+# chiffre, absent des références ordinaires (core.models.new_reference n'emploie ni 0 ni O). Elle ne peut donc ni
+# reprendre une référence connue de la famille (e-mails, reçus du DPO, journal des consultations), ni être donnée
+# plus tard à un nouveau rendez-vous. Elle sert aussi de marque : un rendez-vous anonymisé dont la référence ne
+# commence pas ainsi l'a été par une version antérieure à cette règle, et la purge de nuit le reprend
+# (_reinforce_old_anonymizations).
+ANONYMIZED_REFERENCE_PREFIX = "0"
+# Référence d'un rendez-vous effacé à la demande alors qu'il était à venir : dates gardées le temps que le professeur
+# en soit informé par son récapitulatif (_blur_booking, `defer_dates`). « 1 » est aussi absent des références
+# ordinaires.
+DEFERRED_REFERENCE_PREFIX = "1"
+
 
 UNKNOWN_VALUE = "Non précisé"
 # Texte d'un message parti (défini dans core.services.mail, nom gardé ici pour les appels existants).
@@ -896,6 +1077,9 @@ class PurgeReport:
     access_logs: int = 0  # entrées du journal des consultations supprimées (core/access_log.py)
     blocked_addresses: int = 0  # adresses de la liste de blocage retirées après leur durée de conservation
     personal_slots: int = 0  # créneaux personnels de l'agenda supprimés (terminés depuis la durée de conservation)
+    exceptions: int = 0  # fermetures et créneaux ponctuels supprimés (terminés depuis la durée de conservation)
+    held_for_requests: int = 0  # rendez-vous à anonymiser gardés : une demande de la famille attend (audit RGP-08)
+    reinforced: int = 0  # rendez-vous anonymisés par une version antérieure, repris selon la règle actuelle (RGP-06)
     references: list = field(default_factory=list)  # références des rendez-vous anonymisés (option --verbose)
     # Effacement à la demande seulement (erase_personal_data) :
     cancelled: int = 0  # rendez-vous à venir annulés avant l'anonymisation
@@ -920,6 +1104,9 @@ class PurgeReport:
             "access_logs": self.access_logs,
             "blocked_addresses": self.blocked_addresses,
             "personal_slots": self.personal_slots,
+            "exceptions": self.exceptions,
+            "held_for_requests": self.held_for_requests,
+            "reinforced": self.reinforced,
         }
 
 
@@ -1017,7 +1204,10 @@ def purge_old_data(*, dry_run=False, now=None):
         with dry_run_guard(dry_run):
             _anonymize_old_bookings(report, now, site.retention_months)
             _anonymize_unconfirmed_bookings(report, now, site.retention_months)
+            report.held_for_requests = held_for_requests(now, site).count()
+            _reinforce_old_anonymizations(report, now)
             _delete_old_personal_slots(report, now, site.retention_months)
+            _delete_old_exceptions(report, now, site.retention_months)
             _delete_old_logs(report, now, site)
         if not dry_run:
             # Sessions expirées : identifiants de session, secrets d'activation de double authentification abandonnés.
@@ -1029,18 +1219,62 @@ def purge_old_data(*, dry_run=False, now=None):
     return report
 
 
-def _anonymize_old_bookings(report, now, retention_months):
-    cutoff = months_before(now, retention_months)
-    ids = list(
-        Booking.objects.filter(anonymized_at__isnull=True, ends_at__lt=cutoff)
-        .order_by("ends_at", "pk")
-        .values_list("pk", flat=True)
+def _held_by_request():
+    """Condition sur les rendez-vous des familles qui ont une demande (FamilyRequest) encore en attente. La demande vise
+    toute la fiche (les rendez-vous de la même adresse, core/services/family_requests.py) : tous ses rendez-vous sont
+    gardés, à l'adresse actuelle du rendez-vous de la demande comme à celle qu'il avait quand elle a été faite."""
+    waiting = FamilyRequest.objects.filter(handled_at__isnull=True, booking__anonymized_at__isnull=True)
+    return Q(email__in=waiting.values("booking__email")) | Q(email__in=waiting.exclude(email="").values("email"))
+
+
+def _due_old_bookings(now, retention_months):
+    """Rendez-vous que la durée de conservation fait anonymiser (terminés depuis plus de `retention_months` mois)."""
+    return Booking.objects.filter(anonymized_at__isnull=True, ends_at__lt=months_before(now, retention_months))
+
+
+def _due_unconfirmed_bookings(now):
+    """Réservations jamais confirmées et annulées depuis plus de UNCONFIRMED_RETENTION_DAYS jours (voir ce délai)."""
+    return Booking.objects.filter(
+        anonymized_at__isnull=True,
+        status=Booking.Status.CANCELLED,
+        confirm_by__isnull=False,
+        confirmed_at__isnull=True,
+        cancelled_at__lt=now - dt.timedelta(days=UNCONFIRMED_RETENTION_DAYS),
     )
-    for booking_id in ids:
-        # Une transaction par rendez-vous : une erreur sur l'un n'empêche pas d'avoir traité les précédents.
+
+
+def held_for_requests(now=None, site=None):
+    """Rendez-vous dont la durée de conservation est passée, mais que la purge de nuit n'anonymise pas encore parce
+    qu'une demande de la famille (copie, correction, effacement) attend d'être traitée : celui du lien d'où elle est
+    partie et tous ceux de la même fiche (même adresse e-mail).
+
+    Audit RGP-08 : l'anonymisation supprimait la demande avec le rendez-vous, sans réponse ni trace, alors qu'elle
+    vise toute la fiche de la famille. Le rendez-vous est anonymisé à la première purge qui suit le traitement de la
+    demande (« Marquer comme traitée », extrait, effacement). La page « À traiter » le signale (administration/todo.py).
+    """
+    now = _now(now)
+    site = site or SiteSettings.load()
+    due = _due_old_bookings(now, site.retention_months) | _due_unconfirmed_bookings(now)
+    return due.filter(_held_by_request())
+
+
+def _anonymize_old_bookings(report, now, retention_months):
+    due = _due_old_bookings(now, retention_months).exclude(_held_by_request())
+    # Par identifiant, pas par date : l'ordre des lignes « anonymisé » ne redit pas l'ordre des rendez-vous.
+    _anonymize_due(due.order_by("pk"), report, now, retention_months)
+
+
+def _anonymize_due(due, report, now, retention_months):
+    """Anonymise un à un les rendez-vous de `due`, chacun dans sa transaction (une erreur sur l'un n'empêche pas
+    d'avoir traité les précédents). Un rendez-vous déjà anonymisé entre-temps, ou qui a reçu une demande de la
+    famille depuis la sélection (le verrou du rendez-vous est celui que prend core.services.family_requests.submit),
+    est laissé de côté."""
+    for booking_id in list(due.values_list("pk", flat=True)):
         with transaction.atomic():
             booking = Booking.objects.select_for_update().filter(pk=booking_id, anonymized_at__isnull=True).first()
             if booking is None:  # déjà anonymisé par une exécution concurrente
+                continue
+            if Booking.objects.filter(_held_by_request(), pk=booking.pk).exists():
                 continue
             _anonymize_booking(booking, report, now, retention_months)
 
@@ -1055,28 +1289,28 @@ def _delete_old_personal_slots(report, now, retention_months):
     report.personal_slots = PersonalSlot.objects.filter(ends_at__lt=months_before(now, retention_months)).delete()[0]
 
 
+def _delete_old_exceptions(report, now, retention_months):
+    """Fermetures et créneaux ponctuels (ou prioritaires) terminés depuis plus de `retention_months` mois : supprimés
+    (audit RGP-13).
+
+    Même durée que les créneaux personnels : leur motif est un texte libre d'un agent (« Absence de M. X »), et une
+    fermeture dit à elle seule quand un professeur était absent. Conséquence : le taux de remplissage d'une période
+    plus ancienne que cette durée ne tient plus compte de ses fermetures ni de ses ouvertures ponctuelles
+    (reports.queries.occupancy_rows). Les rappels d'agenda qui les visaient disparaissent avec elles (CASCADE).
+    """
+    cutoff = months_before(now, retention_months)
+    deleted = AvailabilityException.objects.filter(ends_at__lt=cutoff).delete()[1]
+    report.exceptions = deleted.get(AvailabilityException._meta.label, 0)
+
+
 def _anonymize_unconfirmed_bookings(report, now, retention_months):
     """Réservations jamais confirmées et annulées depuis plus de UNCONFIRMED_RETENTION_DAYS jours (voir ce délai)."""
-    ids = list(
-        Booking.objects.filter(
-            anonymized_at__isnull=True,
-            status=Booking.Status.CANCELLED,
-            confirm_by__isnull=False,
-            confirmed_at__isnull=True,
-            cancelled_at__lt=now - dt.timedelta(days=UNCONFIRMED_RETENTION_DAYS),
-        )
-        .order_by("cancelled_at", "pk")
-        .values_list("pk", flat=True)
-    )
-    for booking_id in ids:
-        with transaction.atomic():
-            booking = Booking.objects.select_for_update().filter(pk=booking_id, anonymized_at__isnull=True).first()
-            if booking is None:
-                continue
-            _anonymize_booking(booking, report, now, retention_months)
+    due = _due_unconfirmed_bookings(now).exclude(_held_by_request())
+    _anonymize_due(due.order_by("pk"), report, now, retention_months)
 
 
-def _anonymize_booking(booking, report, now, retention_months):
+def _anonymize_booking(booking, report, now, retention_months, defer_dates=False):
+    """Efface les données de la famille sur ce rendez-vous (voir _blur_booking pour `defer_dates`)."""
     booking.student_last_name = ANONYMIZED_NAME
     booking.student_first_name = ANONYMIZED_NAME
     booking.email = f"anonyme-{booking.pk}@{ANONYMIZED_DOMAIN}"
@@ -1126,43 +1360,200 @@ def _anonymize_booking(booking, report, now, retention_months):
         body_text=mail.CANCELLED_BODY
     )
 
-    changed = []
-    for event in BookingEvent.objects.filter(booking=booking):
-        cleaned = redact_changes(event.changes)
-        if cleaned != event.changes:
-            event.changes = cleaned
-            changed.append(event)
-    BookingEvent.objects.bulk_update(changed, ["changes"])
-    report.events += len(changed)
-
+    # Référence d'origine : c'est elle que le reçu du DPO garde (refaire l'effacement après une restauration) et que
+    # la commande affiche. Le rendez-vous anonymisé en reçoit une autre (_blur_booking).
+    report.references.append(booking.reference)
+    _blur_booking(booking, report, timeutils.to_local(now), defer_dates=defer_dates)
     record_event(
         booking,
         Actor.system("Purge automatique"),
         BookingEvent.Action.ANONYMIZED,
         {"conservation_mois": retention_months},
     )
+    if not defer_dates:
+        BookingEvent.objects.filter(booking=booking, action=BookingEvent.Action.ANONYMIZED).update(
+            at=_month_start(now)
+        )
     report.bookings += 1
-    report.references.append(booking.reference)
+
+
+def _month_start(moment):
+    """Premier jour du mois de `moment` à 0 h (heure de Paris) ; None reste None."""
+    if moment is None:
+        return None
+    local = timeutils.to_local(moment)
+    return timeutils.aware(local.date().replace(day=1), dt.time(0, 0))
+
+
+def _day_start(moment):
+    """Début du jour de `moment` (heure de Paris) ; None reste None."""
+    if moment is None:
+        return None
+    return timeutils.aware(timeutils.to_local(moment).date(), dt.time(0, 0))
+
+
+def anonymized_reference(prefix=ANONYMIZED_REFERENCE_PREFIX):
+    """Nouvelle référence d'un rendez-vous anonymisé : aléatoire, jamais celle d'un autre (voir son préfixe)."""
+    while True:
+        value = prefix + new_reference()
+        if not Booking.objects.filter(reference=value).exists():
+            return value
+
+
+# Lignes d'historique gardées, réduites à leur type et à l'auteur (famille, agent ou système, jamais son nom), datées
+# du mois : les rapports en ont besoin (annulations par auteur : reports.queries.cancellations_by_teacher ;
+# réservations non confirmées à temps : reports.confirmations). Toutes les autres sont supprimées.
+KEPT_EVENT_ACTIONS = (BookingEvent.Action.CANCELLED, BookingEvent.Action.EXPIRED)
+
+
+def _blur_booking(booking, report, anonymized_on, defer_dates=False):
+    """Rend le rendez-vous anonymisé impossible à relier à la famille (audit RGP-06).
+
+    Avant cette règle, il gardait sa référence (connue de la famille, du professeur, des reçus du DPO et du journal
+    des consultations), l'heure exacte, la date de création à la seconde et tout son historique horodaté : retrouver
+    la référence ou l'heure dans une boîte e-mail suffisait à remettre un nom sur la ligne « anonyme ». Désormais :
+    - la référence est remplacée par une valeur aléatoire (ANONYMIZED_REFERENCE_PREFIX) ;
+    - le début est ramené au premier jour du mois à 0 h (la durée est gardée) ; l'annulation, la confirmation et
+      son échéance, la dernière modification et l'anonymisation, au premier jour de leur mois ; la création, au jour ;
+    - l'historique est réduit à une ligne « anonymisé », plus, s'il y en a, la dernière annulation et l'expiration
+      faute de confirmation, sans nom ni valeur (voir KEPT_EVENT_ACTIONS) ;
+    - le lien « remplacé par un élève prioritaire » est rompu dans les deux sens, et la référence d'origine est
+      effacée de l'historique d'un autre rendez-vous qui la cite (« remplacé_par », « remplace ») ;
+    - la clé anti-double envoi, les rappels d'agenda des agents et, au journal de sécurité, le numéro du rendez-vous
+      et l'adresse IP des actions de la famille sont effacés.
+    Restent le professeur, l'instrument (s'il est dans la liste officielle), le statut, la durée, l'origine et le
+    mois : ce qu'il faut aux statistiques. `anonymized_on` : instant de l'anonymisation (ramené au mois).
+
+    `defer_dates` (effacement à la demande d'un rendez-vous à venir, dont le professeur attendait l'élève) : la
+    référence et les liens sont effacés tout de suite, mais les dates et l'historique (valeurs personnelles effacées)
+    restent exacts jusqu'à ce que le récapitulatif quotidien du professeur ait pu dire l'annulation, à la bonne date
+    (_recent_changes, DIGEST_WINDOW). La référence prend alors le préfixe DEFERRED_REFERENCE_PREFIX, et la purge de
+    nuit finit le travail passé ce délai (_reinforce_old_anonymizations).
+    """
+    old_reference = booking.reference
+    unlink = {
+        "reference": anonymized_reference(DEFERRED_REFERENCE_PREFIX if defer_dates else ANONYMIZED_REFERENCE_PREFIX),
+        "replaced_by": None,
+        # Clé anti-double envoi : « staff-<compte>-<jeton> » dirait quel agent a saisi le rendez-vous.
+        "idempotency_key": None,
+    }
+    duration = booking.ends_at.astimezone(dt.timezone.utc) - booking.starts_at.astimezone(dt.timezone.utc)
+    starts_at = _month_start(booking.starts_at)
+    fields = unlink if defer_dates else {
+        **unlink,
+        "starts_at": starts_at,
+        "ends_at": starts_at + duration,
+        "cancelled_at": _month_start(booking.cancelled_at),
+        "confirm_by": _month_start(booking.confirm_by),
+        "confirmed_at": _month_start(booking.confirmed_at),
+        "created_at": _day_start(booking.created_at),
+        # Au mois, et non au jour : la purge de nuit anonymise un rendez-vous le lendemain de son échéance, le jour
+        # de l'anonymisation redonnerait donc le jour du rendez-vous (fin + durée de conservation).
+        "updated_at": _month_start(anonymized_on),
+        "anonymized_at": _month_start(anonymized_on),
+    }
+    # update() plutôt que save() : created_at et updated_at sont remplis automatiquement par save().
+    Booking.objects.filter(pk=booking.pk).update(**fields)
+    for name, value in fields.items():
+        setattr(booking, name, value)
+    Booking.objects.filter(replaced_by=booking).update(replaced_by=None)
+    # Un rendez-vous remplacé par celui-ci garde dans son historique la référence d'origine (« remplacé_par ») :
+    # elle est effacée, sinon elle relierait les deux familles et redonnerait l'heure exacte.
+    # Même chose pour « remplace » dans l'historique du rendez-vous prioritaire qui a pris la place de celui-ci.
+    citing = []
+    for key in (priority.REPLACED_BY_KEY, priority.REPLACES_KEY):
+        for event in BookingEvent.objects.filter(changes__contains={key: old_reference}).exclude(booking=booking):
+            event.changes = {**event.changes, key: ERASED}
+            citing.append(event)
+    BookingEvent.objects.bulk_update(citing, ["changes"])
+    # Rappels d'agenda des agents : leur clé porte l'heure exacte du début (core.services.categories, DueReminder.key).
+    AgendaReminder.objects.filter(booking=booking).delete()
+    AgendaReminderState.objects.filter(key__startswith=f"booking-{booking.pk}-").delete()
+    # Journal de sécurité, actions de la famille (réservation, déplacement, annulation par lien) : le numéro du
+    # rendez-vous et l'adresse IP sont retirés, sinon l'heure exacte de l'action relie encore la ligne à la famille.
+    # Les actions des agents gardent leur détail (trace de sécurité, purgée avec le journal).
+    for event in SecurityEvent.without_agent().filter(
+        # « contains », et non « detail__booking= » : c'est la forme qui se sert de l'index securityevent_detail_gin.
+        Q(detail__contains={"booking": booking.pk})
+        | Q(detail__contains={"previous": booking.pk})
+        | Q(detail__contains={"replaced": booking.pk})
+    ):
+        event.detail = {key: value for key, value in event.detail.items() if key not in FAMILY_BOOKING_KEYS}
+        event.ip = None
+        event.save(update_fields=["detail", "ip"])
+
+    if defer_dates:  # valeurs personnelles de l'historique effacées ; le reste attend la purge de nuit
+        changed = []
+        for event in BookingEvent.objects.filter(booking=booking):
+            cleaned = redact_changes(event.changes)
+            if cleaned != event.changes:
+                event.changes = cleaned
+                changed.append(event)
+        BookingEvent.objects.bulk_update(changed, ["changes"])
+        report.events += len(changed)
+        return
+
+    events = list(BookingEvent.objects.filter(booking=booking).order_by("-at", "-id"))
+    kept = {}
+    for event in events:  # du plus récent au plus ancien : la dernière annulation compte (rapport des annulations)
+        if event.action in KEPT_EVENT_ACTIONS and event.action not in kept:
+            kept[event.action] = event
+    # Toutes supprimées, et les lignes gardées recréées : leur numéro, attribué dans l'ordre des écritures, situerait
+    # sinon l'heure de l'annulation parmi celles des rendez-vous voisins.
+    BookingEvent.objects.filter(booking=booking).delete()
+    BookingEvent.objects.bulk_create(
+        BookingEvent(booking=booking, at=_month_start(event.at), actor_type=event.actor_type, action=event.action)
+        for event in kept.values()
+    )
+    report.events += len(events)
+
+
+def _reinforce_old_anonymizations(report, now):
+    """Rendez-vous anonymisés par une version antérieure à l'audit RGP-06 (référence d'origine, heure exacte,
+    historique complet), ou effacés à la demande depuis plus de DIGEST_WINDOW avec `defer_dates` : la purge de nuit
+    leur applique la règle complète (_blur_booking), une seule fois.
+
+    Leur ligne « anonymisé » est recréée (datée du mois de l'anonymisation d'origine), les autres lignes réduites.
+    """
+    ids = list(
+        Booking.objects.filter(anonymized_at__isnull=False)
+        .exclude(reference__startswith=ANONYMIZED_REFERENCE_PREFIX)
+        # Effacement à la demande encore récent : le récapitulatif du professeur peut encore le dire (_blur_booking).
+        .exclude(reference__startswith=DEFERRED_REFERENCE_PREFIX, anonymized_at__gt=now - DIGEST_WINDOW)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+    for booking_id in ids:
+        with transaction.atomic():
+            booking = (
+                Booking.objects.select_for_update()
+                .filter(pk=booking_id, anonymized_at__isnull=False)
+                .exclude(reference__startswith=ANONYMIZED_REFERENCE_PREFIX)
+                .first()
+            )
+            if booking is None:
+                continue
+            anonymized = (
+                BookingEvent.objects.filter(booking=booking, action=BookingEvent.Action.ANONYMIZED)
+                .order_by("at", "id")
+                .first()
+            )
+            changes = anonymized.changes if anonymized is not None else {}
+            # Instant de l'anonymisation d'origine (ramené au mois), pas celui de cette reprise.
+            _blur_booking(booking, report, booking.anonymized_at)
+            BookingEvent.objects.create(
+                booking=booking,
+                at=_month_start(booking.anonymized_at),
+                actor_type=BookingEvent.ActorType.SYSTEM,
+                actor_label="Purge automatique",
+                action=BookingEvent.Action.ANONYMIZED,
+                changes={key: value for key, value in changes.items() if key == "conservation_mois"},
+            )
+            report.reinforced += 1
 
 
 class ErasureError(Exception):
     """Effacement refusé (rien n'est modifié)."""
-
-
-def erasure_queryset(*, reference=None, email=None):
-    """Rendez-vous visés par un effacement : par référence (un seul) ou par adresse e-mail (toute la famille).
-
-    Seule définition de la sélection : la commande, la page d'aperçu de l'administration et l'exécution
-    l'utilisent toutes (aucune duplication). Les rendez-vous déjà anonymisés ne sont jamais sélectionnés.
-    """
-    queryset = Booking.objects.filter(anonymized_at__isnull=True)
-    if reference:
-        return queryset.filter(reference=reference.strip().upper())
-    # Forme ENREGISTRÉE de l'adresse (minuscules, Unicode normalisé, domaine accentué en ASCII), comme à la réservation
-    # et à la correction par un agent ; la simple mise en minuscules reste acceptée pour une adresse enregistrée
-    # autrement par une ancienne version (audit rgpd-donnees#7 : « jean@café.fr » n'était pas trouvé).
-    lowered = (email or "").strip().lower()
-    return queryset.filter(email__in={blocklist.normalize_email(email), lowered})
 
 
 # E-mail envoyé à la famille quand l'effacement annule ses rendez-vous à venir (option `notify_family`).
@@ -1235,6 +1626,7 @@ def erase_personal_data(
             raise ErasureError("Une réservation vient d'être faite pour cette demande : relancez l'effacement.")
         notices = {}  # adresse → rendez-vous annulés (option notify_family)
         for_teachers = []  # rendez-vous confirmés annulés : leur professeur est prévenu (sans nom d'élève)
+        deferred = set()  # rendez-vous dont les dates restent exactes jusqu'au récapitulatif (_blur_booking)
         for booking_id in ids:
             booking = Booking.objects.select_for_update(of=("self",)).select_related("teacher").get(pk=booking_id)
             if booking.anonymized_at is not None:  # anonymisé entre la sélection et le verrou (purge, autre agent)
@@ -1251,8 +1643,11 @@ def erase_personal_data(
                 if notify_family and booking.email and not unverified:
                     notices.setdefault(booking.email, []).append(_notice_line(booking))
                 if not unverified and booking.starts_at > now:
-                    for_teachers.append(booking)
-            _anonymize_booking(booking, report, now, site.retention_months)
+                    # Copie : l'anonymisation ci-dessous ramène le début au premier jour du mois (_blur_booking) ;
+                    # l'e-mail au professeur doit annoncer la vraie date.
+                    for_teachers.append(copy.copy(booking))
+                    deferred.add(booking.pk)
+            _anonymize_booking(booking, report, now, site.retention_months, defer_dates=booking.pk in deferred)
         if not report.bookings:
             raise ErasureError("Aucun rendez-vous à effacer pour cette demande (déjà anonymisé ou inconnu).")
         # Journal de sécurité : l'adresse IP de la FAMILLE (réservation, déplacement, annulation par lien) est
@@ -1266,6 +1661,8 @@ def erase_personal_data(
         report.teacher_notices = notify_teachers_of_erasure(for_teachers)
         if email:
             report.bulk_criteria = _erase_bulk_criteria(email)
+            # Demande faite à cette adresse depuis un rendez-vous dont l'adresse a été corrigée ensuite.
+            FamilyRequest.objects.filter(email__iexact=email.strip()).update(email="")
             if remove_blocklist:
                 report.blocked_entries = blocked_address_entries(email).delete()[0]
         detail = {"bookings": report.bookings, "cancelled_future": report.cancelled}
@@ -1323,6 +1720,9 @@ def _delete_old_logs(report, now, site):
     report.security_events = SecurityEvent.objects.filter(
         at__lt=months_before(now, site.log_retention_months)
     ).delete()[0]
+    # Alertes « échecs de connexion inhabituels » déjà vues (constat EXP-10) : gardées aussi longtemps que le journal de
+    # sécurité qui en garde la trace (aucune donnée personnelle, seulement des dates).
+    LoginFailureAlert.objects.filter(seen_at__lt=months_before(now, site.log_retention_months)).delete()
     # Annulations en masse (EF-23) : leurs critères peuvent citer une adresse e-mail ; on les garde aussi
     # longtemps que le journal de sécurité, qui en garde la trace.
     BulkCancellation.objects.filter(created_at__lt=months_before(now, site.log_retention_months)).delete()

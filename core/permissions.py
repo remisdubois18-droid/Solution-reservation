@@ -7,7 +7,9 @@ sont la seule source de vérité sur « qui voit quoi » et « qui modifie quoi 
 - Gestionnaire : voit et gère les professeurs de son périmètre.
 - Lecteur : voit les professeurs de son périmètre, ne modifie rien. Seule exception (version 0.7.0-rc3) : comme
   tout agent qui consulte un agenda, il peut y enregistrer un rendez-vous sur un créneau libre
-  (staff.actions.booking_create) ; le déplacer, le modifier ou l'annuler reste à qui gère l'agenda.
+  (staff.actions.booking_create) ; le déplacer, le modifier ou l'annuler reste à qui gère l'agenda. Depuis le
+  constat d'audit DRO-03, la case « saisir un rendez-vous » du profil (Profile.can_book, can_book) permet de la
+  retirer : consultation seule.
 - Professeur : gère son agenda et ceux qu'on lui a confiés en plus
   (habilitation supplémentaire). Il voit tous les agendas si « Tous les
   professeurs » est coché (réglage par défaut) ; sinon seulement le sien,
@@ -23,6 +25,8 @@ plus l'annulation en masse, les agendas concernés par la modification (tous ceu
 qu'il gère en plus », comme un professeur) et l'administration du site. Le rôle du compte (StaffUser.role) est
 déduit du profil : « professeur » = agendas « le sien », « administrateur » = administration du site.
 """
+
+from django.db.models import Q
 
 from core.models import ADMIN_ELEMENTS, DEFAULT_PROFILES, PROFILE_RIGHTS, Profile, StaffUser, Teacher
 
@@ -118,6 +122,8 @@ def profile_within(profile, reference):
             return False
     if profile.bulk_cancel and not reference.bulk_cancel:
         return False
+    if profile.can_book and not reference.can_book:
+        return False
     if AGENDAS_RANK.get(profile.agendas, 1) > AGENDAS_RANK.get(reference.agendas, 1):
         return False
     return SCOPE_RANK.get(profile.contacts_scope, 0) <= SCOPE_RANK.get(reference.contacts_scope, 0)
@@ -150,17 +156,23 @@ def can_manage_account(actor, account):
         return False
     if not profile_within(profile_of(account), profile_of(actor)):
         return False
+    if limited_to_perimeter(actor) and not account_in_perimeter(actor, account):
+        # Même règle que la liste des comptes (DRO-01) : un compte caché à l'agent limité n'est pas non plus géré
+        # par lui.
+        return False
     return agendas_within(account, actor)
 
 
 def agendas_within(account, actor):
-    """Vrai si les agendas que voit ou gère `account` sont tous vus par `actor` (un gestionnaire limité à quelques
-    agendas ne règle pas un compte qui en voit d'autres)."""
+    """Vrai si les agendas choisis, associés ou confiés à `account` sont tous dans le périmètre de `actor` (un
+    gestionnaire limité à quelques agendas ne règle pas un compte qui en a d'autres). Même périmètre que les listes de
+    l'administration : un profil sans rendez-vous garde la main sur les comptes de ses agendas."""
     if actor.all_teachers or actor.role == Role.ADMIN:
         return True
     if account.all_teachers:
         return False
-    return (visible_teacher_ids(account) | _own_teacher_ids(account)) <= visible_teacher_ids(actor)
+    chosen = set(account.perimeter.values_list("id", flat=True))
+    return (chosen | _own_teacher_ids(account)) <= perimeter_teacher_ids(actor)
 
 
 def can_edit_texts(user):
@@ -188,6 +200,57 @@ def visible_teacher_ids(user):
         if user.teacher_id:
             ids.add(user.teacher_id)
     return ids
+
+
+def limited_to_perimeter(user):
+    """Vrai pour un agent limité à certains agendas (« Ces agendas seulement ») : ni administrateur, ni « Tous les
+    agendas ». Dans l'administration, il ne voit et ne touche que ce qui relève de ces agendas (audit du 21/12/2026,
+    DRO-01) : e-mails, fiches des professeurs, comptes, blocage depuis une annulation en masse."""
+    return not is_admin(user) and not user.all_teachers
+
+
+def perimeter_teacher_ids(user):
+    """Agendas qui délimitent ce que voit dans l'administration un agent limité : ceux qu'il voit dans l'agenda, ou,
+    pour un profil sans rendez-vous (qui ne voit aucun agenda), ses agendas choisis et les siens. Sans limite, ne sert
+    pas (voir limited_to_perimeter)."""
+    if sees_agendas(user):
+        return visible_teacher_ids(user)
+    if not _active(user):
+        return set()
+    return set(user.perimeter.values_list("id", flat=True)) | _own_teacher_ids(user)
+
+
+def teacher_in_perimeter(user, teacher_id):
+    """La fiche de ce professeur relève-t-elle de l'agent dans l'administration ? Toujours vrai sans limite."""
+    return not limited_to_perimeter(user) or teacher_id in perimeter_teacher_ids(user)
+
+
+def accounts_in_perimeter(user, accounts):
+    """Comptes que l'agent limité voit dans l'administration : le sien, et ceux dont tous les agendas (vus ou gérés)
+    sont dans son périmètre (même règle que agendas_within). Jamais un administrateur ni un compte « Tous les
+    agendas ». Sans limite : `accounts` inchangé."""
+    if not limited_to_perimeter(user):
+        return accounts
+    visible = perimeter_teacher_ids(user)
+    outside = Teacher.objects.exclude(pk__in=visible)
+    inside = (
+        StaffUser.objects.filter(all_teachers=False)
+        .exclude(role=Role.ADMIN)
+        .exclude(perimeter__in=outside)
+        .exclude(extra_managed__in=outside)
+        .filter(Q(teacher__isnull=True) | Q(teacher_id__in=visible))
+    )
+    return accounts.filter(Q(pk__in=inside.values("pk")) | Q(pk=user.pk))
+
+
+def account_in_perimeter(user, account):
+    return account.pk == user.pk or accounts_in_perimeter(user, StaffUser.objects.filter(pk=account.pk)).exists()
+
+
+def add_to_perimeter(user, teacher):
+    """Un agent limité qui crée un professeur garde la main sur sa fiche : l'agenda entre dans son périmètre."""
+    if limited_to_perimeter(user):
+        user.perimeter.add(teacher)
 
 
 def _own_teacher_ids(user):
@@ -276,6 +339,15 @@ def can_bulk_cancel(user):
     """Annuler plusieurs rendez-vous en une fois (sur les agendas dont il gère les rendez-vous)."""
     profile = profile_of(user) if _active(user) else None
     return profile is not None and profile.bookings == Level.WRITE and profile.bulk_cancel
+
+
+def can_book(user):
+    """Saisir un rendez-vous sur un créneau libre d'un agenda qu'il consulte (staff.actions.booking_create). Constat
+    d'audit DRO-03 : un profil en Lecture peut être limité à la consultation (case du profil décochée)."""
+    profile = profile_of(user) if _active(user) else None
+    if profile is None or profile.bookings == Level.NONE:
+        return False
+    return profile.is_admin or profile.bookings == Level.WRITE or profile.can_book
 
 
 class PermissionSnapshot:

@@ -10,11 +10,62 @@
 #
 # Utilisation (intégration continue et poste de développement) :
 #     scripts/check_deploy.sh [chemin/vers/python]
+#
+# Sur le SERVEUR installé derrière un relais (install.sh --frontal, Nginx Proxy Manager de la DSI) :
+#     scripts/check_deploy.sh --relais [SECONDES]
+# observe pendant SECONDES (30 par défaut) les connexions reçues par nginx et vérifie qu'elles viennent toutes d'une
+# adresse déclarée comme relais (lignes « set_real_ip_from » du site nginx). Constat d'audit AUT-03 : si l'adresse
+# déclarée est fausse, nginx n'utilise pas l'adresse du visiteur transmise par le relais, tous les visiteurs d'Internet
+# paraissent venir du relais, et partagent un seul compteur de connexions par adresse (accounts/ip_limits.py). Ne lit
+# que : rien n'est modifié. Code de sortie 1 si une connexion vient d'une adresse non déclarée.
 # =============================================================================
 set -Eeuo pipefail
 
 REPO_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 cd "$REPO_DIR"
+
+if [[ "${1:-}" == "--relais" ]]; then
+    DUREE="${2:-30}"
+    [[ "$DUREE" =~ ^[0-9]+$ && "$DUREE" -ge 1 ]] || { echo "ERREUR : durée invalide : « $DUREE »." >&2; exit 2; }
+    # shellcheck source=scripts/lib/frontal.sh
+    . "$REPO_DIR/scripts/lib/frontal.sh"
+    if ! SITE="$(frontal_site_nginx)"; then
+        echo "Aucun site nginx de Rendevo sur ce serveur : rien à comparer."
+        exit 0
+    fi
+    DECLAREES="$(frontal_adresses_relais "$SITE")"
+    if [[ -z "$DECLAREES" ]]; then
+        echo "Aucun relais déclaré dans $SITE (installation sans --frontal) : nginx voit directement les visiteurs."
+        exit 0
+    fi
+    PORTS="$(frontal_ports_nginx 2>/dev/null | tr '\n' ' ' || true)"
+    [[ -n "${PORTS// /}" ]] || PORTS="80 443"
+    echo "Relais déclaré(s) : $DECLAREES. Observation des connexions vers nginx (ports $PORTS) pendant $DUREE s…"
+    VUES="$(mktemp)"
+    trap 'rm -f "$VUES"' EXIT
+    for ((i = 0; i < DUREE; i++)); do
+        # shellcheck disable=SC2086 # un port par argument
+        frontal_pairs_connectes $PORTS >>"$VUES" || { echo "ERREUR : commande ss absente ou trop ancienne (option -H)." >&2; exit 2; }
+        sleep 1
+    done
+    ADRESSES="$(sort -u "$VUES")"
+    if [[ -z "$ADRESSES" ]]; then
+        echo "Aucune connexion observée : relancez la vérification pendant que le site est utilisé."
+        exit 0
+    fi
+    INCONNUES="$(frontal_relais_inconnus "$DECLAREES" <<<"$ADRESSES")"
+    if [[ -n "$INCONNUES" ]]; then
+        echo "ERREUR : nginx reçoit des connexions d'adresses qui ne sont pas déclarées comme relais :" >&2
+        while IFS= read -r adresse; do echo "  $adresse" >&2; done <<<"$INCONNUES"
+        echo "Si l'une d'elles est celle du relais (Nginx Proxy Manager), l'adresse déclarée à l'installation est" >&2
+        echo "fausse : tous les visiteurs paraissent venir du relais et partagent les mêmes limites de connexion." >&2
+        echo "Réinstallez avec la bonne adresse (deploy/install.sh --frontal ADRESSE, installation.md §7)." >&2
+        echo "S'il s'agit d'accès directs (supervision, essais depuis le réseau interne), vérifiez qu'ils sont voulus." >&2
+        exit 1
+    fi
+    echo "Toutes les connexions observées viennent du relais déclaré."
+    exit 0
+fi
 if [[ -n "${1:-}" ]]; then PYTHON="$1"; elif [[ -x .venv/bin/python ]]; then PYTHON=".venv/bin/python"; else PYTHON="python3"; fi
 
 SECRET="$("$PYTHON" -c 'import secrets; print(secrets.token_urlsafe(64))')"

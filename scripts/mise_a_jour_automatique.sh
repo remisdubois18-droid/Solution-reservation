@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Rendevo — mise à jour SANS AUCUNE QUESTION, d'une seule partie du serveur : l'APPLICATION, ou le SYSTÈME.
+# Rendevo — mise à jour d'une seule partie du serveur, l'APPLICATION ou le SYSTÈME, toutes les réponses déjà données.
+#
+# Une seule question possible, avant de commencer, pour l'application seulement : l'adresse e-mail des alertes, si ce
+# serveur n'a jamais eu ce réglage (installé avant la 1.5.0). Sans écran, elle n'est pas posée : un rappel s'affiche.
 #
 # Ce modèle donne DEUX scripts, fabriqués pour une seule version par scripts/build_release.sh et rangés ensemble
 # (dossier serveur/) dans le kit kit-RESCO-@VERSION@.zip :
@@ -93,7 +96,7 @@ done
 
 KIT_NAME="resco-$VERSION.tar.gz"
 if [[ "$PARTIE" == "application" ]]; then
-    info "Rendevo : mise à jour de l'APPLICATION seulement, vers la version $VERSION (sans question). Debian n'est pas touché."
+    info "Rendevo : mise à jour de l'APPLICATION seulement, vers la version $VERSION. Debian n'est pas touché."
 else
     info "Rendevo : mise à jour du SYSTÈME seulement (logiciels de Debian), sans question. Rendevo reste à sa version."
 fi
@@ -155,7 +158,17 @@ rm -f -- "$WORK/$KIT_NAME"
 TOOL="$WORK/resco-$VERSION/scripts/mise_a_jour.sh"
 [[ -f "$TOOL" ]] || stop "Le kit ne contient pas l'outil de mise à jour (scripts/mise_a_jour.sh)."
 
-# --- 3. Mise à jour d'une seule partie, sans question -----------------------------------------------------------------
+# Adresse des alertes (scripts/lib/common.sh) : posée ici, car l'outil est lancé sans écran ; deploy/upgrade.sh du kit
+# lit la réponse et l'enregistre après la sauvegarde. Jamais posée si la version est déjà en service, ni si
+# la question ne se verrait pas (messages envoyés dans un fichier).
+if [[ "$PARTIE" == "application" && -t 0 && -t 2 && "$(cat "$RESCO_PREFIX/current/VERSION" 2>/dev/null)" != "$VERSION" ]] &&
+    bash -c '. "$1"; alertes_jamais_reglees' _ "$WORK/resco-$VERSION/scripts/lib/common.sh"; then
+    RESCO_ALERTES_REPONSE="$(bash -c '. "$1"; demander_alertes' _ "$WORK/resco-$VERSION/scripts/lib/common.sh")" ||
+        stop "Mise à jour abandonnée à la question."
+    export RESCO_ALERTES_REPONSE
+fi
+
+# --- 3. Mise à jour d'une seule partie -----------------------------------------------------------------
 # Entrée vide (</dev/null) : aucune question ne peut attendre une réponse ; --oui donne celles des deux outils
 # (resco-mise-a-jour et deploy/upgrade.sh), --empreinte remplace la comparaison à l'écran.
 if [[ "$PARTIE" == "application" ]]; then

@@ -86,7 +86,7 @@ class ChiffresTests(ReportsTestCase):
         self.assertAlmostEqual(rows["Bruno Petit"]["rate"], 50.0)
         self.assertAlmostEqual(table.total["rate"], 100 * 6 / 9)
         kpis = {kpi.label: kpi.value for kpi in response.context["result"].kpis}
-        self.assertEqual(kpis["Honorés"], "6")
+        self.assertEqual(kpis["Venus"], "6")
         self.assertEqual(kpis["Absents"], "3")
         self.assertEqual(kpis["À renseigner"], "1")
         self.assertIn("66,7", kpis["Taux de présence"])
@@ -261,7 +261,7 @@ class ExportCsvTests(ReportsTestCase):
         lines = csv_lines(response)
         self.assertEqual(
             lines[0],
-            ["Professeur", "Rendez-vous", "À venir", "À renseigner", "Honorés", "Absents", "Durée totale (h)",
+            ["Professeur", "Rendez-vous", "À venir", "À renseigner", "Venus", "Absents", "Durée totale (h)",
              "Taux de présence (%)"],
         )
         alice = next(line for line in lines if line[0] == "Alice Martin")
@@ -368,7 +368,7 @@ class StatutsCoherentsAvecLeModeleTests(ReportsTestCase):
         })
         output = builder.run_config(config, self.admin, now=now)
         got = {row["d0"]: row["value"] for row in output.table.rows}
-        labels = {"confirmed": "À venir", "unrecorded": "À renseigner", "attended": "Honoré", "absent": "Absent",
+        labels = {"confirmed": "À venir", "unrecorded": "À renseigner", "attended": "Venu", "absent": "Absent",
                   "cancelled": "Annulé"}
         expected = Counter(labels[b.status_key(now)] for b in Booking.objects.filter(
             starts_at__gte=now - dt.timedelta(days=1), starts_at__lte=now + dt.timedelta(days=1)))
@@ -387,7 +387,7 @@ class DefinitionsTests(ReportsTestCase):
         response = self.get("home", **PERIOD)
         kpis = {kpi.label: kpi.value for kpi in response.context["kpis"]}
         self.assertEqual(kpis["Rendez-vous"], "10")
-        self.assertEqual(kpis["Honorés"], "6")
+        self.assertEqual(kpis["Venus"], "6")
         self.assertEqual(kpis["Absents"], "3")
         self.assertEqual(kpis["Annulés"], "2")
         self.assertEqual(kpis["À renseigner"], "1")

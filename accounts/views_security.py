@@ -19,7 +19,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from accounts import devices, recent_proof, recovery, services, totp
+from accounts import devices, ip_limits, recent_proof, recovery, services, sessions, totp
 from accounts.authentication import clear_pre_mfa, complete_login, consume_code, lock_minutes_for, safe_next_url
 from accounts.forms import TOO_MANY_ATTEMPTS_MESSAGE, RecoveryCodeForm, TotpCodeForm
 from accounts.views import (
@@ -28,7 +28,6 @@ from accounts.views import (
     MFA_USER_LIMIT,
     PAGE_METHODS,
     RATE_WINDOW_SECONDS,
-    _ip,
     _pre_mfa_user,
     _too_many,
     agent_required,
@@ -44,12 +43,16 @@ BAD_RECOVERY_CODE_MESSAGE = (
     "qu'une fois."
 )
 CODES_GENERATED_MESSAGE = "Vos nouveaux codes de secours sont prêts. Les anciens ne fonctionnent plus."
+# Constat d'audit AUT-08 : un changement de téléphone (souvent perdu ou volé) ou de codes de secours ferme les autres
+# sessions de l'agent, comme un changement de mot de passe.
+OTHER_SESSIONS_CLOSED_MESSAGE = "Vos autres sessions ouvertes ont été fermées ({count}) : seule celle-ci reste active."
 
 
 def _mfa_limits_reached(request, user):
-    """Mêmes compteurs que le code TOTP (accounts.views.mfa_verify) : par adresse IP, par compte, verrouillage."""
+    """Mêmes compteurs que le code TOTP (accounts.views.mfa_verify) : par adresse IP (essai rendu s'il réussit, appareil
+    reconnu non compté : accounts/ip_limits.py), par compte, verrouillage."""
     return (
-        not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS)
+        not ip_limits.reserve(request, "mfa", MFA_IP_LIMIT, RATE_WINDOW_SECONDS, user=user)
         or not security.allow(f"mfa-user:{user.pk}", MFA_USER_LIMIT, RATE_WINDOW_SECONDS)
         or devices.is_locked(request, user)
     )
@@ -93,6 +96,7 @@ def mfa_recovery(request):
 
     result = recovery.consume(user, form.cleaned_data["recovery_code"])
     if result == recovery.OK:
+        ip_limits.refund(request, "mfa")
         recovery.record_use(request, user)
         next_url = complete_login(request, user)
         recovery_login_message(request, user)
@@ -150,9 +154,13 @@ def recovery_codes(request):
         form.add_error("code", BAD_CODE_MESSAGE)
         return render(request, template, context)
 
+    ip_limits.refund(request, "mfa")
     codes = recovery.generate(user)
     security.log_event("recovery_codes_generated", request, user=user, reason="regenerated")
     messages.success(request, CODES_GENERATED_MESSAGE)
+    closed = sessions.close_other_sessions(request, user)
+    if closed:
+        messages.info(request, OTHER_SESSIONS_CLOSED_MESSAGE.format(count=closed))
     return render(
         request, template, {"codes": codes, "first_time": False, "next_url": None, "generated_at": timeutils.now()}
     )
@@ -345,8 +353,11 @@ def mfa_change_phone(request):
             if step is not None and _save_new_phone(user, secret, step):
                 _forget_phone_secret(request)
                 security.log_event("mfa_phone_changed", request, user=user)
-                services.notify_phone_changed(user)
+                closed = sessions.close_other_sessions(request, user)
+                services.notify_phone_changed(user, sessions_closed=closed)
                 messages.success(request, PHONE_CHANGED_MESSAGE)
+                if closed:
+                    messages.info(request, OTHER_SESSIONS_CLOSED_MESSAGE.format(count=closed))
                 return redirect("staff:home")
             if step is not None:
                 # Double authentification réinitialisée entre-temps par un administrateur : rien n'est enregistré.

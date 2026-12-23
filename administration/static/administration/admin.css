@@ -153,6 +153,14 @@
 .admin-page main .roles-table thead th {
   white-space:normal;
 }
+/* Actions de chaque profil (Modifier, Copier, Voir comme), une par ligne : 24 px de haut au moins pour le doigt
+   (WCAG 2.5.8) ; elles ne faisaient que la hauteur du texte (17 px). */
+.admin-page main .roles-actions a,
+.admin-page main .roles-actions .text-button {
+  display:inline-flex;
+  align-items:center;
+  min-height:24px;
+}
 .admin-page main .cell-primary {
   display:block;
   font-size:.875rem;
@@ -651,6 +659,12 @@ main .inline-warning li a {
    barre, 69 px, plus un peu d'air) le fait défiler au-dessus. */
 html:has(.settings-form) {
   scroll-padding-bottom:96px;
+}
+/* Sur un téléphone, les deux boutons passent l'un sous l'autre : la barre fait 122 px. */
+@media (max-width:700px) {
+  html:has(.settings-form) {
+    scroll-padding-bottom:140px;
+  }
 }
 .settings-form {
   max-width:760px;

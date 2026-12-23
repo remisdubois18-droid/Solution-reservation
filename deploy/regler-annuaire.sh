@@ -4,7 +4,7 @@
 # après l'installation, sans toucher au reste.
 #
 # À lancer en root, depuis le dossier de l'archive décompressée (la même version que celle installée) :
-#     cd /root/kit-RESCO-1.4.2/serveur/resco-1.4.2
+#     cd /root/kit-RESCO-1.5.1/serveur/resco-1.5.1
 #     ./deploy/regler-annuaire.sh
 #
 # Questions (les réglages en place sont proposés entre crochets : Entrée garde chacun ; le mot de passe du compte de

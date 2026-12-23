@@ -22,7 +22,7 @@ from django.urls import reverse
 from django.utils.html import escape
 
 from accounts import recovery, services
-from accounts.authentication import FAILURES_PER_LEVEL, FIRST_ADMIN_ENROLLMENT_DAYS, open_password_enrollment
+from accounts.authentication import FAILURES_PER_LEVEL, FIRST_ADMIN_ENROLLMENT_HOURS, open_password_enrollment
 from accounts.context_processors import pending_recovery_codes
 from accounts.forms import TOO_MANY_ATTEMPTS_MESSAGE
 from accounts.tests.helpers import (
@@ -259,7 +259,7 @@ class EnrollmentTests(AccountsTestCase):
         user = make_invited_user()
         user.set_password(PASSWORD)
         user.save()
-        open_password_enrollment(user, FIRST_ADMIN_ENROLLMENT_DAYS)  # compte préparé sur le serveur
+        open_password_enrollment(user, FIRST_ADMIN_ENROLLMENT_HOURS)  # compte préparé sur le serveur
         self.client.post(
             reverse("accounts:login"), {"email": user.email, "password": PASSWORD, "suite": "/gestion/reservations"}
         )

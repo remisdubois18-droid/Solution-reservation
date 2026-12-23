@@ -49,7 +49,8 @@ ERASED_BODIES = (ERASED_BODY, CANCELLED_BODY)
 UNSENT_STATUSES = (OutboundEmail.Status.PENDING, OutboundEmail.Status.FAILED)
 
 # Messages à la famille qui décrivent l'état d'un rendez-vous (horaire, professeur, lien personnel).
-FAMILY_STATE_KINDS = ("family_confirmation", "family_moved", "family_new_link")
+# « family_link_resent » : lien renvoyé à la demande de la famille (core/services/link_resend.py, audit UTI-05).
+FAMILY_STATE_KINDS = ("family_confirmation", "family_moved", "family_new_link", "family_link_resent")
 # Messages à la famille qui lui donnent l'horaire du rendez-vous : une fois partis, elle connaît cet horaire.
 FAMILY_SCHEDULE_KINDS = FAMILY_STATE_KINDS + ("family_reminder", "family_confirm_request")
 FAMILY_CANCELLED_KIND = "family_cancelled"
@@ -61,6 +62,13 @@ FAMILY_CANCELLATION_KINDS = (FAMILY_CANCELLED_KIND, FAMILY_REPLACED_KIND)
 # un agent sur un rendez-vous encore remplaçable (core.services.booking.warn_answer_no).
 FAMILY_PRIORITY_DEADLINE_KIND = "family_priority_deadline"
 TEACHER_EVENT_KIND = "teacher_event"
+# Alerte de sécurité aux administrateurs (core/security_alerts.py) : l'administration ne peut pas l'annuler (un compte
+# d'administrateur détourné ne doit pas faire taire l'alerte qui le concerne).
+SECURITY_ALERT_KIND = "staff_security_alert"
+# Messages que l'administration ne peut pas annuler : l'alerte de sécurité, et les deux avis d'un changement d'adresse
+# d'agent (accounts/services.py, constat DRO-02) ; celui qui change l'adresse d'un collègue pourrait sinon les annuler
+# avant leur départ, et personne ne serait prévenu.
+UNCANCELLABLE_KINDS = (SECURITY_ALERT_KIND, "staff_email_changed", "staff_admin_email_change_alert")
 # Notifications au professeur qui annoncent un rendez-vous de son agenda ou son horaire : fausses dès que le rendez-vous
 # est annulé, effacé, parti chez un collègue ou commencé. « cancelled » et « moved_out » restent vraies.
 TEACHER_SCHEDULE_EVENTS = ("created", "moved", "moved_in")
@@ -90,6 +98,8 @@ SUPERSEDES = {
     FAMILY_REPLACED_KIND: FAMILY_STATE_KINDS
     + ("family_reminder", "family_confirm_request", FAMILY_PRIORITY_DEADLINE_KIND),
     "family_confirm_request": ("family_confirm_request",),
+    # Deux demandes de renvoi du lien : seule la plus récente part si la précédente attend encore.
+    "family_link_resent": ("family_link_resent",),
     FAMILY_PRIORITY_DEADLINE_KIND: (FAMILY_PRIORITY_DEADLINE_KIND,),
 }
 
@@ -368,6 +378,35 @@ def superseded(email):
     return newer.filter(pk__gt=email.pk).exists()
 
 
+def superseded_among(email, siblings):
+    """Même règle que superseded, sans requête : `siblings` sont les messages du même rendez-vous déjà lus (page
+    « E-mails » de l'administration, audit MET-06 ; notifications.services.SkipContext). Comparaisons identiques à
+    _same_recipient : adresse sans tenir compte des majuscules (UPPER, comme iexact), clé lue comme dans la base."""
+    if email.booking_id is None:
+        return False
+    if email.kind == TEACHER_EVENT_KIND:
+        address = email.to_address.upper()
+        match = re.fullmatch(r"teacher:[a-z_]+:\d+:(\d+):v\d+", email.dedupe_key)
+        key = re.compile(rf"teacher:[a-z_]+:{email.booking_id}:({match.group(1)}:)?v[0-9]+") if match else None
+
+        def same(other):
+            return (
+                other.kind == TEACHER_EVENT_KIND
+                and other.to_address.upper() == address
+                and (key is None or key.fullmatch(other.dedupe_key or "") is not None)
+            )
+
+    else:
+        kinds = superseding_kinds(email.kind)
+        if not kinds:
+            return False
+
+        def same(other):
+            return other.kind in kinds
+
+    return any(other.booking_id == email.booking_id and other.pk > email.pk and same(other) for other in siblings)
+
+
 # ---------------------------------------------------------------------------
 # Notifications aux professeurs (EF-17)
 # ---------------------------------------------------------------------------
@@ -434,6 +473,16 @@ def teacher_has_left(teacher, deactivating=None):
         )
     ]
     return bool(states) and not any(states)
+
+
+def teachers_who_left(teacher_ids):
+    """Identifiants, parmi `teacher_ids`, des professeurs partis (même règle que teacher_has_left), en une requête."""
+    states = {}
+    for teacher_id, active in StaffUser.objects.filter(
+        teacher_id__in=list(teacher_ids), role=StaffUser.Role.PROFESSOR
+    ).values_list("teacher_id", "is_active"):
+        states[teacher_id] = states.get(teacher_id, False) or active
+    return {teacher_id for teacher_id, any_active in states.items() if not any_active}
 
 
 def teacher_address(teacher, site=None):

@@ -13,8 +13,10 @@ réinitialisation et invitation (liens reçus par e-mail).
 
 Connexion avec l'ANNUAIRE de la collectivité (LDAP / Active Directory, facultative ;
 docs/cadrage/05-connexion-annuaire.md, sections 4 et 11.2) : UNE SEULE page de connexion pour tous les
-agents (version 0.7.0-rc10). Pour un compte de l'annuaire, login vérifie le mot de passe de session auprès de
-l'annuaire (budget d'échecs du compte), puis mfa_verify demande le code, comme pour un compte local.
+agents (version 0.7.0-rc10). Un compte de l'annuaire y donne EN UN SEUL ENVOI son adresse, le mot de passe de sa
+session et son code (ou un code de secours) : le code est vérifié AVANT tout échange avec l'annuaire, puis le mot de
+passe est vérifié par l'annuaire (budget d'échecs du compte), puis le code est consommé et l'agent connecté (audit du
+21/12/2026, AUT-01 : règle d'or de la section 4.1 rétablie).
 - ldap_activation : première connexion par le lien reçu par e-mail : mot de passe de session,
                     puis activation de la double authentification (mfa_setup), comme une invitation.
 - ldap_login, ldap_recovery : anciennes adresses, renvoyées vers la page commune.
@@ -51,7 +53,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from accounts import devices, directory, recovery, services, totp
+from accounts import devices, directory, ip_limits, recovery, services, totp
 from accounts.authentication import (
     ENROLLMENT_SECONDS,
     LDAP_BAD_PASSWORD,
@@ -103,8 +105,16 @@ from accounts.forms import (
     TotpCodeForm,
     ldap_attempt_message,
     ldap_suspended_message,
+    login_code_kind,
 )
-from accounts.tokens import cancel_token_generator, link_token_generator
+from accounts.tokens import (
+    RESET_LINK_SECONDS,
+    cancel_token_generator,
+    invitation_token_generator,
+    phone_token_generator,
+    reset_token_generator,
+    token_age_seconds,
+)
 from core import security, timeutils
 from core.models import SecurityEvent, SiteSettings, StaffUser
 
@@ -151,6 +161,11 @@ LDAP_ALERT_LIMIT = 3
 BAD_CODE_MESSAGE = (
     "Ce code n'est pas valable ou a déjà été utilisé. Attendez que l'application en affiche un nouveau "
     "(il change toutes les 30 secondes), puis saisissez-le."
+)
+# Annuaire indisponible après un code de secours juste : l'agent doit savoir que ce code ne resservira pas.
+RECOVERY_CODE_SPENT_MESSAGE = (
+    "Le code de secours que vous venez de saisir est maintenant utilisé\u00a0: pour l'essai suivant, prenez-en un "
+    "autre, ou le code de l'application."
 )
 BAD_SETUP_CODE_MESSAGE = (
     "Ce code n'est pas valable. Vérifiez que vous avez bien ajouté le compte dans l'application, "
@@ -314,7 +329,7 @@ def login_page_for(source):
 
 
 @never_cache
-@sensitive_post_parameters("password")
+@sensitive_post_parameters("password", "code")
 @require_http_methods(PAGE_METHODS)
 def login_view(request):
     """Première étape : e-mail et mot de passe. Aucune connexion réelle à ce stade."""
@@ -326,8 +341,10 @@ def login_view(request):
 
     form = LoginForm(request.POST)
     context = {"form": form, "next_url": next_url}
-    # Le compteur par adresse IP compte toute tentative, même un formulaire incomplet.
-    if not security.allow(f"login-ip:{_ip(request)}", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS):
+    # Compteur par adresse IP (accounts/ip_limits.py) : tout essai est compté d'avance, même un formulaire incomplet,
+    # puis rendu si le mot de passe est bon ; un appareil reconnu pour le compte saisi n'est pas compté.
+    email_typed = ip_limits.login_email(request)
+    if not ip_limits.reserve(request, "login", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS, email=email_typed):
         return _too_many(request, "accounts/login.html", context, "login")
     if not form.is_valid():
         return render(request, "accounts/login.html", context)
@@ -362,8 +379,29 @@ def login_view(request):
         form.add_error(None, LOGIN_FAILED_MESSAGE)
         return render(request, "accounts/login.html", context)
 
-    start_pre_mfa(request, user, next_url)
+    ip_limits.refund(request, "login")
     security.log_event("login_password_ok", request, user=user)
+    method, code = login_code_kind(form.cleaned_data.get("code", ""))
+    if method is not None and user.has_mfa:
+        # Compte local qui a déjà donné son code sur cette page (champ affiché quand l'annuaire est activé) : même
+        # contrôle que la page du code (compteurs, verrouillage), sans lui faire saisir une seconde fois.
+        if not ip_limits.reserve(request, "mfa", MFA_IP_LIMIT, RATE_WINDOW_SECONDS, user=user) or not security.allow(
+            f"mfa-user:{user.pk}", MFA_USER_LIMIT, RATE_WINDOW_SECONDS
+        ):
+            return _too_many(request, "accounts/login.html", context, "mfa")
+        if _consume_login_code(request, user, method, code):
+            ip_limits.refund(request, "mfa")
+            return _finish_login_with_code(request, user, method, next_url)
+        locked_now = devices.register_failure(request, user)
+        security.log_event("mfa_failed", request, user=user, method=method)
+        _log_account_locked(request, user, locked_now)
+        if locked_now:
+            form.add_error(None, TOO_MANY_ATTEMPTS_MESSAGE)
+            return render(request, "accounts/login.html", context)
+        start_pre_mfa(request, user, next_url)
+        messages.error(request, BAD_CODE_MESSAGE)
+        return redirect("accounts:mfa_verify")
+    start_pre_mfa(request, user, next_url)
     return redirect("accounts:mfa_verify" if user.has_mfa else "accounts:mfa_setup")
 
 
@@ -373,24 +411,51 @@ def _uses_directory(user):
     return user is not None and user.auth_source == StaffUser.AuthSource.LDAP and services.directory_enabled()
 
 
-@sensitive_variables("password")
+@sensitive_variables("password", "code")
 def _directory_first_step(request, user, form, context, fingerprint, next_url):
-    """Première étape d'un compte de l'annuaire sur la page de connexion commune : mot de passe de session vérifié
-    par l'annuaire (budget du compte, accounts.authentication.check_ldap_password), puis le code (mfa_verify).
+    """Connexion d'un compte de l'annuaire sur la page de connexion commune, EN UN SEUL ENVOI : adresse, mot de passe
+    de session et code (docs/cadrage/05-connexion-annuaire.md, §4.1 et §4.2 ; audit du 21/12/2026, AUT-01).
 
-    Avant tout échange avec l'annuaire, un compte désactivé, verrouillé (trop de codes faux) ou pas encore activé
-    (première connexion : par le lien reçu par e-mail) reçoit le message UNIQUE de la page, avec l'empreinte
-    factice. Le budget d'échecs du compte (section 8.3) arrête les essais avant le seuil de verrouillage de
-    l'annuaire : une suite de mauvais mots de passe ne bloque jamais la session Windows de l'agent.
+    Règle d'or : le mot de passe ne part vers l'annuaire QUE pour quelqu'un qui a donné un code valable de l'agent
+    (code de l'application ou code de secours). Avant cela, aucun échange avec l'annuaire :
+    - compte désactivé, verrouillé (trop de codes faux) ou pas encore activé (première connexion : par le lien reçu par
+      e-mail), code absent ou faux : message UNIQUE de la page, avec l'empreinte factice (même temps de réponse qu'un
+      compte local, AUT-07) ; un code faux compte comme un échec de code (verrouillage progressif du compte) ;
+    - puis le mot de passe est vérifié par l'annuaire, dans la limite du budget d'échecs du compte (section 8.3) : une
+      suite de mauvais mots de passe ne bloque jamais la session Windows de l'agent ;
+    - le code est CONSOMMÉ avant l'envoi : un code, un seul mot de passe envoyé à l'annuaire (un mot de passe refusé
+      « brûle » le code ; deux envois simultanés du même code, un seul passe) ;
+    - mot de passe accepté : l'agent est connecté.
+
+    Compteurs : par adresse IP (comme la page du code), mais pas par compte avant la preuve du code : sinon n'importe
+    qui pourrait, avec des codes faux, bloquer l'agent même sur son appareil reconnu (relecture de AUT-01). Le compteur
+    par adresse e-mail et le verrouillage progressif, dont l'appareil reconnu est exempté, suffisent.
     """
     password = form.cleaned_data["password"]
+    method, code = login_code_kind(form.cleaned_data.get("code", ""))
     with devices.lock_as_seen_by(request, user):
         reason = _ldap_account_refusal(user)
+    if reason is None and method is not None and not ip_limits.reserve(
+        request, "mfa", MFA_IP_LIMIT, RATE_WINDOW_SECONDS, user=user
+    ):
+        _dummy_password_check(password)
+        return _too_many(request, "accounts/login.html", context, "mfa")
+    if reason is None:
+        if method is None:
+            reason = "ldap_code_missing" if not form.cleaned_data.get("code") else "ldap_bad_code"
+        elif not user.has_mfa or not _consume_login_code(request, user, method, code):
+            reason = "ldap_bad_code"  # faux, ou déjà utilisé
     if reason is not None:
         _dummy_password_check(password)
+        if reason == "ldap_bad_code":
+            locked_now = devices.register_failure(request, user)
+            security.log_event("mfa_failed", request, user=user, source="ldap", method=method or "unknown")
+            _log_account_locked(request, user, locked_now)
         security.log_event("login_failed", request, user=user, reason=reason, source="ldap", email_fp=fingerprint)
         form.add_error(None, LOGIN_FAILED_MESSAGE)
         return render(request, "accounts/login.html", context)
+    ip_limits.refund(request, "mfa")  # code juste : seuls les échecs restent comptés (AUT-03)
+    # ===== Le second facteur est prouvé : le mot de passe peut partir vers l'annuaire. =====
     outcome, errors = _check_directory_password(request, user, password, email_fp=fingerprint)
     if errors:
         # Seules une panne de l'annuaire ou une erreur de réglage ont leur propre message (l'agent doit prévenir
@@ -398,12 +463,46 @@ def _directory_first_step(request, user, form, context, fingerprint, next_url):
         # compte local verrouillé (le journal garde le motif exact).
         if outcome not in (LDAP_UNAVAILABLE, LDAP_MISCONFIGURED):
             errors = [LOGIN_FAILED_MESSAGE]
+        elif method == "recovery":
+            errors = [*errors, RECOVERY_CODE_SPENT_MESSAGE]
         for message in errors:
             form.add_error(None, message)
         return render(request, "accounts/login.html", context)
-    start_pre_mfa(request, user, next_url)
+    ip_limits.refund(request, "login")
     security.log_event("login_password_ok", request, user=user, source="ldap")
-    return redirect("accounts:mfa_verify")
+    return _finish_login_with_code(request, user, method, next_url)
+
+
+def _consume_login_code(request, user, method, code):
+    """Vérifie et consomme le code. Un code de secours utilisé est aussitôt noté au journal et signalé à l'agent, que
+    la connexion aboutisse ensuite ou non : il ne pourra plus servir."""
+    if method == "totp":
+        return consume_code(user, code) == "ok"
+    if recovery.consume(user, code) != recovery.OK:
+        return False
+    recovery.record_use(request, user)
+    return True
+
+
+def _finish_login_with_code(request, user, method, next_url):
+    """Connexion complète après un code accepté sur la page de connexion (étape L : start_pre_mfa puis
+    complete_login dans la même requête : purge de la session, seul appel à login())."""
+    start_pre_mfa(request, user, next_url)
+    destination = complete_login(request, user)
+    if method == "recovery":
+        recovery_login_message(request, user)
+    return redirect(destination or "staff:home")
+
+
+def _log_account_locked(request, user, locked_now):
+    if locked_now:
+        security.log_event(
+            "account_locked",
+            request,
+            user=user,
+            minutes=lock_minutes_for(user.failed_logins),
+            failures=user.failed_logins,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -429,7 +528,7 @@ def mfa_verify(request):
     form = TotpCodeForm(request.POST)
     context = {"form": form, "pending_user": user, "restart_url": restart_url}
     if (
-        not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS)
+        not ip_limits.reserve(request, "mfa", MFA_IP_LIMIT, RATE_WINDOW_SECONDS, user=user)
         or not security.allow(f"mfa-user:{user.pk}", MFA_USER_LIMIT, RATE_WINDOW_SECONDS)
         or devices.is_locked(request, user)
     ):
@@ -439,6 +538,7 @@ def mfa_verify(request):
 
     result = consume_code(user, form.cleaned_data["code"])
     if result == "ok":
+        ip_limits.refund(request, "mfa")
         next_url = complete_login(request, user)
         return redirect(next_url or "staff:home")
 
@@ -510,12 +610,13 @@ def mfa_setup(request):
 
     form = TotpCodeForm(request.POST if request.method == "POST" else None)
     if request.method == "POST":
-        if not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS) or not security.allow(
+        if not ip_limits.reserve(request, "mfa", MFA_IP_LIMIT, RATE_WINDOW_SECONDS, user=user) or not security.allow(
             f"mfa-user:{user.pk}", MFA_USER_LIMIT, RATE_WINDOW_SECONDS
         ):
             return render_setup(request, user, secret, form, too_many=True)
         if form.is_valid():
             if enroll(user, secret, form.cleaned_data["code"]):
+                ip_limits.refund(request, "mfa")
                 security.log_event("mfa_enrolled", request, user=user)
                 next_url = complete_login(request, user)
                 # Codes de secours : montrés une fois, sur leur propre page (imprimable sans l'agenda), avec le bouton
@@ -609,14 +710,22 @@ def _activation_by_email(request, user):
         "link_replaced": link_replaced,
     }
     if request.method == "POST" and request.POST.get("action") == "envoyer-lien":
-        if not security.allow(f"mfa-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS) or not security.allow(
+        # Compteur à part : un envoi réussi ne doit pas entamer le budget d'échecs « mfa-ip » du site (AUT-03).
+        if not security.allow(
+            f"activation-mail-ip:{_ip(request)}", MFA_IP_LIMIT, RATE_WINDOW_SECONDS
+        ) or not security.allow(
             f"activation-mail:{user.pk}", ACTIVATION_MAIL_LIMIT, ACTIVATION_MAIL_WINDOW_SECONDS
         ):
             if security.allow(f"activation-mail-blocked:{user.pk}", 1, ACTIVATION_MAIL_WINDOW_SECONDS):
                 security.log_event("rate_limited", request, user=user, scope="activation-mail")
             context["limit_message"] = ACTIVATION_MAIL_LIMIT_MESSAGE
             return render(request, template, context, status=429)
-        services.send_mfa_activation(user, request, origin="agent")
+        if services.links_blocked(user):
+            # Adresse changée par un tiers il y a peu, blocage réglé (constat d'audit DRO-02) : rien n'est envoyé,
+            # sans le dire, comme pour « Mot de passe oublié ».
+            security.log_event("links_blocked_after_email_change", request, user=user)
+        else:
+            services.send_mfa_activation(user, request, origin="agent")
         context["sent"] = True
     return render(request, template, context)
 
@@ -705,7 +814,11 @@ def password_reset_request(request):
         security.log_event("password_reset_requested", request, email_fp=fingerprint)
         # Compte de l'annuaire : son mot de passe se change auprès de la DSI. Aucun e-mail, et la même réponse
         # et le même journal que pour une adresse inconnue (section 11.2).
-        if user is not None and user.is_active and user.is_local:
+        if user is not None and user.is_active and user.is_local and services.links_blocked(user):
+            # Adresse changée par un tiers il y a peu, blocage réglé (constat d'audit DRO-02) : rien n'est envoyé,
+            # sans le dire (même réponse qu'une adresse inconnue).
+            security.log_event("links_blocked_after_email_change", request, user=user)
+        elif user is not None and user.is_active and user.is_local:
             services.send_password_reset(user, request)
     _pad_response(started, RESET_RESPONSE_SECONDS)
     return redirect("accounts:password_reset_sent")
@@ -726,12 +839,13 @@ def password_reset_sent(request):
     return render(request, "accounts/password_reset_sent.html")
 
 
-def user_from_link(uidb64, token, source=StaffUser.AuthSource.LOCAL):
+def user_from_link(uidb64, token, source=StaffUser.AuthSource.LOCAL, generators=(invitation_token_generator,)):
     """Agent actif désigné par un lien reçu par e-mail encore valable, sinon None.
 
-    Le jeton (django.contrib.auth.tokens) est lié au mot de passe actuel, à la dernière connexion
-    et à l'heure : il cesse de fonctionner dès qu'il a servi, qu'une connexion a eu lieu ou
-    après 3 jours (PASSWORD_RESET_TIMEOUT).
+    Le jeton (accounts/tokens.py) est lié au mot de passe actuel, à la dernière connexion et à l'heure : il cesse de
+    fonctionner dès qu'il a servi, qu'une connexion a eu lieu, ou après sa durée de validité (3 jours pour une
+    invitation, 1 heure pour une réinitialisation, 24 heures pour l'activation du téléphone).
+    `generators` : sortes de liens acceptées par la page (par défaut, l'invitation ; chaque sorte a son propre sel).
     `source` : seuls les comptes de ce mode de connexion sont acceptés. Par défaut, les comptes LOCAUX
     (réinitialisation, invitation) : un lien de mot de passe forgé pour un compte de l'annuaire est un
     lien invalide. La page d'activation de l'annuaire demande source="ldap".
@@ -743,9 +857,34 @@ def user_from_link(uidb64, token, source=StaffUser.AuthSource.LOCAL):
     if not 0 < pk < 2**62:
         return None
     user = StaffUser.objects.filter(pk=pk, is_active=True, auth_source=source).first()
-    if user is None or not link_token_generator.check_token(user, token):
+    if user is None or not any(generator.check_token(user, token) for generator in generators):
         return None
     return user
+
+
+def _password_link_user(uidb64, token, invitation):
+    """Compte d'un lien qui permet de choisir un mot de passe : invitation (3 jours), ou réinitialisation (1 heure).
+
+    La page de réinitialisation accepte aussi le lien d'activation du téléphone d'un compte qui n'a pas encore de double
+    authentification (cette page-là propose « Mot de passe oublié ? Choisissez-en un nouveau » avec le même jeton),
+    mais seulement pendant la durée d'un lien de réinitialisation (RESET_LINK_SECONDS, 1 heure) : sur cette page, il
+    permet de choisir un mot de passe SANS connaître l'actuel, comme un lien de réinitialisation (relecture du chantier
+    9). Au-delà, la page d'activation renvoie vers « Mot de passe oublié » (mfa_activation).
+    """
+    if invitation:
+        return user_from_link(uidb64, token, generators=(invitation_token_generator,))
+    user = user_from_link(uidb64, token, generators=(reset_token_generator,))
+    if user is None:
+        user = user_from_link(uidb64, token, generators=(phone_token_generator,))
+        if user is not None and (user.has_mfa or not _young_enough_to_reset(token)):
+            return None
+    return user
+
+
+def _young_enough_to_reset(token):
+    """Jeton (déjà vérifié) de moins de RESET_LINK_SECONDS : il peut servir à choisir un nouveau mot de passe."""
+    age = token_age_seconds(token)
+    return age is not None and age <= RESET_LINK_SECONDS
 
 
 def _invalid_link(request, purpose, invitation):
@@ -791,7 +930,7 @@ def _choose_password(request, uidb64, token, invitation):
     « Mot de passe oublié », ou double authentification réinitialisée) enchaîne sur son activation : le lien prouve
     la boîte e-mail, comme une invitation (mark_pre_mfa_activation).
     """
-    user = user_from_link(uidb64, token)
+    user = _password_link_user(uidb64, token, invitation)
     if user is None:
         return _invalid_link(request, "invitation" if invitation else "reset", invitation)
 
@@ -888,7 +1027,9 @@ def password_reset_cancel(request, uidb64, token):
     """
     user, issued = _cancel_link_user(uidb64, token)
     if user is None:
-        user = user_from_link(uidb64, token)  # lien envoyé avant la mise à jour (3 jours au plus)
+        # Lien envoyé avant la mise à jour (jeton de réinitialisation suivi de « annuler/ », 3 jours au plus), ou lien
+        # de réinitialisation actuel suivi de « annuler/ » : il ne permet que d'annuler, comme le lien d'annulation.
+        user = user_from_link(uidb64, token, generators=(invitation_token_generator, reset_token_generator))
     if user is None:
         if not security.allow(f"link-invalid:{_ip(request)}", INVALID_LINK_LIMIT, RATE_WINDOW_SECONDS):
             return _too_many(request, "accounts/too_many.html", {}, "link")
@@ -924,9 +1065,9 @@ def mfa_activation(request, uidb64, token):
 
     Le lien prouve la boîte e-mail, le mot de passe prouve la personne. Ouvert dans le navigateur où le mot de passe
     vient d'être vérifié (même compte, étape en cours), il mène directement au code QR. Le lien meurt à la première
-    connexion complète, après 3 jours, ou si le mot de passe ou l'adresse changent (accounts/tokens.py).
+    connexion complète, après 24 heures, ou si le mot de passe ou l'adresse changent (accounts/tokens.py).
     """
-    user = user_from_link(uidb64, token)
+    user = user_from_link(uidb64, token, generators=(phone_token_generator,))
     if user is None or user.has_mfa:
         return _invalid_link(request, "mfa_activation", invitation=False)
     pending, _expired = pre_mfa_state(request)
@@ -935,13 +1076,18 @@ def mfa_activation(request, uidb64, token):
         return redirect("accounts:mfa_setup")
 
     template = "accounts/mfa_activation.html"
-    reset_url = reverse("accounts:password_reset_confirm", kwargs={"uidb64": uidb64, "token": token})
+    # « Mot de passe oublié ? » : le même jeton pendant 1 heure (_password_link_user), ensuite la demande d'un lien de
+    # réinitialisation (valable 1 heure, envoyé à la même adresse).
+    if _young_enough_to_reset(token):
+        reset_url = reverse("accounts:password_reset_confirm", kwargs={"uidb64": uidb64, "token": token})
+    else:
+        reset_url = reverse("accounts:password_reset_request")
     if request.method != "POST":
         return render(request, template, {"form": PhoneActivationForm(), "link_user": user, "reset_url": reset_url})
 
     form = PhoneActivationForm(request.POST)
     context = {"form": form, "link_user": user, "reset_url": reset_url}
-    if not security.allow(f"login-ip:{_ip(request)}", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS):
+    if not ip_limits.reserve(request, "login", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS, user=user):
         return _too_many(request, template, context, "login")
     if not security.allow(f"phone-activation:{user.pk}", PHONE_ACTIVATION_LIMIT, RATE_WINDOW_SECONDS):
         return _too_many(request, template, context, "phone-activation")
@@ -965,6 +1111,7 @@ def mfa_activation(request, uidb64, token):
         form.add_error("password", PHONE_ACTIVATION_REFUSED_MESSAGE)
         return render(request, template, context)
 
+    ip_limits.refund(request, "login")
     start_pre_mfa(request, user)
     mark_pre_mfa_activation(request)  # lien reçu par e-mail ET mot de passe : le téléphone peut être enregistré
     security.log_event("login_password_ok", request, user=user, purpose="activation")
@@ -1070,6 +1217,10 @@ def _check_directory_password(request, user, password, **log_detail):
         return LDAP_OK, []
 
     result = attempt.result  # None si l'annuaire n'a pas été appelé (compte refusé, accès suspendu)
+    if result is None:
+        # Audit du 21/12/2026, AUT-07 : refus sans échange avec l'annuaire (bail en cours, suspension, compte modifié)
+        # : même coût qu'une vérification, pour que le temps de réponse ne dise rien de l'état du compte.
+        _dummy_password_check(password)
     detail = result.detail if result is not None else ""  # valeur d'une liste blanche (accounts.directory)
     if attempt.outcome == LDAP_REFUSED:
         # Compte désactivé ou modifié depuis la vérification du code (ou du lien).
@@ -1164,7 +1315,7 @@ def ldap_activation(request, uidb64, token):
 
     form = LdapActivationForm(request.POST)
     context = {"form": form, "link_user": user}
-    if not security.allow(f"login-ip:{_ip(request)}", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS):
+    if not ip_limits.reserve(request, "login", LOGIN_IP_LIMIT, RATE_WINDOW_SECONDS, user=user):
         return _too_many(request, template, context, "login")
     if not security.allow(f"ldap-activation:{user.pk}", LDAP_ACTIVATION_LIMIT, RATE_WINDOW_SECONDS):
         return _too_many(request, template, context, "ldap-activation")
@@ -1180,6 +1331,7 @@ def ldap_activation(request, uidb64, token):
         _show_directory_errors(form, outcome, errors)
         return render(request, template, context)
 
+    ip_limits.refund(request, "login")
     start_pre_mfa(request, user)
     mark_pre_mfa_activation(request)  # lien reçu par e-mail : seul chemin vers mfa_setup pour l'annuaire
     security.log_event("login_password_ok", request, user=user, source="ldap")

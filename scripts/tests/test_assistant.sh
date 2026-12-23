@@ -90,6 +90,44 @@ for v in 587 465 0587; do yes_no "valide_port '$v'" && ok "port $v" || fail "por
 for v in 0 70000 abc ""; do yes_no "valide_port '$v'" && fail "port « $v » accepté" || ok "port « $v » refusé"; done
 for v in "192.0.2.0/24" "192.0.2.7" "2001:db8::/32" "192.0.2.0/24, 198.51.100.0/24"; do yes_no "reseaux_valides '$v'" && ok "réseau « $v »" || fail "réseau « $v » refusé"; done
 for v in "192.0.2.0/33" "bastion" "192.0.2.300" ","; do yes_no "reseaux_valides '$v'" && fail "réseau « $v » accepté" || ok "réseau « $v » refusé"; done
+# SRV-14 : relais de la DSI = adresses précises seulement ; réseaux très larges refusés sans confirmation explicite.
+for v in "192.0.2.10" "192.0.2.10/32" "2001:db8::10" "2001:db8::10/128" "192.0.2.10, 2001:db8::10"; do
+    yes_no "adresses_precises '$v'" && ok "relais « $v » : adresse précise" || fail "relais « $v » refusé"
+done
+for v in "192.0.2.0/24" "0.0.0.0/0" "::/0" "0.0.0.0" "::" "2001:db8::/64" "192.0.2.300" "relais" "," "192.0.2.10, 10.0.0.0/8" \
+    "1:2:3:4:5:6:7:8:9" "12345::1" "1::2::3" ":1:" "000.0.0.0" "1:2:3:4:5:6:7"; do
+    yes_no "adresses_precises '$v'" && fail "relais « $v » accepté" || ok "relais « $v » refusé (pas une adresse précise)"
+done
+for v in "0.0.0.0/0" "10.0.0.0/8" "::/0" "2000::/3" "2001:db8::/31" "192.0.2.0/24, 0.0.0.0/1"; do
+    run "reseaux_larges '$v'"
+    [[ -n "$OUT" ]] && ok "réseau très large détecté : « $v » ($OUT)" || fail "réseau très large non détecté : « $v »"
+done
+for v in "192.0.2.0/24" "172.16.0.0/16" "192.0.2.7" "2001:db8::/32" "2001:db8:1::/48" "2001:db8::10"; do
+    run "reseaux_larges '$v'"
+    [[ -z "$OUT" ]] && ok "réseau « $v » : pas trop large" || fail "réseau « $v » jugé trop large : $OUT"
+done
+printf 'DOMAINE=rdv.ville.fr\nFRONTAL=\nRESEAU_SUPERVISION=0.0.0.0/0\nSMTP_HOTE=\nADMIN_EMAIL=\n' >"$WORK/r10.conf"
+OUT="$(F="$WORK/r10.conf" bash -c '. "$1/deploy/assistant.sh"; PREPARATION=0; lire_reponses "$F"; poser_les_questions' _ "$REPO" 2>&1 </dev/null)"; RC=$?
+[[ "$RC" -ne 0 && "$OUT" == *"RESEAU_SUPERVISION=0.0.0.0/0"*"RESEAUX_LARGES=oui"* ]] &&
+    ok "fichier de réponses : supervision ouverte à Internet entier refusée sans RESEAUX_LARGES=oui" || fail "0.0.0.0/0 accepté : $RC $OUT"
+printf 'RESEAUX_LARGES=oui\n' >>"$WORK/r10.conf"
+OUT="$(F="$WORK/r10.conf" bash -c '. "$1/deploy/assistant.sh"; PREPARATION=0; lire_reponses "$F"; poser_les_questions; printf "[%s]" "${REP[RESEAU_SUPERVISION]}"' _ "$REPO" 2>&1 </dev/null)"; RC=$?
+[[ "$RC" -eq 0 && "$OUT" == *"[0.0.0.0/0]" && "$OUT" == *"confirmé par RESEAUX_LARGES=oui"* ]] &&
+    ok "fichier de réponses : réseau très large gardé avec RESEAUX_LARGES=oui, avertissement affiché" || fail "confirmation : $RC $OUT"
+printf 'DOMAINE=rdv.ville.fr\nPARE_FEU=oui\nRESEAU_ADMIN=0.0.0.0/0\nSERVEURS_NTP=\n' >"$WORK/r11.conf"
+OUT="$(F="$WORK/r11.conf" bash -c '. "$1/deploy/assistant.sh"; PREPARATION=1; lire_reponses "$F"; poser_les_questions' _ "$REPO" 2>&1 </dev/null)"; RC=$?
+[[ "$RC" -ne 0 && "$OUT" == *"RESEAU_ADMIN=0.0.0.0/0"*"RESEAUX_LARGES=oui"* ]] &&
+    ok "fichier de réponses : SSH ouvert à Internet entier refusé sans RESEAUX_LARGES=oui" || fail "RESEAU_ADMIN 0.0.0.0/0 accepté : $RC $OUT"
+printf 'DOMAINE=rdv.ville.fr\nFRONTAL=192.0.2.0/24\nRESEAU_SUPERVISION=\nSMTP_HOTE=\nADMIN_EMAIL=\n' >"$WORK/r12.conf"
+OUT="$(F="$WORK/r12.conf" bash -c '. "$1/deploy/assistant.sh"; PREPARATION=0; lire_reponses "$F"; poser_les_questions' _ "$REPO" 2>&1 </dev/null)"; RC=$?
+[[ "$RC" -ne 0 && "$OUT" == *"FRONTAL"*"PRÉCISES"* ]] && ok "fichier de réponses : relais donné comme un réseau refusé" || fail "FRONTAL réseau accepté : $RC $OUT"
+QS="Réseau de la supervision"
+OUT="$(printf '0.0.0.0/0\nnon\n192.0.2.0/24\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander RESEAU_SUPERVISION "$2" "" v_reseaux; confirmer_reseaux_larges RESEAU_SUPERVISION "$2"; printf "[%s]" "${REP[RESEAU_SUPERVISION]}"' _ "$REPO" "$QS" 2>&1)"
+[[ "$OUT" == *"très large"*"[192.0.2.0/24]" ]] && ok "à l'écran : réseau très large signalé, « non » repose la question" || fail "à l'écran (non) : $OUT"
+OUT="$(printf '::/0\noui\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander RESEAU_SUPERVISION "$2" "" v_reseaux; confirmer_reseaux_larges RESEAU_SUPERVISION "$2"; printf "[%s]" "${REP[RESEAU_SUPERVISION]}"' _ "$REPO" "$QS" 2>&1)"
+[[ "$OUT" == *"[::/0]" ]] && ok "à l'écran : réseau très large gardé sur confirmation explicite (oui)" || fail "à l'écran (oui) : $OUT"
+OUT="$(printf '0.0.0.0/0\n\n192.0.2.0/24\n' | bash -c '. "$1/deploy/assistant.sh"; INTERACTIF=1; demander RESEAU_SUPERVISION "$2" "" v_reseaux; confirmer_reseaux_larges RESEAU_SUPERVISION "$2"; printf "[%s]" "${REP[RESEAU_SUPERVISION]}"' _ "$REPO" "$QS" 2>&1)"
+[[ "$OUT" == *"[192.0.2.0/24]" ]] && ok "à l'écran : Entrée vaut « non » (pas de confirmation implicite)" || fail "à l'écran (Entrée) : $OUT"
 for v in "ne-pas-repondre@rdv.ville.fr" "Conservatoire de Montluçon <ne-pas-repondre@rdv.ville.fr>"; do yes_no "valide_expediteur '$v'" && ok "expéditeur « $v »" || fail "expéditeur « $v » refusé"; done
 for v in "Conservatoire" "Nom <pas-une-adresse>"; do yes_no "valide_expediteur '$v'" && fail "expéditeur « $v » accepté" || ok "expéditeur « $v » refusé"; done
 for v in relais relais.ville.fr 192.0.2.25; do yes_no "valide_hote '$v'" && ok "relais « $v »" || fail "relais « $v » refusé"; done
@@ -820,6 +858,46 @@ printf '#!/bin/sh\nexit 1\n' >"$SY/bin/dpkg-query"
 systeme
 [[ "$OUT" == *"✗ Paquets Debian présents : manquent python3 "* && "$OUT" == *"relancez ./deploy/regler-systeme.sh"* ]] &&
     ok "système seul : paquet manquant signalé, avec le script à relancer" || fail "paquet manquant : $OUT"
+
+echo "== 15. Adresse des alertes (pannes et sécurité) : une seule question, jamais une valeur écrite sans réponse"
+# alertes <réponses tapées> [code préalable] : question à l'écran puis enregistrement ; VUES = les deux réglages écrits.
+alertes() {
+    OUT="$(printf '%b' "$1" | WORK_INSTALLE="$WORK/installe" RESCO_ENV_FILE="$WORK/alertes.env" RESCO_USER=root bash -c \
+        '. "$1/deploy/assistant.sh"; INTERACTIF=1; eval "$2"; demander_adresse_alertes; recopier_supplements; enregistrer_alertes' _ "$REPO" "${2:-:}" 2>&1)"
+    VUES="$(grep -E '^RESCO_(OPS|SECURITY)_ALERT_EMAILS=' "$WORK/alertes.env" | tr -d '"'"'" | sort | paste -sd'|')"
+}
+env_alertes() { printf 'RESCO_ENV=production\n' >"$WORK/alertes.env"; [[ $# -eq 0 ]] || printf '%s\n' "$@" >>"$WORK/alertes.env"; }
+deux() { [[ "$VUES" == "RESCO_OPS_ALERT_EMAILS=$1|RESCO_SECURITY_ALERT_EMAILS=$1" ]]; }
+
+env_alertes; alertes '\n'
+deux "dsiinfra@mairie-montlucon.fr" && ok "Entrée : l'adresse proposée, dans les deux réglages" || fail "Entrée : [$VUES] $OUT"
+env_alertes; alertes 'pas une adresse\na@ville.fr,\na@ville.fr, b@ville.fr\n'
+deux "a@ville.fr,b@ville.fr" && [[ "$(grep -c 'Réponse invalide' <<<"$OUT")" -eq 2 ]] &&
+    ok "deux réponses invalides : question reposée ; plusieurs adresses acceptées" || fail "plusieurs : [$VUES] $OUT"
+env_alertes; alertes 'aucun\n'
+deux "" && [[ "$OUT" == *"administrateurs du site seulement"* ]] && ok "« aucun » : pas d'adresse, et c'est noté" || fail "aucun : [$VUES] $OUT"
+env_alertes RESCO_OPS_ALERT_EMAILS=en-place@ville.fr RESCO_SECURITY_ALERT_EMAILS=en-place@ville.fr; alertes '\n'
+deux "en-place@ville.fr" && ok "relance : l'adresse déjà en place est proposée et gardée" || fail "en place : [$VUES] $OUT"
+env_alertes RESCO_OPS_ALERT_EMAILS=exploitation@ville.fr RESCO_SECURITY_ALERT_EMAILS=rssi@ville.fr; alertes 'autre@ville.fr\n'
+[[ "$VUES" == "RESCO_OPS_ALERT_EMAILS=exploitation@ville.fr|RESCO_SECURITY_ALERT_EMAILS=rssi@ville.fr" && "$OUT" == *"gardées"* ]] &&
+    ok "deux adresses différentes réglées à la main : gardées, sans question" || fail "différentes : [$VUES] $OUT"
+env_alertes; alertes '\n' 'SUPPLEMENTS=(RESCO_OPS_ALERT_EMAILS=gardee@ville.fr RESCO_SECURITY_ALERT_EMAILS=gardee@ville.fr)'
+deux "gardee@ville.fr" && ok "adresse gardée à la désinstallation : proposée" || fail "gardée : [$VUES] $OUT"
+env_alertes; alertes 'neuve@ville.fr\n' 'SUPPLEMENTS=(RESCO_OPS_ALERT_EMAILS=gardee@ville.fr RESCO_SECURITY_ALERT_EMAILS=gardee@ville.fr)'
+deux "neuve@ville.fr" && ok "la réponse tapée l'emporte sur l'adresse gardée" || fail "réponse contre gardée : [$VUES] $OUT"
+mkdir -p "$WORK/installe/current"
+env_alertes RESCO_OPS_ALERT_EMAILS= RESCO_SECURITY_ALERT_EMAILS=; alertes '\n' 'RESCO_PREFIX="$WORK_INSTALLE"'
+deux "" && [[ "$OUT" != *"dsiinfra"* ]] && ok "relance après « aucun » : Entrée garde « aucun »" || fail "aucun gardé : [$VUES] $OUT"
+env_alertes; alertes '\n' 'RESCO_PREFIX="$WORK_INSTALLE"'
+deux "dsiinfra@mairie-montlucon.fr" && ok "serveur installé avant la 1.5.0 : l'adresse est proposée" || fail "avant 1.5.0 : [$VUES] $OUT"
+env_alertes; alertes 'a..b@ville..fr\naucun\n'
+[[ "$OUT" == *"Réponse invalide"* ]] && deux "" && ok "deux points de suite : refusé" || fail "points : [$VUES] $OUT"
+env_alertes; alertes '' 'INTERACTIF=0; REP[ALERTES_EMAIL]=aucun'
+deux "" && ok "fichier de réponses, « aucun » : accepté" || fail "aucun dans le fichier : [$VUES] $OUT"
+env_alertes; alertes '' 'INTERACTIF=0'
+[[ -z "$VUES" ]] && ok "fichier de réponses sans adresse : rien n'est écrit" || fail "sans réponse : [$VUES] $OUT"
+env_alertes; alertes '' 'INTERACTIF=0; REP[ALERTES_EMAIL]="a@ville.fr"'
+deux "a@ville.fr" && ok "fichier de réponses avec une adresse : enregistrée" || fail "fichier : [$VUES] $OUT"
 
 echo
 if [[ "$FAILURES" -eq 0 ]]; then

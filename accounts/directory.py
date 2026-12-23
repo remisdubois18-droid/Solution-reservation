@@ -453,14 +453,6 @@ def _tls_choice():
     return None
 
 
-def is_plaintext():
-    """Vrai si la connexion par l'annuaire est activée SANS chiffrement (RESCO_LDAP_TLS=non). Ne lève jamais."""
-    try:
-        return is_enabled() and _tls_choice() is False
-    except Exception:
-        return False
-
-
 def _read_config():
     """Renvoie (configuration, problèmes). La configuration vaut None dès qu'il y a un problème."""
     problems = []

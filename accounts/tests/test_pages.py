@@ -11,7 +11,7 @@ from django.test import Client
 from django.urls import reverse
 
 from accounts import services
-from accounts.authentication import FIRST_ADMIN_ENROLLMENT_DAYS, open_password_enrollment
+from accounts.authentication import FIRST_ADMIN_ENROLLMENT_HOURS, open_password_enrollment
 from accounts.tests.helpers import NEW_PASSWORD, AccountsTestCase, last_email_link, make_agent, make_invited_user
 
 MODULE_DIR = Path(__file__).resolve().parent.parent
@@ -81,7 +81,7 @@ class PagesTestCase(AccountsTestCase):
         pages["code"] = verify.get(reverse("accounts:mfa_verify"))
         pages["code (erreur)"] = verify.post(reverse("accounts:mfa_verify"), {"code": "12"})
         newcomer = make_agent(with_mfa=False)
-        open_password_enrollment(newcomer, FIRST_ADMIN_ENROLLMENT_DAYS)  # compte préparé sur le serveur
+        open_password_enrollment(newcomer, FIRST_ADMIN_ENROLLMENT_HOURS)  # compte préparé sur le serveur
         setup = Client()
         self.post_password(email=newcomer.email, client=setup)
         pages["activation"] = setup.get(reverse("accounts:mfa_setup"))
@@ -188,7 +188,10 @@ class AccessibilityTests(PagesTestCase):
                     self.assertIn('type="password"', tag, name)
                     self.assertIn('autocomplete="new-password"', tag, name)
                 if 'name="code"' in tag:
-                    self.assertIn('inputmode="numeric"', tag, name)
+                    # Le champ « code » de la page de connexion accepte aussi un code de secours (lettres et
+                    # chiffres) : pas de clavier numérique imposé (audit du 21/12/2026, AUT-01).
+                    if not name.startswith("connexion"):
+                        self.assertIn('inputmode="numeric"', tag, name)
                     self.assertIn('autocomplete="one-time-code"', tag, name)
 
     def test_erreurs_reliees_aux_champs_et_resume_en_tete(self):

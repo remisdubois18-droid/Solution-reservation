@@ -12,7 +12,7 @@
     {% include "staff/_field.html" with field=form.name %}
     {% include "staff/_color_field.html" with field=form.color %}
     <div class="button-row end mt20">
-      <a class="button secondary" href="{{ back_url }}">{% if adding %}Annuler{% else %}Revenir sans enregistrer{% endif %}</a>
+      <a class="button secondary" href="{{ back_url }}">Revenir sans enregistrer</a>
       <button class="button" type="submit">{% icon "check" %} {% if adding %}Ajouter la catégorie{% else %}Enregistrer{% endif %}</button>
     </div>
   </form>

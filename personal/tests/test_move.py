@@ -267,7 +267,7 @@ class MoveSubmitTests(PersonalTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             messages_of(response),
-            ["Ce créneau vient d'être pris. Votre rendez-vous n'a pas été modifié\u00a0: choisissez un autre créneau."],
+            ["Ce créneau n'est plus disponible. Votre rendez-vous n'a pas été modifié\u00a0: choisissez un autre créneau."],
         )
         # On revient sur le choix du jour, avec les créneaux à jour.
         self.assertEqual(response.redirect_chain[-1][0].split("?")[0], reverse("personal:move"))

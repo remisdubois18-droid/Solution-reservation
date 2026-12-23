@@ -67,11 +67,11 @@ def user_ldap_link(request, pk):
                 text = f"Le compte {de(account.full_name)} est relié à {entry_text(form.entry)}."
                 if sent and account.has_mfa:
                     text += (
-                        f" Un e-mail a été mis en file d'envoi à {account.email}\u00a0: il lui indique de se "
+                        f" Un e-mail part dans quelques minutes à {account.email}\u00a0: il lui indique de se "
                         "connecter désormais avec le mot de passe de sa session."
                     )
                 elif sent:
-                    text += f" Un e-mail d'activation a été mis en file d'envoi à {account.email}."
+                    text += f" Un e-mail d'activation part dans quelques minutes à {account.email}."
                 elif not account.is_active:
                     text += " Le compte est désactivé\u00a0: aucun e-mail n'a été envoyé."
                 else:
@@ -167,7 +167,7 @@ def user_ldap_unlink(request, pk):
         )
         if sent:
             text += (
-                f" Une invitation a été mise en file d'envoi à {account.email}\u00a0: la personne y choisira son "
+                f" Une invitation part dans quelques minutes à {account.email}\u00a0: la personne y choisira son "
                 "mot de passe."
             )
         else:

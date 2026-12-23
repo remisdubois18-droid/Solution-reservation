@@ -31,7 +31,9 @@ NBSP = " "
 
 PASSWORD_HELP = (
     f"Au moins 12{NBSP}caractères, dont au moins trois types parmi les minuscules, les majuscules, "
-    "les chiffres et les symboles. Évitez votre nom, votre adresse e-mail et les mots de passe courants."
+    f"les chiffres et les symboles. Sont refusés{NBSP}: votre nom ou votre adresse e-mail, le nom de "
+    "l'établissement, les mots de passe courants et les suites de touches (azerty, 123456). Une phrase de plusieurs "
+    "mots sans rapport entre eux est un bon choix."
 )
 
 # Message volontairement unique pour tous les échecs de connexion : il ne doit jamais
@@ -111,6 +113,13 @@ class AccessibleForm(AccessibleFormMixin, forms.Form):
         return bound_field.id_for_label
 
 
+class _CodeInput(forms.TextInput):
+    """Champ du code : jamais réaffiché après un refus (comme un mot de passe), un code de secours étant un secret."""
+
+    def format_value(self, value):
+        return None
+
+
 class LoginForm(AccessibleForm):
     email = forms.EmailField(
         label="Adresse e-mail professionnelle",
@@ -128,6 +137,34 @@ class LoginForm(AccessibleForm):
         error_messages={"required": "Indiquez votre mot de passe."},
         widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
     )
+    # Audit du 21/12/2026, AUT-01 : un compte de l'annuaire donne son code SUR CETTE PAGE, avec le mot de passe de sa
+    # session ; le code est vérifié avant tout envoi à l'annuaire (docs/cadrage/05-connexion-annuaire.md, §4.1). Un
+    # compte local peut le laisser vide : il est demandé à l'étape suivante, comme avant. Champ affiché seulement quand
+    # la connexion par l'annuaire est activée (gabarit accounts/login.html).
+    code = forms.CharField(
+        label="Code de double authentification",
+        required=False,
+        max_length=20,
+        strip=True,
+        help_text=(
+            "Les 6 chiffres de votre application d'authentification, ou un code de secours. Obligatoire si vous vous "
+            "connectez avec le mot de passe de votre session (annuaire)\u00a0; sinon, il vous sera demandé à l'étape "
+            "suivante."
+        ),
+        widget=_CodeInput(attrs={"autocomplete": "one-time-code", "autocapitalize": "off", "spellcheck": "false"}),
+    )
+
+
+def login_code_kind(text):
+    """Nature d'un code saisi sur la page de connexion : ("totp", 6 chiffres), ("recovery", texte) ou (None, "")."""
+    if not text:
+        return None, ""
+    digits = re.sub(r"[\s-]", "", text)
+    if re.fullmatch(r"[0-9]{6}", digits):
+        return "totp", digits
+    if recovery.normalize(text) is not None:
+        return "recovery", text
+    return None, ""
 
 
 class TotpCodeForm(AccessibleForm):

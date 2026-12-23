@@ -25,6 +25,12 @@ from core.services import categories
 from core.tests.factories import make_user
 
 Role, Scope = StaffUser.Role, StaffUser.ContactsScope
+
+
+def label_of(field, profile):
+    return roles.ELEMENTS_BY_FIELD[field].label(getattr(profile, field))
+
+
 GUIDE = settings.BASE_DIR / "docs" / "utilisateur" / "guide-administrateur.md"
 
 
@@ -42,6 +48,31 @@ class RolesPageTests(AdminTestCase):
         for text in roles.ALWAYS:
             self.assertIn(text, page)
         self.assertIn('<col class="roles-col-action">', page)  # mêmes largeurs de colonnes dans tous les tableaux
+
+    def test_regions_nommees_et_actions_assez_grandes(self):
+        """Audit du 21/12/2026 (COD-02, e2e/run.cjs avec axe-core) : la section et le cadre du tableau portaient le même
+        nom (landmark-unique) ; les liens Modifier, Copier, Voir comme ne faisaient que 17 px de haut (target-size)."""
+        page = self.client.get(url("roles")).content.decode()
+        names = re.findall(r'role="region" aria-labelledby="([^"]+)"', page) + re.findall(
+            r'<section class="[^"]*table-panel[^"]*" aria-labelledby="([^"]+)"', page
+        )
+        self.assertEqual(len(names), 2)
+        self.assertEqual(len(set(names)), 2, names)
+        self.assertIn('<caption class="sr-only" id="profiles-table-caption">', page)
+        self.assertIn('<td class="roles-actions">', page)
+        css = (settings.BASE_DIR / "administration" / "static" / "administration" / "admin.css").read_text()
+        rule = re.search(r"\.admin-page main \.roles-actions a,[^{]*\{([^}]*)\}", css)
+        self.assertIsNotNone(rule)
+        self.assertIn("min-height:24px", rule.group(1))
+
+    def test_cadre_du_tableau_nomme_autrement_que_la_section(self):
+        """Audit ACC-05 : la section et le cadre défilant portaient le même nom (deux régions « Qui peut faire quoi ? »)."""
+        page = self.client.get(url("roles")).content.decode()
+        frame = re.search(r'<div class="table-scroll"[^>]*>', page).group(0)
+        self.assertIn('tabindex="0"', frame)
+        self.assertIn('role="region"', frame)
+        self.assertNotIn('aria-labelledby="profiles-title"', frame)
+        self.assertIn('aria-labelledby="profiles-table-caption"', frame)
 
     def test_ancienne_adresse_redirigee(self):
         self.assertRedirects(self.client.get("/gestion/administration/comptes/droits-des-roles"), url("roles"))
@@ -161,3 +192,25 @@ class TableMatchesRulesTests(TestCase):
         self.assertEqual(label["bookings"].label(defaults["reader"].bookings), "Lecture")
         self.assertEqual(label["agendas"].label(defaults["professor"].agendas), "Le sien")
         self.assertEqual(label["reports"].label(defaults["manager"].reports), "Modification")
+
+    def test_chaque_valeur_possible_a_un_libelle(self):
+        """Audit DES-03 : la page Profils affichait « none » (valeur brute) pour les disponibilités du DPO. Chaque
+        valeur que la base peut contenir pour un réglage doit avoir son libellé court."""
+        for element in roles.ELEMENTS:
+            field = Profile._meta.get_field(element.field)
+            values = [value for value, _label in field.choices] if field.choices else [True, False]
+            known = {value for value, _short, _text in element.meanings}
+            for value in values:
+                with self.subTest(element=element.field, value=value):
+                    self.assertIn(value, known)
+                    self.assertNotEqual(element.label(value), value)
+        dpo = Profile.objects.get(code="dpo")
+        self.assertEqual(label_of("availability", dpo), "Aucun accès")
+
+    def test_page_profils_sans_valeur_brute(self):
+        admin = make_user(role=Role.ADMIN, contacts="all")
+        page = html.unescape(login(Client(), admin).get(url("roles")).content.decode())
+        cells = re.findall(r"<td[^>]*>(.*?)</td>", page, re.S)
+        self.assertTrue(cells)
+        for raw in ("none", "read", "write", "seen", "own", "True", "False"):
+            self.assertNotIn(raw, [re.sub(r"<[^>]+>", "", cell).strip() for cell in cells])

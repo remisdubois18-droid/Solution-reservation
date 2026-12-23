@@ -20,7 +20,7 @@ l'enregistrement d'un téléphone passe par un lien reçu par e-mail, que cette 
       {% if limit_message %}
         <p class="inline-warning" role="alert">{{ limit_message }}</p>
       {% elif sent %}
-        <p role="status">Un e-mail «&nbsp;Enregistrez votre téléphone pour l'espace agents&nbsp;» vient d'être envoyé à <strong>{{ pending_user.email }}</strong>. Ouvrez son lien (valable 3&nbsp;jours), saisissez votre mot de passe, puis suivez les étapes.</p>
+        <p role="status">Un e-mail «&nbsp;Enregistrez votre téléphone pour l'espace agents&nbsp;» vient d'être envoyé à <strong>{{ pending_user.email }}</strong>. Ouvrez son lien (valable 24&nbsp;heures), saisissez votre mot de passe, puis suivez les étapes.</p>
         <p>Si vous l'ouvrez dans ce navigateur dans les prochaines minutes, vous passerez directement au code QR.</p>
         <p class="form-note">Rien n'arrive au bout de quelques minutes&nbsp;? Regardez dans vos courriers indésirables, puis demandez un nouvel envoi ou contactez votre administrateur.</p>
       {% else %}

@@ -63,7 +63,7 @@ accounts/mfa_setup.html, même script accounts.js pour « Copier la clé »), pu
         {% include "accounts/_field.html" with field=form.code %}
         <div class="button-row">
           <button class="button" type="submit">Continuer</button>
-          <a class="button secondary" href="{% url 'staff:home' %}">Annuler</a>
+          <a class="button secondary" href="{% url 'staff:home' %}">Revenir sans enregistrer</a>
         </div>
       </form>
       <form class="panel panel-padded" method="post" action="{% url 'accounts:mfa_change_phone' %}" novalidate aria-labelledby="titre-secours">
@@ -109,7 +109,7 @@ accounts/mfa_setup.html, même script accounts.js pour « Copier la clé »), pu
               {% include "accounts/_field.html" with field=form.code %}
               <div class="button-row">
                 <button class="button" type="submit">Enregistrer ce téléphone</button>
-                <a class="button secondary" href="{% url 'staff:home' %}">Annuler</a>
+                <a class="button secondary" href="{% url 'staff:home' %}">Revenir sans enregistrer</a>
               </div>
             </form>
           </li>

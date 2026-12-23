@@ -21,7 +21,7 @@
 #                                   rien ailleurs), rangé en deux parties :
 #                                     LISEZMOI.txt     par où commencer ;
 #                                     serveur/         ce qui sert sur le serveur : l'archive d'installation, les deux
-#                                                      scripts de mise à jour SANS QUESTION, l'un pour l'application
+#                                                      scripts de mise à jour, l'un pour l'application
 #                                                      seule (Rendevo-mise-a-jour-application-<version>.sh), l'autre
 #                                                      pour le système seul (Rendevo-mise-a-jour-systeme-<version>.sh),
 #                                                      faits depuis scripts/mise_a_jour_automatique.sh (ils contiennent
@@ -36,6 +36,11 @@
 #                                                      guides en texte (PROCEDURE-INSTALLATION.md,
 #                                                      GUIDE-INSTALLATION-SIMPLE.md, GUIDE-MISE-A-JOUR-SIMPLE.md,
 #                                                      GUIDE-TOUT-EFFACER-ET-REINSTALLER.md, GUIDE-ADMINISTRATEUR.md), et
+#                                                      le dossier de projet en Word (docs/projet/PRJ-RESCO_*_v1.2.docx :
+#                                                      conception fonctionnelle, DAT, guide développeur, guide
+#                                                      utilisateur, RGPD, sauvegarde et restauration),
+#                                                      inventaire-logiciel-CycloneDX.json (les bibliothèques de
+#                                                      l'archive, avec cyclonedx-bom de requirements-dev.txt) et
 #                                                      code-source/ (le code source complet, à conserver).
 #
 # La version vient du fichier VERSION à la racine du dépôt.
@@ -107,6 +112,15 @@ SIGNING_KEY="${RESCO_SIGNING_KEY:-}"
 DOSSIER_WORD=1
 # Procédure d'exploitation validée par la DSI (Word, modifiable), remise telle quelle dans documentation/ du kit.
 PROCEDURE_WORD="docs/exploitation/PRJ-RESCO-Procedure-Exploitation-v1.0.docx"
+# Dossier de projet (Word, charte DSI), remis tel quel dans documentation/ du kit, dans cet ordre.
+DOSSIER_PROJET=(
+    docs/projet/PRJ-RESCO_Dossier_Conception_Fonctionnelle_v1.2.docx
+    docs/projet/PRJ-RESCO_Dossier_Architecture_Technique_DAT_v1.2.docx
+    docs/projet/PRJ-RESCO_Guide_Developpeur_v1.2.docx
+    docs/projet/PRJ-RESCO_Guide_Utilisateur_v1.2.docx
+    docs/projet/PRJ-RESCO_Dossier_RGPD_DPD_v1.2.docx
+    docs/projet/PRJ-RESCO_Fiche_Sauvegarde_Restauration_v1.2.docx
+)
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --allow-dirty)
@@ -213,8 +227,9 @@ done >"$ALL_LIST"
 # il reste dans l'archive source), lanceur de la cible du scan ZAP (scripts/zap/demarrer_cible.sh : il crée des
 # données de démonstration ; scan.sh et regles.conf restent livrés, pour un scan de la recette), ancienne maquette,
 # source du dossier d'exploitation et ses outils de mise en page (le document Word fabriqué est dans le kit ; la source reste
-# dans l'archive source), éventuels résultats de construction.
-EXCLUDE='(^|/)tests/|^scripts/dossier/|^scripts/fabriquer_dossier_word\.sh$|^docs/exploitation/dossier-exploitation\.md$|^docs/exploitation/PRJ-.*\.docx$|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.txt$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
+# dans l'archive source), dossier de projet en Word (docs/projet/, remis dans documentation/ du kit), éventuels résultats
+# de construction.
+EXCLUDE='(^|/)tests/|^scripts/dossier/|^scripts/fabriquer_dossier_word\.sh$|^docs/exploitation/dossier-exploitation\.md$|^docs/exploitation/PRJ-.*\.docx$|^docs/projet/|^\.github/|^\.gitignore$|^\.gitattributes$|^requirements-dev\.(txt|in)$|^pyproject\.toml$|^scripts/banc-ldap/|^e2e/faux_fournisseur_oidc\.py$|^scripts/zap/demarrer_cible\.sh$|^docs/maquette/|^dist/|^var/'
 while IFS= read -r -d '' path; do
     if [[ ! "$path" =~ $EXCLUDE ]]; then printf '%s\0' "$path"; fi
 done <"$ALL_LIST" >"$RUNTIME_LIST"
@@ -379,7 +394,7 @@ if "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 
     # que si RESCO_LDAP_URI est renseignée, mais on vérifie ici qu'ils s'importent. Ne pas ajouter
     # « -W error » : ldap3 2.9.1 provoque à l'import un avertissement d'obsolescence de pyasn1, sans gravité.
     "$WORK/essai-venv/bin/python" -I -c \
-        'import django, psycopg, argon2, gunicorn, segno, ldap3, pyasn1; print("Django", django.get_version(), "- psycopg", psycopg.__version__, "- ldap3", ldap3.__version__)'
+        'import django, psycopg, argon2, gunicorn, segno, ldap3, pyasn1, markdown_it, mdurl; print("Django", django.get_version(), "- psycopg", psycopg.__version__, "- ldap3", ldap3.__version__)'
 else
     log_warn "L'interpréteur $PYTHON n'est pas en version 3.13 : essai d'installation sauté (il aura lieu à l'installation)."
 fi
@@ -528,6 +543,33 @@ if [[ "$DOSSIER_WORD" == "1" ]]; then
     cp "$DOSSIER" "$KIT_DOC/"
     DOSSIER_FICHIER="$(basename "$DOSSIER")"
 fi
+for doc in "${DOSSIER_PROJET[@]}"; do
+    [[ -f "$REPO_DIR/$doc" ]] || die "Document du dossier de projet absent : $doc."
+    cp "$REPO_DIR/$doc" "$KIT_DOC/"
+done
+# Inventaire des bibliothèques (CycloneDX, JSON) : exactement celles de requirements.txt, donc des roues de l'archive
+# d'installation, avec leurs empreintes. Reproductible (ni date du jour, ni numéro tiré au hasard).
+INVENTAIRE="$KIT_DOC/inventaire-logiciel-CycloneDX.json"
+"$PYTHON" -m cyclonedx_py requirements --output-reproducible --mc-type application --of JSON \
+    -o "$WORK/inventaire.json" "$STAGE/requirements.txt" ||
+    die "Inventaire des bibliothèques impossible (cyclonedx-bom absent ? .venv/bin/pip install --require-hashes -r requirements-dev.txt)."
+"$PYTHON" -I - "$WORK/inventaire.json" "$INVENTAIRE" "$VERSION" <<'PYEOF'
+import json
+import sys
+
+source, destination, version = sys.argv[1:4]
+with open(source, encoding="utf-8") as fichier:
+    bom = json.load(fichier)
+# L'application elle-même, sujet de l'inventaire.
+bom.setdefault("metadata", {})["component"] = {
+    "type": "application", "bom-ref": f"rendevo@{version}", "name": "Rendevo", "version": version,
+}
+if not bom.get("components"):
+    sys.exit("Inventaire CycloneDX vide.")
+with open(destination, "w", encoding="utf-8") as fichier:
+    json.dump(bom, fichier, ensure_ascii=False, indent=2, sort_keys=True)
+    fichier.write("\n")
+PYEOF
 cat >"$KIT_DIR/LISEZMOI.txt" <<EOF
 Rendevo $VERSION : le kit complet
 =================================
@@ -542,7 +584,8 @@ Le kit est rangé en deux parties :
                     l'application et tous ses scripts : installation, mise à jour, réglages séparés
                     (ouverture vers l'extérieur, annuaire, système), désinstallation
     $APP_SCRIPT
-                    la mise à jour sans question de l'APPLICATION seule (partie A)
+                    la mise à jour de l'APPLICATION seule (partie A) ; une question, la première
+                    fois : l'adresse e-mail des alertes
     $SYS_SCRIPT
                     la mise à jour sans question du SYSTÈME seul, Debian (partie A)
     reponses-modele.conf
@@ -565,6 +608,21 @@ Le kit est rangé en deux parties :
     GUIDE-ADMINISTRATEUR.md
                     l'utilisation de l'administration (réglages, textes du site, comptes), à remettre à la
                     personne qui administre le site
+    PRJ-RESCO_Dossier_Conception_Fonctionnelle_v1.2.docx
+                    le dossier de conception fonctionnelle : règles, parcours, schémas
+    PRJ-RESCO_Dossier_Architecture_Technique_DAT_v1.2.docx
+                    le dossier d'architecture technique (DAT) : serveur, flux, sécurité, schémas
+    PRJ-RESCO_Guide_Developpeur_v1.2.docx
+                    le guide développeur : où trouver et modifier une information dans le code
+    PRJ-RESCO_Guide_Utilisateur_v1.2.docx
+                    le guide utilisateur : l'utilisation au quotidien, et les demandes RGPD pour le DPO
+    PRJ-RESCO_Dossier_RGPD_DPD_v1.2.docx
+                    la fiche du registre RGPD et les éléments pour le DPO
+    PRJ-RESCO_Fiche_Sauvegarde_Restauration_v1.2.docx
+                    la sauvegarde, la restauration et la reprise après incident
+    inventaire-logiciel-CycloneDX.json
+                    l'inventaire des bibliothèques de l'application (format CycloneDX, lisible par machine), avec
+                    leurs versions et leurs empreintes
     code-source/    le code source complet, remis à chaque version : à conserver, inutile pour installer
 
 Sur le serveur, en root (su -), toujours dans cet ordre :

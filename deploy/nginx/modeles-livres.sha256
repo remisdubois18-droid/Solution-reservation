@@ -7,6 +7,10 @@
 # deploy/nginx/<fichier>), sans retirer les anciennes. core/tests/test_nginx_livraison.py le vérifie.
 # Format : empreinte  fichier  (repère)
 #
+# Lignes « resco.conf » et « resco-frontal.conf » : modèles du fichier du site (/etc/nginx/sites-available/resco), comparés
+# une fois ramenés à la forme du modèle (nom du site, adresses du relais et certificat remis comme dans le modèle :
+# scripts/lib/nginx.sh, SRV-13).
+#
 # Lignes « resco-locations.inc~sante-sans-reseaux » : les mêmes versions de resco-locations.inc, ramenées à la forme
 # que scripts/lib/nginx.sh compare (bloc /sante sans aucune ligne « allow » autre que 127.0.0.1 et ::1, active ou
 # commentée). Elles ne concernent que les versions qui avaient la ligne d'exemple « #allow 192.0.2.0/24; » : liste
@@ -33,6 +37,12 @@ b5d170d8adad5b0425db86ba98e981998436df0130eee91e2701ae97744c03c2  maintenance.ht
 cba9d680faa9b658e34364fbb2d5d217a9eede23d568b37b4bce59ae961430e8  resco-noms-inconnus.conf  (0.4.0)
 9420e433e363461ee29106a665c0583545bbabeb16ed4eb012b5a393e24e563d  resco-http.inc  (0.6.0)
 35dab2e27835d44815bbb4489570d9efc93365fc2bc9502c269910df4e23b2dd  resco-locations.inc  (0.6.0)
+efda749759f554171cc2649e2d13c0d00daa81ceb06ac70b19d1713405da74c8  resco.conf  (2026-10-15)
+0636c83574c141c131bc0009bb48514ee23cd774f6e860a7ac934b5edf63a663  resco.conf  (2026-10-21)
+77b990fc8a4dc1d4d6d95603691550c33577ba4a99be1845e876c7de5360ba33  resco.conf  (0.3.4)
+4c64dd7ff586312db9504bec7124748cefbe05c9c946372b6e464ef93851e74a  resco-frontal.conf  (2026-10-15)
+d493df60b39a6d21979d657596a620a48bc04cb68c580e5fb27aba0b212f9c3b  resco-frontal.conf  (2026-10-21)
+b4d7f1c74d06772bb4456182ad188d334b2b751f4fea98b1250649c18c0dd9c5  resco-frontal.conf  (0.3.4)
 02ec5cadf8861b5f7fa2f8ccb47a436c237640e2718027a37e33e39a997b2605  resco-locations.inc~sante-sans-reseaux  (2026-10-15)
 831f204fb6bcc1a374abe0f513fffc79779e8f914675553f07f53f19c7971ee1  resco-locations.inc~sante-sans-reseaux  (2026-10-16)
 23c000be72b8b0865edd6a9c5a919d76de7ccd21e79cc6d2c574eabe2e522224  resco-locations.inc~sante-sans-reseaux  (2026-10-17)
@@ -40,3 +50,5 @@ a446db7443c098a964189ed9d8ec6d52b542e82ebee1944a8f1b0e3e7a602097  resco-location
 96e61ed25195311146656050317985d1d1ed0d46504fbdf18a38f699439ed5cd  resco-locations.inc~sante-sans-reseaux  (2026-10-17)
 f6287284cd57706b839c60b4f24bb3f95a40a657615d740506531793bfa84c9b  resco-locations.inc~sante-sans-reseaux  (2026-10-17)
 d432de902877a1b58f8eba0ae3651a23b4a667d68a17ed6d6c8b40973bde674e  resco-locations.inc~sante-sans-reseaux  (2026-10-21)
+e9bddc0b86b44b58942a48c47daef6cf4dffaf361bff43a679d2300776181096  resco-http.inc  (1.5.0)
+58bad6b4dab82a4cbefabcc15904d813a7207a49c983570b532b4109dd23a2ad  resco-locations.inc  (1.5.0)

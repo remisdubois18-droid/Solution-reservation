@@ -19,6 +19,7 @@ from django.test import SimpleTestCase
 from administration import views_admin
 from administration.tests.admin_helpers import AdminTestCase, url
 from core import security
+from core.services.links_reissue import ReissueReport
 from notifications.services import PurgeReport
 
 NBSP = chr(0xA0)
@@ -52,7 +53,7 @@ DYNAMIC_KINDS = {
 }
 
 # Détails passés par un dictionnaire (**detail) : leurs clés ne sont pas des arguments nommés visibles par l'analyse.
-DYNAMIC_DETAIL_KEYS = set(PurgeReport().counters()) | {
+DYNAMIC_DETAIL_KEYS = set(PurgeReport().counters()) | set(ReissueReport().counters()) | {
     "skipped_existing",  # import de domaines (administration/views_blocklist.py)
     "skipped_public",
     "skipped_invalid",
