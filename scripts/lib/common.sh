@@ -446,11 +446,13 @@ copie_hors_serveur_temoin() { printf '%s' "${RESCO_OFFSITE_MARK:-$RESCO_BACKUP_D
 copie_hors_serveur_etat() {
     local temoin contenu jour depuis
     temoin="$(copie_hors_serveur_temoin)"
-    if [[ ! -r "$temoin" ]]; then
+    # Fichier du dossier des sauvegardes (au compte de l'application), lu ici par root : seulement un fichier ordinaire,
+    # jamais un lien ni un tube, et ses premiers caractères seulement.
+    if [[ -L "$temoin" || ! -f "$temoin" || ! -r "$temoin" ]]; then
         printf 'jamais faite'
         return 1
     fi
-    contenu="$(head -n 1 "$temoin")"
+    contenu="$(timeout 5 head -c 64 -- "$temoin" | tr -d '\0' | head -n 1)"
     if [[ "$contenu" == dsi* ]]; then
         printf 'assurée par la DSI'
         return 0

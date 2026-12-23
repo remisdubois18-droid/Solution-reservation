@@ -220,6 +220,27 @@ grep -qx "$SITE" <<<"$OUT" && grep -qx "estampille=avant-$VERSION" <<<"$OUT" && 
     ok "réinstallation : fichiers remplacés (site compris) connus d'install.sh pour le retour arrière" || fail "réinstallation : $OUT"
 grep -q 'for f in "${NGINX_SAUVEGARDES\[@\]}"; do' "$REPO/deploy/install.sh" &&
     ok "install.sh remet les anciens fichiers si nginx refuse la configuration" || fail "install.sh : pas de retour arrière"
+# Le site déjà en service reste activé quand nginx refuse ; à la première installation, son lien est retiré.
+BLOC="$(sed -n '/^    # Réinstallation d.un site déjà en service/,/^else$/p' "$REPO/deploy/install.sh" | sed '$d')"
+activation() {  # activation : lance ce bloc d'install.sh avec nginx qui refuse toujours ; OUT, RC.
+    touch "$WORK/refus"
+    OUT="$(PATH="$WORK/bin:$PATH" bash -c '. "$1/scripts/lib/common.sh"; . "$1/scripts/lib/nginx.sh"
+        NGINX_DIR="$2/activation" SITE_FILE="$2/activation/sites-available/resco" FRONTAL=10.0.0.2 SERVER_NAME=x RELEASE="$1"
+        NGINX_SAUVEGARDES=() NGINX_ESTAMPILLE=x
+        eval "$3"' _ "$REPO" "$WORK" "$BLOC" 2>&1)"
+    RC=$?
+    rm -f "$WORK/refus"
+}
+rm -rf "$WORK/activation"
+mkdir -p "$WORK/activation/sites-available" "$WORK/activation/sites-enabled"
+echo "server {}" >"$WORK/activation/sites-available/resco"
+activation
+[[ -n "$BLOC" && "$RC" -ne 0 && ! -L "$WORK/activation/sites-enabled/resco" ]] && ok "première installation refusée par nginx : site non activé" ||
+    fail "première installation ($RC) : $OUT"
+ln -s "$WORK/activation/sites-available/resco" "$WORK/activation/sites-enabled/resco"
+activation
+[[ "$RC" -ne 0 && -L "$WORK/activation/sites-enabled/resco" && "$OUT" == *"Le site reste activé"* ]] &&
+    ok "réinstallation refusée par nginx : le site reste activé" || fail "réinstallation ($RC) : $OUT"
 
 serveur_ancien
 site_installe ffab4c7 resco.conf rdv.ville.example

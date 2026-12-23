@@ -83,6 +83,7 @@ def home(request):
     if context["valid"]:
         context["kpis"] = standard.overview(_filters_of(form), timeutils.now())
         context["no_teacher"] = not form.teacher_ids
+        context["notes"] = queries.anonymized_notes(_filters_of(form), timeutils.now(), all_statuses=True)
         context["definition"] = (standard.COMMON_DEFINITION, standard.STATUS_DEFINITION)
     return page(request, "reports/home.html", "home", context)
 

@@ -1685,7 +1685,9 @@ Ces règles s'appliquent à tout nouveau code (la relecture les vérifie).
    `python manage.py sqlmigrate --backwards core 0003_ajout_niveau`
    ([mise-a-jour.md, §6](exploitation/mise-a-jour.md)). Si son annulation peut être refusée par les données (une
    contrainte rétablie, une conversion qui peut échouer), c'est l'essai à blanc `essai_retour_arriere` qui le voit avant
-   l'arrêt du site (`scripts/lib/common.sh`, `check_reversible`) : signalez-le dans le `CHANGELOG.md`. Pour une suppression ou un renommage, faites-le en deux
+   l'arrêt du site (`scripts/lib/common.sh`, `check_reversible`) : signalez-le dans le `CHANGELOG.md`.
+   Classez aussi la migration dans `core/management/commands/pertes_retour_arriere.py` (ce que son annulation fait
+   perdre, ou rien) : un test le demande. Pour une suppression ou un renommage, faites-le en deux
    versions (ajouter puis supprimer).
 2. **Service** (`core/services/booking.py`) : si agents ou familles peuvent le modifier, ajoutez-le à
    `EDITABLE_FIELDS` (c'est ce qui est historisé dans `BookingEvent`) ; si c'est une **coordonnée**, ajoutez-le aussi

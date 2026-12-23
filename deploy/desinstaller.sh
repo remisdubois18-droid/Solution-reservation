@@ -111,6 +111,16 @@ sql() {
     pg_admin -d "$1" -c "$2" 2>/dev/null || true
 }
 
+# bases_mises_de_cote BASE ROLE : bases de l'application restées après une restauration (ancienne base mise de côté par
+# « resco-restore --remplacer », base d'essai de « --nouvelle-base »), une par ligne. Mêmes repères que « resco-restore
+# --nettoyer » (scripts/restore.sh) ; reconnues à leur seul commentaire, elles doivent aussi appartenir au rôle ROLE.
+bases_mises_de_cote() {
+    sql postgres "SELECT d.datname FROM pg_database d WHERE d.datname <> '$1' AND NOT d.datistemplate
+        AND (d.datname LIKE '${1//_/\\_}\\_avant\\_restauration\\_%'
+            OR (shobj_description(d.oid, 'pg_database') LIKE 'Rendevo : %' AND pg_get_userbyid(d.datdba) = '$2'))
+        ORDER BY d.datname"
+}
+
 # certificat_auto_signe FICHIER : 0 pour un certificat temporaire (émetteur identique au sujet).
 certificat_auto_signe() {
     [[ "$(openssl x509 -in "$1" -noout -subject 2>/dev/null | sed 's/^subject=//')" == \
@@ -334,7 +344,7 @@ main() {
 
     # --- Ce qui est installé -----------------------------------------------------------------------------------
     local site base=0 base_distante="" db role rdv="?" agents="?" demandes="0" nb_sauvegardes=0 elements=() element
-    local site_nginx letsencrypt=0 temporaire=0 echeance=""
+    local site_nginx letsencrypt=0 temporaire=0 echeance="" autres_bases=() autre
     site="$(nom_du_site)"
     db="$(reglage RESCO_DB_NAME)"
     db="${db:-resco}"
@@ -358,6 +368,12 @@ main() {
             demandes="$(sql "$db" 'SELECT count(*) FROM core_familyrequest WHERE handled_at IS NULL')"
             elements+=("Base de données « $db » : ${rdv:-?} rendez-vous, ${agents:-?} compte(s) d'agents")
         fi
+        while IFS= read -r autre; do
+            [[ -n "$autre" ]] || continue
+            validate_identifier "$autre"
+            autres_bases+=("$autre")
+            elements+=("Base laissée par une restauration « $autre » : $(sql "$autre" 'SELECT count(*) FROM core_booking') rendez-vous")
+        done <<<"$(bases_mises_de_cote "$db" "$role")"
     fi
     if [[ -d "$RESCO_PREFIX" ]]; then
         elements+=("Application : $RESCO_PREFIX (versions : $(find "$RESCO_PREFIX/releases" -mindepth 1 -maxdepth 1 \
@@ -502,16 +518,23 @@ main() {
     log_info "Site nginx retiré."
 
     step "3/5 Base de données"
+    if [[ ${#autres_bases[@]} -gt 0 ]]; then
+        for autre in "${autres_bases[@]}"; do
+            pg_admin -d postgres -c "DROP DATABASE IF EXISTS \"$autre\" WITH (FORCE)" >/dev/null
+            log_info "Base « $autre » supprimée (laissée par une restauration)."
+        done
+    fi
     if [[ "$base" == "1" ]]; then
         pg_admin -d postgres -c "DROP DATABASE IF EXISTS \"$db\" WITH (FORCE)" >/dev/null
-        if ! pg_admin -d postgres -c "DROP ROLE IF EXISTS \"$role\"" >/dev/null 2>&1; then
-            log_warn "Rôle PostgreSQL « $role » non supprimé (il possède encore autre chose)."
-        fi
         log_info "Base « $db » supprimée."
     elif [[ -n "$base_distante" ]]; then
         log_warn "Base sur un autre serveur ($base_distante) : non supprimée."
     else
         log_info "Aucune base « $db » sur ce serveur."
+    fi
+    if [[ "$base" == "1" || ${#autres_bases[@]} -gt 0 ]] &&
+        ! pg_admin -d postgres -c "DROP ROLE IF EXISTS \"$role\"" >/dev/null 2>&1; then
+        log_warn "Rôle PostgreSQL « $role » non supprimé (il possède encore autre chose)."
     fi
 
     step "4/5 Application, configuration et sauvegardes"
@@ -577,6 +600,11 @@ main() {
     if getent passwd "$RESCO_USER" >/dev/null 2>&1; then restes+=("utilisateur $RESCO_USER"); fi
     if [[ "$base" == "1" && "$(sql postgres "SELECT 1 FROM pg_database WHERE datname = '$db'")" == "1" ]]; then
         restes+=("base $db")
+    fi
+    if [[ -z "$base_distante" ]]; then
+        while IFS= read -r autre; do
+            if [[ -n "$autre" ]]; then restes+=("base $autre"); fi
+        done <<<"$(bases_mises_de_cote "$db" "$role")"
     fi
     [[ ${#restes[@]} -eq 0 ]] || die "Il reste : ${restes[*]}"
     if [[ "$garder_sauvegardes" == "1" && -d "$RESCO_BACKUP_DIR" ]]; then

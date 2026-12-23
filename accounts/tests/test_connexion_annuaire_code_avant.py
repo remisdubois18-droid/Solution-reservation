@@ -20,8 +20,9 @@ from accounts.directory import DirectoryResult
 from accounts.forms import LOGIN_FAILED_MESSAGE
 from accounts.tests.helpers import FIXED_TIME, PASSWORD, clock_at, code_for, make_agent
 from accounts.tests.ldap_helpers import AGENT_PASSWORD, LdapTestCase, ldap_settings, make_ldap_agent
+from accounts.views import RECOVERY_CODE_SPENT_MESSAGE
 from core import timeutils
-from core.models import SecurityEvent, StaffUser
+from core.models import OutboundEmail, SecurityEvent, StaffUser
 
 ACCEPTED = DirectoryResult(directory.OK)
 REFUSED = DirectoryResult(directory.BAD_CREDENTIALS, counts_as_failure=True, detail="password")
@@ -133,6 +134,21 @@ class CodeAvantAnnuaireTests(LdapTestCase):
         self.assertLoggedIn()
         self.assertEqual(recovery.remaining(StaffUser.objects.get(pk=self.agent.pk)), len(codes) - 1)
         self.assertEqual(SecurityEvent.objects.filter(kind="recovery_code_used").count(), 1)
+
+    def test_code_de_secours_note_et_signale_meme_si_la_connexion_n_aboutit_pas(self):
+        for result, told in ((REFUSED, False), (DirectoryResult(directory.UNAVAILABLE), True)):
+            with self.subTest(result=result.status):
+                SecurityEvent.objects.all().delete()
+                OutboundEmail.objects.all().delete()
+                self.authenticate.return_value = result
+                codes = recovery.generate(self.agent)
+                response = self.post(code=codes[0], client=Client())
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(recovery.remaining(StaffUser.objects.get(pk=self.agent.pk)), len(codes) - 1)
+                self.assertEqual(SecurityEvent.objects.filter(kind="recovery_code_used", user=self.agent).count(), 1)
+                self.assertEqual(OutboundEmail.objects.filter(kind="staff_recovery_code_used").count(), 1)
+                # Annuaire en panne : l'agent sait qu'il lui faut un autre code. Mot de passe refusé : message unique.
+                self.assertEqual(escape(RECOVERY_CODE_SPENT_MESSAGE) in response.content.decode(), told)
 
     def test_code_de_secours_deja_utilise(self):
         codes = recovery.generate(self.agent)

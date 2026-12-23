@@ -1207,7 +1207,8 @@ raison d'une absence (santé, vie privée).
 **Rendez-vous anonymisés** : ils ne gardent plus leur référence, leur jour ni leur heure (ramenés au premier jour du
 mois), ni leur historique. Ils ne sont plus dessinés dans l'agenda et restent comptés dans les rapports, **au mois** :
 un rapport par jour ou par semaine qui couvre une période anonymisée les compte tous le 1er du mois (ou dans la
-semaine qui le contient). Choisissez le regroupement par mois pour ces périodes. Un rendez-vous rattaché à une
+semaine qui le contient), et une période qui coupe un mois anonymisé le compte en entier ou pas du tout. Le rapport le
+signale : choisissez alors des mois entiers et le regroupement par mois. Un rendez-vous rattaché à une
 demande de la famille encore en attente (et les autres rendez-vous de la même adresse) n'est anonymisé qu'après le
 traitement de la demande : « À traiter » le signale.
 

@@ -25,7 +25,7 @@ une fermeture ordinaire chez chaque professeur (visible aussi sur sa page Dispon
               <p class="rule-title"><strong>{{ row.period }}</strong></p>
               {% if row.reason %}<p>Motif&nbsp;: {{ row.reason }}</p>{% endif %}
               {% if row.missing %}
-                <p class="rule-warning">{% icon "info" %}<span><span class="sr-only">Avertissement&nbsp;: </span>{{ row.missing }}&nbsp;professeur{{ row.missing|pluralize }} n'{{ row.missing|pluralize:"est,sont" }} pas concerné{{ row.missing|pluralize }} (ajouté{{ row.missing|pluralize }} depuis, ou période rouverte pour lui). Pour {{ row.missing|pluralize:"le,les" }} fermer aussi, enregistrez de nouveau la même période&nbsp;: les professeurs déjà fermés ne sont pas touchés.</span></p>
+                <p class="rule-warning">{% icon "info" %}<span><span class="sr-only">Avertissement&nbsp;: </span>{{ row.missing }}&nbsp;professeur{{ row.missing|pluralize }} n'{{ row.missing|pluralize:"est,sont" }} pas concerné{{ row.missing|pluralize }} (période rouverte pour {{ row.missing|pluralize:"lui,eux" }}, ou fiche ajoutée depuis). Pour {{ row.missing|pluralize:"le,les" }} fermer aussi, enregistrez de nouveau la même période&nbsp;: les professeurs déjà fermés ne sont pas touchés.</span></p>
               {% endif %}
             </div>
             <div class="rule-actions">

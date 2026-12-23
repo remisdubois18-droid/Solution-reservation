@@ -3,7 +3,7 @@
 # Rendevo — première installation sur un serveur Debian 13 (« trixie »).
 #
 # À lancer en root, depuis le dossier de l'archive décompressée :
-#     tar xzf resco-1.5.0.tar.gz && cd resco-1.5.0
+#     tar xzf resco-1.5.1.tar.gz && cd resco-1.5.1
 #     ./deploy/install.sh --server-name reservation.exemple.fr
 #
 # Le serveur n'a PAS besoin d'accès à Internet pour ce script (seuls les paquets Debian sont
@@ -332,6 +332,9 @@ if [[ "$WITH_NGINX" == "1" ]]; then
         log_warn "Remplacez fullchain.pem et privkey.pem par le certificat fourni par la DSI, puis : systemctl reload nginx"
     fi
 
+    # Réinstallation d'un site déjà en service : il doit le rester si la nouvelle configuration est refusée.
+    SITE_ACTIF_AVANT=0
+    if [[ -e "$NGINX_DIR/sites-enabled/resco" ]]; then SITE_ACTIF_AVANT=1; fi
     ln -sfn "$SITE_FILE" "$NGINX_DIR/sites-enabled/resco"
     # Le site d'accueil par défaut de Debian répondrait sinon aux noms inconnus : on retire son lien (le fichier reste).
     if [[ -L "$NGINX_DIR/sites-enabled/default" ]]; then rm -f "$NGINX_DIR/sites-enabled/default"; fi
@@ -362,6 +365,12 @@ if [[ "$WITH_NGINX" == "1" ]]; then
             if [[ -f "$f.$NGINX_ESTAMPILLE" ]]; then cp -p -- "$f.$NGINX_ESTAMPILLE" "$f"; fi
         done
         if ((${#NGINX_SAUVEGARDES[@]})); then log_warn "Anciens fichiers nginx remis en place : ${NGINX_SAUVEGARDES[*]}."; fi
+        if [[ "$SITE_ACTIF_AVANT" == "1" ]]; then
+            if nginx -t >/dev/null 2>&1; then
+                die "La nouvelle configuration nginx est invalide (détail ci-dessus). L'ancienne est remise : le site reste servi comme avant. Corrigez la cause puis relancez ce script."
+            fi
+            die "La configuration nginx est invalide (détail ci-dessus), même avec les anciens fichiers. Le site reste activé et nginx n'a pas été rechargé : ne le redémarrez pas avant d'avoir corrigé la cause, puis relancez ce script."
+        fi
         rm -f "$NGINX_DIR/sites-enabled/resco"
         die "La configuration nginx est invalide (détail ci-dessus). Corrigez $SITE_FILE puis relancez ce script."
     fi

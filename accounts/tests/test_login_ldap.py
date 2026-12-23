@@ -320,8 +320,8 @@ class OneStepLoginTests(LdapLoginTestCase):
         n'est connecté. Le code, lui, est consommé (un code, un seul envoi : relecture de AUT-01)."""
         real = views._consume_login_code
 
-        def consumed_then_disabled(user, method, code):
-            result = real(user, method, code)
+        def consumed_then_disabled(request, user, method, code):
+            result = real(request, user, method, code)
             StaffUser.objects.filter(pk=self.agent.pk).update(is_active=False)
             return result
 

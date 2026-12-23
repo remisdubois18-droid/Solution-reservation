@@ -76,7 +76,9 @@ def submit(booking, kind, message="", now=None):
         existing = of_family(booking).filter(kind=kind, handled_at__isnull=True).first()
         if existing is not None:
             return existing, False
-        request = FamilyRequest.objects.create(booking=booking, kind=kind, message=message, created_at=now)
+        request = FamilyRequest.objects.create(
+            booking=booking, email=booking.email, kind=kind, message=message, created_at=now
+        )
         _notify_administrators(request)
     return request, True
 
@@ -108,7 +110,7 @@ def _notify_administrators(request):
 
 
 def mark_handled(queryset, user, now=None):
-    """Marque comme traitées les demandes en attente de `queryset` ; leurs précisions sont effacées.
+    """Marque comme traitées les demandes en attente de `queryset` ; leurs précisions et leur adresse sont effacées.
 
     Renvoie le nombre de demandes marquées. Le nom de l'agent est noté : la ligne dit toujours qui l'a traitée.
     """
@@ -117,6 +119,7 @@ def mark_handled(queryset, user, now=None):
         handled_by=user,
         handled_by_name=(user.full_name or user.email)[:150],
         message="",
+        email="",
     )
 
 

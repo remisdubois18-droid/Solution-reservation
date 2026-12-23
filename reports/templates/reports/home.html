@@ -12,6 +12,7 @@
       {% if no_teacher %}
         <div class="inline-warning" role="note">Aucun professeur ne fait partie de vos agendas&nbsp;: aucun chiffre n'est disponible. Contactez un administrateur.</div>
       {% else %}
+        {% for note in notes %}<div class="inline-warning" role="note">{{ note }}</div>{% endfor %}
         {% include "reports/_kpis.html" %}
       {% endif %}
     </section>

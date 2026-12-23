@@ -78,6 +78,7 @@ shift  # manage.py
 echo "$1 manage.py \$*" >>"\$FAKE_LOG"
 case "\$1" in
     showmigrations) cat "$dir/plan" ;;
+    pertes_retour_arriere) [[ -z "\${FAKE_PERTES:-}" ]] || printf '%s\n' "\$FAKE_PERTES"; exit "\${FAKE_PERTES_RC:-0}" ;;
     essai_retour_arriere)
         n=\$(( \$(cat "\$FAKE_STATE" 2>/dev/null || echo 0) + 1 )); echo "\$n" >"\$FAKE_STATE"
         [[ "\$(echo "\$DRY_RUN_VERDICTS" | cut -d' ' -f"\$n")" == "ok" ]] && exit 0
@@ -107,7 +108,7 @@ fresh_install() {  # fresh_install <version en service> [<précédente>]
 }
 run() {  # run <script> <arguments…> : RC = code de sortie, sortie dans $WORK/out
     PATH="$WORK/bin:$PATH" RESCO_PREFIX="$PREFIX" RESCO_ETC="$WORK/etc" RESCO_ENV_FILE="$WORK/etc/resco.env" \
-        RESCO_USER=root RESCO_SYSTEMD_DIR="$WORK/systemd" RESCO_ASSUME_YES=1 RESCO_BACKUP_DIR="$WORK/backups" \
+        RESCO_USER=root RESCO_SYSTEMD_DIR="$WORK/systemd" RESCO_ASSUME_YES="${ASSUME_YES:-1}" RESCO_BACKUP_DIR="$WORK/backups" \
         RESCO_BIN_DIR="$WORK/sbin" RESCO_JOURNALD_DIR="$WORK/journald" RESCO_JOURNALD_MAIN="$WORK/journald.conf" \
         RESCO_NGINX_DIR="$WORK/nginx" RESCO_NGINX_PAGES="$WORK/nginx-pages" \
         FAKE_LOG="$WORK/log" FAKE_STATE="$WORK/state" "$@" >"$WORK/out" 2>&1 </dev/null
@@ -150,6 +151,21 @@ grep -q "cd /root/kit-RESCO-0.4.0/serveur/resco-0.4.0 && ./deploy/upgrade.sh" "$
     ok "pour revenir à 0.4.0, le message donne upgrade.sh (plus rollback.sh)" || fail "message de retour : $(tail -4 "$WORK/out")"
 [[ -L "$WORK/sbin/resco-backup" && ! -e "$WORK/sbin/resco-copie-hors-serveur" ]] &&
     ok "raccourcis : ceux des scripts de la version remise en service" || fail "raccourcis : $(ls -l "$WORK/sbin" 2>&1)"
+
+echo "== 3 ter. rollback.sh : ce que le retour fait perdre est dit avant la confirmation"
+fresh_install 0.4.0 0.3.0
+FAKE_PERTES='Délai minimal : effacé.' ASSUME_YES=0 DRY_RUN_VERDICTS="ok ok" run "$REPO/deploy/rollback.sh" 0.3.0
+[[ "$RC" -ne 0 ]] && grep -q -- "- Délai minimal : effacé." "$WORK/out" && ! logged "essai_retour_arriere" && ! logged "sauvegarde" &&
+    ok "liste affichée, puis sans confirmation rien n'est fait" || { fail "code $RC"; tail -5 "$WORK/out"; }
+logged "0.4.0 manage.py pertes_retour_arriere core.0005_staffuser_oidc core.0004_securite_comptes" ||
+    logged "0.4.0 manage.py pertes_retour_arriere core.0004_securite_comptes core.0005_staffuser_oidc" &&
+    ok "demandée à la version en service, pour les migrations à annuler" || fail "appel : $(grep pertes "$WORK/log")"
+fresh_install 0.4.0 0.3.0
+DRY_RUN_VERDICTS="ok ok" run "$REPO/deploy/rollback.sh" 0.3.0
+[[ "$RC" -eq 0 ]] && grep -q "Aucun des réglages que ce retour efface" "$WORK/out" && ok "rien à perdre : dit aussi" || fail "code $RC"
+fresh_install 0.4.0 0.3.0
+FAKE_PERTES_RC=1 DRY_RUN_VERDICTS="ok ok" run "$REPO/deploy/rollback.sh" 0.3.0
+[[ "$RC" -eq 0 ]] && grep -q "seront perdus ou sans effet" "$WORK/out" && ok "commande en échec : avertissement général" || fail "code $RC"
 
 echo "== 3 bis. rollback.sh vers une version sans l'unité d'alerte (resco-alerte@.service, version 1.4.2 et avant)"
 fresh_install 0.4.0 0.3.0

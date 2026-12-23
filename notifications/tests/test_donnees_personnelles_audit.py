@@ -28,7 +28,7 @@ from core.models import (
     SecurityEvent,
     SiteSettings,
 )
-from core.services import priority, tokens
+from core.services import family_requests, priority, tokens
 from core.services.booking import ERASURE_TEACHER_KIND
 from core.tests.factories import make_booking, make_teacher, make_user
 from notifications import services
@@ -282,6 +282,30 @@ class DemandesEnAttenteTests(AuditTestCase):
         self.assertEqual((report.bookings, report.held_for_requests), (1, 1))
         self.assertIsNone(Booking.objects.get(pk=older.pk).anonymized_at)
         self.assertIsNotNone(Booking.objects.get(pk=other_family.pk).anonymized_at)
+
+    def test_adresse_corrigee_pendant_la_demande_la_fiche_reste_gardee(self):
+        linked = self.booking_at(services.months_before(NOW, 2), email="famile@example.invalid")
+        older = self.ended(14, email="famile@example.invalid")
+        request, _created = family_requests.submit(linked, FamilyRequest.Kind.RECTIFICATION, now=NOW)
+        Booking.objects.filter(pk=linked.pk).update(email="famille@example.invalid")
+        moved = self.ended(15, email="famille@example.invalid")
+        report = services.purge_old_data(now=NOW)
+        self.assertEqual((report.bookings, report.held_for_requests), (0, 2))
+        family_requests.mark_handled(FamilyRequest.objects.filter(pk=request.pk), make_user("admin"), now=NOW)
+        request.refresh_from_db()
+        self.assertEqual(request.email, "")
+        self.assertEqual(services.purge_old_data(now=NOW).bookings, 2)
+        for booking in (older, moved):
+            self.assertIsNotNone(Booking.objects.get(pk=booking.pk).anonymized_at)
+
+    def test_l_effacement_retire_aussi_l_adresse_gardee_par_la_demande(self):
+        linked = self.booking_at(services.months_before(NOW, 2), email="famile@example.invalid")
+        self.ended(3, email="famile@example.invalid")
+        request, _created = family_requests.submit(linked, FamilyRequest.Kind.ACCESS, now=NOW)
+        Booking.objects.filter(pk=linked.pk).update(email="famille@example.invalid")
+        services.erase_personal_data(email="Famile@example.invalid", now=NOW)
+        request.refresh_from_db()
+        self.assertEqual(request.email, "")
 
     def test_reservation_jamais_confirmee_aussi(self):
         booking = self.booking_at(NOW - dt.timedelta(days=40), status=Booking.Status.CANCELLED)

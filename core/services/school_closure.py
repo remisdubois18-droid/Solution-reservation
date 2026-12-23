@@ -8,7 +8,9 @@ pour chaque professeur, toutes reliées par le même identifiant `school_closure
 l'agenda et la réouverture d'un créneau n'ont donc rien de nouveau à connaître.
 
 - Un professeur déjà fermé sur toute la période garde sa fermeture : on n'en ajoute pas une seconde (une fermeture de
-  l'établissement peut donc être enregistrée de nouveau, sans doublon, pour couvrir un professeur ajouté depuis).
+  l'établissement peut donc être enregistrée de nouveau, sans doublon).
+- Un professeur ajouté ensuite reçoit, à sa création, les fermetures de l'établissement en cours ou à venir
+  (apply_to_new_teacher).
 - Même période qu'une fermeture de l'établissement déjà enregistrée : même identifiant (une ligne dans la liste).
 - Les rendez-vous concernés sont montrés avant de valider ; l'agent choisit de les garder ou de les annuler (les
   familles sont alors prévenues), comme pour la fermeture d'un professeur.
@@ -151,6 +153,24 @@ def upcoming_groups(now=None):
         .order_by("first")
     )
     return [Group(row["school_closure"], row["first"], row["last"], row["reason"], row["teachers"]) for row in rows]
+
+
+def apply_to_new_teacher(teacher, *, actor, now=None):
+    """Professeur qui vient d'être créé : il est fermé, comme les autres, pendant les fermetures de l'établissement en
+    cours ou à venir. Renvoie les fermetures ajoutées (Group). À appeler dans la transaction de la création."""
+    groups = upcoming_groups(now)
+    for group in groups:
+        create_closure(
+            teacher_id=teacher.pk,
+            starts_at=group.starts_at,
+            ends_at=group.ends_at,
+            reason=group.reason,
+            actor=actor,
+            cancel_bookings=False,  # aucun rendez-vous : la fiche vient d'être créée
+            now=now,
+            school_closure=group.key,
+        )
+    return groups
 
 
 def closures_of(key):

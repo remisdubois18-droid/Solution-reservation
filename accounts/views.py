@@ -162,6 +162,11 @@ BAD_CODE_MESSAGE = (
     "Ce code n'est pas valable ou a déjà été utilisé. Attendez que l'application en affiche un nouveau "
     "(il change toutes les 30 secondes), puis saisissez-le."
 )
+# Annuaire indisponible après un code de secours juste : l'agent doit savoir que ce code ne resservira pas.
+RECOVERY_CODE_SPENT_MESSAGE = (
+    "Le code de secours que vous venez de saisir est maintenant utilisé\u00a0: pour l'essai suivant, prenez-en un "
+    "autre, ou le code de l'application."
+)
 BAD_SETUP_CODE_MESSAGE = (
     "Ce code n'est pas valable. Vérifiez que vous avez bien ajouté le compte dans l'application, "
     "que l'heure de votre téléphone est réglée automatiquement, puis saisissez le code qui s'affiche."
@@ -384,7 +389,7 @@ def login_view(request):
             f"mfa-user:{user.pk}", MFA_USER_LIMIT, RATE_WINDOW_SECONDS
         ):
             return _too_many(request, "accounts/login.html", context, "mfa")
-        if _consume_login_code(user, method, code):
+        if _consume_login_code(request, user, method, code):
             ip_limits.refund(request, "mfa")
             return _finish_login_with_code(request, user, method, next_url)
         locked_now = devices.register_failure(request, user)
@@ -438,7 +443,7 @@ def _directory_first_step(request, user, form, context, fingerprint, next_url):
     if reason is None:
         if method is None:
             reason = "ldap_code_missing" if not form.cleaned_data.get("code") else "ldap_bad_code"
-        elif not user.has_mfa or not _consume_login_code(user, method, code):
+        elif not user.has_mfa or not _consume_login_code(request, user, method, code):
             reason = "ldap_bad_code"  # faux, ou déjà utilisé
     if reason is not None:
         _dummy_password_check(password)
@@ -458,6 +463,8 @@ def _directory_first_step(request, user, form, context, fingerprint, next_url):
         # compte local verrouillé (le journal garde le motif exact).
         if outcome not in (LDAP_UNAVAILABLE, LDAP_MISCONFIGURED):
             errors = [LOGIN_FAILED_MESSAGE]
+        elif method == "recovery":
+            errors = [*errors, RECOVERY_CODE_SPENT_MESSAGE]
         for message in errors:
             form.add_error(None, message)
         return render(request, "accounts/login.html", context)
@@ -466,18 +473,21 @@ def _directory_first_step(request, user, form, context, fingerprint, next_url):
     return _finish_login_with_code(request, user, method, next_url)
 
 
-def _consume_login_code(user, method, code):
+def _consume_login_code(request, user, method, code):
+    """Vérifie et consomme le code. Un code de secours utilisé est aussitôt noté au journal et signalé à l'agent, que
+    la connexion aboutisse ensuite ou non : il ne pourra plus servir."""
     if method == "totp":
         return consume_code(user, code) == "ok"
-    return recovery.consume(user, code) == recovery.OK
+    if recovery.consume(user, code) != recovery.OK:
+        return False
+    recovery.record_use(request, user)
+    return True
 
 
 def _finish_login_with_code(request, user, method, next_url):
     """Connexion complète après un code accepté sur la page de connexion (étape L : start_pre_mfa puis
     complete_login dans la même requête : purge de la session, seul appel à login())."""
     start_pre_mfa(request, user, next_url)
-    if method == "recovery":
-        recovery.record_use(request, user)
     destination = complete_login(request, user)
     if method == "recovery":
         recovery_login_message(request, user)

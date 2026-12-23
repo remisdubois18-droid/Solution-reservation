@@ -205,3 +205,17 @@ class ProfilSansRendezVousTests(TestCase):
         self.assertEqual(response.status_code, 403)
         hidden.refresh_from_db()
         self.assertTrue(hidden.is_active)
+
+    def test_liste_des_professeurs_et_comptes_de_ses_agendas(self):
+        from core import permissions
+
+        shown = {row["teacher"].pk for row in self.client.get(url("teachers")).context["rows"]}
+        self.assertEqual(shown, {self.mine.pk})
+        account = make_user(role=Role.READER, all_teachers=False)
+        account.apply_profile(self.profile)
+        account.save()
+        account.perimeter.set([self.mine])
+        self.assertTrue(permissions.can_manage_account(self.manager, account))
+        self.assertEqual(self.client.get(url("user_edit", pk=account.pk)).status_code, 200)
+        account.extra_managed.set([self.other])
+        self.assertFalse(permissions.can_manage_account(self.manager, account))
